@@ -1,5 +1,7 @@
 //! Experimental current-session WMI source. Unknown loss visibility is explicit.
-use super::{LossReporting, ProcessEvent, ProcessEventKind, ReceiptId, SourceError};
+use super::{LossReporting, ProcessEvent, SourceError};
+#[cfg(windows)]
+use super::{ProcessEventKind, ReceiptId};
 use crate::model::ProcessInstance;
 use std::time::Duration;
 
