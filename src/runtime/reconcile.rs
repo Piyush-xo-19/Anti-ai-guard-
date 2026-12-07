@@ -23,6 +23,7 @@ pub struct ReconcileLimits {
 pub struct ProcessEvidence {
     pub instance: ProcessInstance,
     pub at_baseline: bool,
+    pub at_rescan: bool,
     pub start_observed: bool,
     pub stop_observed: bool,
 }
@@ -44,6 +45,13 @@ enum Phase {
     Waiting,
     Capturing(Duration),
     Live,
+}
+
+#[derive(Clone, Copy)]
+enum Origin {
+    Baseline,
+    Rescan,
+    Event(ProcessEventKind),
 }
 
 /// One run and source generation. Use a single owner for all calls.
@@ -133,7 +141,7 @@ impl BaselineReconciler {
                     if let Err(error) = merge_record(
                         &mut self.records,
                         &process.instance,
-                        Some(process.kind),
+                        Origin::Event(process.kind),
                         self.limits.max_instances.get(),
                     ) {
                         self.mark_loss(received_at, Loss::ReconciliationLimit);
@@ -210,11 +218,13 @@ impl BaselineReconciler {
             return Err(ReconcileError::MetadataLimit);
         }
         let mut records = Vec::new();
-        let baseline = instances.iter().map(|instance| (instance, None));
+        let baseline = instances
+            .iter()
+            .map(|instance| (instance, Origin::Baseline));
         let buffered = self
             .pending
             .iter()
-            .map(|event| (&event.instance, Some(event.kind)));
+            .map(|event| (&event.instance, Origin::Event(event.kind)));
         let result = baseline.chain(buffered).try_for_each(|(instance, kind)| {
             merge_record(
                 &mut records,
@@ -233,6 +243,50 @@ impl BaselineReconciler {
         Ok(self
             .health
             .apply(stream, at, &RuntimeEvent::BaselineComplete))
+    }
+
+    /// Merge a later successful snapshot without erasing earlier evidence.
+    pub fn reconcile_rescan(
+        &mut self,
+        stream: StreamId,
+        at: Duration,
+        instances: &[ProcessInstance],
+    ) -> Result<Outcome, ReconcileError> {
+        if stream != self.stream {
+            return Ok(Outcome::OtherStream);
+        }
+        self.advance(at);
+        if self.inactive() {
+            return Ok(Outcome::Inactive);
+        }
+        if !matches!(self.phase, Phase::Live) {
+            return Err(ReconcileError::BaselineNotStarted);
+        }
+        if instances.len() > self.limits.max_instances.get() {
+            self.mark_loss(at, Loss::ReconciliationLimit);
+            return Err(ReconcileError::InstanceLimit);
+        }
+        if instances
+            .iter()
+            .any(|instance| !self.valid_metadata(instance))
+        {
+            self.mark_loss(at, Loss::InvalidMetadata);
+            return Err(ReconcileError::MetadataLimit);
+        }
+        let mut records = self.records.clone();
+        for instance in instances {
+            if let Err(error) = merge_record(
+                &mut records,
+                instance,
+                Origin::Rescan,
+                self.limits.max_instances.get(),
+            ) {
+                self.mark_loss(at, Loss::ReconciliationLimit);
+                return Err(error);
+            }
+        }
+        self.records = records;
+        Ok(Outcome::Applied)
     }
 
     /// A retry in this generation cannot erase this uncertainty.
@@ -265,7 +319,7 @@ impl BaselineReconciler {
 fn merge_record(
     records: &mut Vec<ProcessEvidence>,
     instance: &ProcessInstance,
-    kind: Option<ProcessEventKind>,
+    kind: Origin,
     max_instances: usize,
 ) -> Result<(), ReconcileError> {
     let existing = records
@@ -280,15 +334,17 @@ fn merge_record(
         records.push(ProcessEvidence {
             instance: instance.clone(),
             at_baseline: false,
+            at_rescan: false,
             start_observed: false,
             stop_observed: false,
         });
         records.last_mut().expect("record was just inserted")
     };
     match kind {
-        None => record.at_baseline = true,
-        Some(ProcessEventKind::Started) => record.start_observed = true,
-        Some(ProcessEventKind::Stopped) => record.stop_observed = true,
+        Origin::Baseline => record.at_baseline = true,
+        Origin::Rescan => record.at_rescan = true,
+        Origin::Event(ProcessEventKind::Started) => record.start_observed = true,
+        Origin::Event(ProcessEventKind::Stopped) => record.stop_observed = true,
     }
     Ok(())
 }

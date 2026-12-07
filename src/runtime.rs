@@ -2,6 +2,9 @@
 //! events and elapsed times from a single monotonic clock for the run.
 
 pub mod reconcile;
+pub mod report;
+pub mod session;
+pub mod source;
 
 use crate::model::ProcessInstance;
 use std::collections::BTreeSet;
@@ -73,6 +76,7 @@ pub enum SourceError {
     Disconnected,
     Unsupported,
     Failed,
+    QueueOverflow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

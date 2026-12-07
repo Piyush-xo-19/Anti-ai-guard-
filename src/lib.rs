@@ -25,6 +25,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard inventory --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]
        anti-ai-guard processes --consent [--json]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
+       anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs N [--rescan-secs N] [--retries N] [--json]
 
 Options:
   -h, --help       Show this help
@@ -36,7 +37,10 @@ Inventory checks fixed executable names and npm manifests in approved roots.
 Processes checks current-session known native name indicators. Names alone require review.
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
-No tool is executed, no command lines or memory are read, and no eligibility is issued.
+No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
+Monitor uses an owned Windows PowerShell WMI helper for current-session fixed native selectors.
+Monitor requires a duration of 1-3600 seconds. Rescans use 1-60 seconds and retries use 0-3.
+The experimental WMI source has unknown loss visibility, so it cannot report complete coverage.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
@@ -45,6 +49,12 @@ pub enum Command {
     Help,
     Version,
     Collect(ScanOptions),
+    Monitor(MonitorOptions),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct MonitorOptions {
+    pub config: runtime::session::Config,
+    pub format: OutputFormat,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -134,6 +144,71 @@ pub fn inventory_request(
     inventory::InventoryRequest::new(true, roots, inventory::Limits::default())
         .map_err(|_| ArgumentError::Unsupported)
 }
+fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let mut consent = false;
+    let mut processes = false;
+    let mut source = false;
+    let mut duration = None;
+    let mut rescan = None;
+    let mut retries = None;
+    let mut json = false;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--consent" && !consent {
+            consent = true;
+        } else if arg == "--processes" && !processes {
+            processes = true;
+        } else if arg == "--json" && !json {
+            json = true;
+        } else if arg == "--source" && !source {
+            if args.next().as_deref() != Some(OsStr::new("wmi-experimental")) {
+                return Err(ArgumentError::Unsupported);
+            }
+            source = true;
+        } else if arg == "--duration-secs" && duration.is_none() {
+            duration = Some(
+                args.next()
+                    .and_then(|s| s.to_str().and_then(|s| s.parse::<u64>().ok()))
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else if arg == "--rescan-secs" && rescan.is_none() {
+            rescan = Some(
+                args.next()
+                    .and_then(|s| s.to_str().and_then(|s| s.parse::<u64>().ok()))
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else if arg == "--retries" && retries.is_none() {
+            retries = Some(
+                args.next()
+                    .and_then(|s| s.to_str().and_then(|s| s.parse::<u8>().ok()))
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    if !processes || !source {
+        return Err(ArgumentError::Unsupported);
+    }
+    let config = runtime::session::Config::new(
+        consent,
+        duration.ok_or(ArgumentError::Unsupported)?,
+        rescan.unwrap_or(5),
+        retries.unwrap_or(2),
+    )?;
+    Ok(Command::Monitor(MonitorOptions {
+        config,
+        format: if json {
+            OutputFormat::Json
+        } else {
+            OutputFormat::Text
+        },
+    }))
+}
+
 /// Bounded argument parsing; raw input never enters error messages.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgumentError> {
     let bounded: Vec<_> = args.into_iter().take(132).collect();
@@ -144,6 +219,9 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     let Some(first) = args.next() else {
         return Ok(Command::Help);
     };
+    if first == "monitor" {
+        return parse_monitor(args.collect());
+    }
     if first == "inventory" || first == "processes" || first == "scan" {
         let rest: Vec<_> = args.collect();
         if rest.len() == 1 && (rest[0] == "--help" || rest[0] == "-h") {
