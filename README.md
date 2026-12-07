@@ -1,5 +1,7 @@
 # Anti-AI Guard
 
+Read the [complete project handoff](docs/handoff/PROJECT-HANDOFF.md) for M0–M6, current progress, v1 scope, diagrams and transfer instructions.
+
 **An open-source monitoring system for programming competitions that restrict AI coding assistance.**
 
 ![Status: candidate preflight](https://img.shields.io/badge/status-candidate_preflight-amber)
