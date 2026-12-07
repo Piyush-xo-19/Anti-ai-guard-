@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-11-24 (Asia/Calcutta)
+Updated: 2026-12-07 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -17,7 +17,7 @@ Updated: 2026-11-24 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and guarded device-local boot adapter now exist. Other variants remain candidates; no continuous runtime monitor, backend, installer or dashboard exists. Installed inventory never proves execution. Native names/writable metadata remain candidates. There is no automatic termination, deletion, uninstall, disqualification or competition verification.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. Backend, installer and dashboard remain planned. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -26,7 +26,7 @@ Four reviewed native artifact pins and guarded device-local boot adapter now exi
 | M0: public foundation | Complete | Maintain documentation |
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 10/11 real-tool/privacy/failure lab outcomes |
-| M3: runtime observation | M3.2 merged. M3.4 buffering and baseline evidence reconciliation exercised with synthetic fixtures. | Elevated delivery evidence, source selection, adapter and real monitoring validation |
+| M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 10/11 runtime matrix |
 | M4: sessions/audit | Not started | Durable policy transitions, outbox and recovery |
 | M5: organizer workflow | Proposed; not started | Enrollment, leases/heartbeats, review and interfaces |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
@@ -49,6 +49,9 @@ Linux remains a later v1 target. Windows 10/11 are prototype targets; hosted Win
 The ignored local tracker is optional maintainer context. All contributor-facing decisions, plans, commands and remaining gates are public. The desktop scenarios are not complete across variants; partial real-artifact subcases are recorded separately from synthetic fixtures. No recall/false-positive/runtime-latency target has been achieved.
 
 ## Next work
+
+The [experimental runtime command](docs/runtime-monitor.md) is implemented while
+desktop source validation remains open.
 
 The [M3.2 fixture suite](docs/test-cases/m3-2.md) covers readiness, baseline,
 duplicate or reordered receipts, unknown continuity, explicit loss and stop.

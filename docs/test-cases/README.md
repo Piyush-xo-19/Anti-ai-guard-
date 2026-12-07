@@ -8,10 +8,13 @@ to those IDs, executable tests, and evidence. The
 The [M3.2 case index](m3-2.md) covers the synthetic runtime contracts.
 The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 
+The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
+
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-07 | [M3 monitor checks](runs/2026-12-07-m3-monitor.md) | Selected tests pass; host subscription denied; full local fixture suite blocked |
 | 2026-11-24 | [M3.4 synthetic reconciliation](runs/2026-11-24-m3-4-reconciliation.md) | 11 reconciliation cases and 131 total tests PASS; live integration pending |
 | 2026-11-16 | [M3.2 synthetic runtime contracts](runs/2026-11-16-m3-2-runtime-contracts.md) | Nine runtime fixtures PASS; elevated Windows delivery deferred |
 | 2026-11-15 | [M3.1 ETW lab preparation](runs/2026-11-15-m3-1-etw-lab.md) | Strict build and host controls PASS; elevated delivery NOT RUN |

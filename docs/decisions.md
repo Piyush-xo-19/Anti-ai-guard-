@@ -187,3 +187,9 @@ core, using synthetic runtime events and snapshots. M3.1 delivery evidence,
 source selection and the M3.3 Windows adapter remain open. Integration with
 the live source still follows its privilege and privacy review.
 [M3.4 cases](test-cases/m3-4.md)
+
+## Experimental M3 implementation review (2026-12-07)
+
+The maintainer requested the remaining M3 implementation. Add an explicitly selected experimental WMI adapter using the current token, projected numeric metadata and the five fixed current-session native selectors. Loss visibility remains Unknown and WMI event time supplies no creation identity. Subscription access on the recorded host is denied. No elevation or access-policy change is performed. Source readiness/delivery, raw receipt scope, loss and cleanup still require actual desktop evidence before a supported-adapter claim. The finite lifecycle, rescan, generation recovery and separate runtime wire contract have deterministic fixtures. M3 acceptance stays open.
+
+[Runtime contract](runtime-monitor.md)
