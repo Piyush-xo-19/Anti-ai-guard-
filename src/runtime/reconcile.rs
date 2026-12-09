@@ -83,6 +83,10 @@ impl BaselineReconciler {
         self.health.health()
     }
 
+    pub fn active_health(&self) -> Health {
+        self.health.active_health()
+    }
+
     pub fn first_loss(&self) -> Option<Loss> {
         self.health.first_loss()
     }

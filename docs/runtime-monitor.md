@@ -46,6 +46,14 @@ Every attachment gets a new generation and baseline. Earlier gaps remain in the
 run summary. Failed cleanup stops recovery. Cancellation interrupts retry waits.
 Synchronous OS calls and process cleanup remain cooperative timing limits.
 
+Deadline and cancellation are lifecycle states, separate from accepted evidence
+health. Reports retain readiness or degradation even when a baseline or rescan
+returns after the deadline. Late process events remain excluded from evidence.
+Shutdown joins the reader before disposing its bounded receiver and reads sticky
+transport loss separately. Known local QueueOverflow remains visible even when
+upstream loss reporting is unknown. It does not drain late events to learn status.
+The helper's Failed and AccessDenied errors retain their distinct report values.
+
 The source helper receives EOF on stop and disposes owned watchers. After a
 two-second cooperative wait, the parent can terminate its owned helper and marks
 cleanup incomplete. It never terminates a participant's observed application.

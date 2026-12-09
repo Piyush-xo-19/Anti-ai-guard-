@@ -1,6 +1,6 @@
 //! Experimental current-session WMI source. Unknown loss visibility is explicit.
-use super::{LossReporting, ProcessEvent, SourceError};
-#[cfg(windows)]
+use super::{Loss, LossReporting, ProcessEvent, SourceError};
+#[cfg(any(windows, test))]
 use super::{ProcessEventKind, ReceiptId};
 use crate::model::ProcessInstance;
 use std::time::Duration;
@@ -17,6 +17,55 @@ pub trait EventSource {
         None
     }
     fn stop(&mut self) -> Result<(), SourceError>;
+    /// Sticky local loss, retained through stop until the next attachment.
+    /// This reads status only; it must never drain process events.
+    fn transport_loss(&self) -> Option<Loss> {
+        None
+    }
+}
+
+#[cfg(any(windows, test))]
+fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError> {
+    let mut parts = line.split_whitespace();
+    let kind = match parts.next() {
+        Some("START") => ProcessEventKind::Started,
+        Some("STOP") => ProcessEventKind::Stopped,
+        Some("ERROR") => {
+            return Err(match parts.next() {
+                Some("AccessDenied") => SourceError::AccessDenied,
+                Some("Failed") => SourceError::Failed,
+                _ => SourceError::Disconnected,
+            })
+        }
+        _ => return Err(SourceError::Disconnected),
+    };
+    let pid = parts
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|v| *v > 0)
+        .ok_or(SourceError::Failed)?;
+    let stamp = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .ok_or(SourceError::Failed)?;
+    if parts.next().is_some() {
+        return Err(SourceError::Failed);
+    }
+    *receipt = receipt.checked_add(1).ok_or(SourceError::Failed)?;
+    let observed_at = stamp.checked_sub(116444736000000000).and_then(|value| {
+        std::time::UNIX_EPOCH.checked_add(Duration::from_nanos(value.checked_mul(100)?))
+    });
+    Ok(ProcessEvent {
+        receipt: ReceiptId(*receipt),
+        kind,
+        observed_at,
+        // WMI event time is not a process creation identity.
+        instance: ProcessInstance {
+            boot_id: None,
+            pid,
+            start_time: None,
+        },
+    })
 }
 
 #[cfg(windows)]
@@ -167,42 +216,7 @@ mod windows {
             let Some(line) = self.line(wait)? else {
                 return Ok(None);
             };
-            let mut parts = line.split_whitespace();
-            let kind = match parts.next() {
-                Some("START") => ProcessEventKind::Started,
-                Some("STOP") => ProcessEventKind::Stopped,
-                Some("ERROR") if parts.next() == Some("AccessDenied") => {
-                    return Err(SourceError::AccessDenied)
-                }
-                _ => return Err(SourceError::Disconnected),
-            };
-            let pid = parts
-                .next()
-                .and_then(|s| s.parse::<u32>().ok())
-                .filter(|v| *v > 0)
-                .ok_or(SourceError::Failed)?;
-            let stamp = parts
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-                .ok_or(SourceError::Failed)?;
-            if parts.next().is_some() {
-                return Err(SourceError::Failed);
-            }
-            self.receipt = self.receipt.checked_add(1).ok_or(SourceError::Failed)?;
-            let observed_at = stamp.checked_sub(116444736000000000).and_then(|value| {
-                std::time::UNIX_EPOCH.checked_add(Duration::from_nanos(value.checked_mul(100)?))
-            });
-            Ok(Some(ProcessEvent {
-                receipt: ReceiptId(self.receipt),
-                kind,
-                observed_at,
-                // WMI event time is not a process creation identity.
-                instance: ProcessInstance {
-                    boot_id: None,
-                    pid,
-                    start_time: None,
-                },
-            }))
+            parse_line(&line, &mut self.receipt).map(Some)
         }
 
         fn snapshot(
@@ -270,15 +284,23 @@ mod windows {
                     }
                 }
             }
-            self.input.take();
             if let Some(reader) = self.reader.take() {
                 clean &= reader.join().is_ok();
             }
+            // Keep the bounded receiver alive until the reader finishes so a
+            // normal shutdown does not create a false disconnected-send loss.
+            self.input.take();
             if clean {
                 Ok(())
             } else {
                 Err(SourceError::Failed)
             }
+        }
+
+        fn transport_loss(&self) -> Option<Loss> {
+            self.overflow
+                .load(Ordering::Relaxed)
+                .then_some(Loss::QueueOverflow)
         }
     }
 
@@ -288,6 +310,7 @@ mod windows {
         }
     }
 }
+
 #[cfg(windows)]
 pub use windows::WmiSource;
 
@@ -322,5 +345,28 @@ impl EventSource for WmiSource {
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helper_errors_preserve_failure_kind_without_receipts() {
+        let mut receipt = 0;
+        for (line, expected) in [
+            ("ERROR AccessDenied", SourceError::AccessDenied),
+            ("ERROR Failed", SourceError::Failed),
+            ("ERROR Unknown", SourceError::Disconnected),
+            ("END", SourceError::Disconnected),
+        ] {
+            assert_eq!(parse_line(line, &mut receipt), Err(expected));
+            assert_eq!(receipt, 0);
+        }
+        let event = parse_line("START 42 116444736000000001", &mut receipt).unwrap();
+        assert_eq!(event.receipt, ReceiptId(1));
+        assert_eq!(event.instance.start_time, None);
+        assert_eq!(event.instance.boot_id, None);
     }
 }

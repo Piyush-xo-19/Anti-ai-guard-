@@ -159,6 +159,12 @@ impl HealthReducer {
         if let Some(reason) = self.stop {
             return Health::Stopped(reason);
         }
+        self.active_health()
+    }
+
+    /// Health of accepted evidence, independent of the terminal stop boundary.
+    /// Events rejected after stopping cannot change this value.
+    pub fn active_health(&self) -> Health {
         if let Some(error) = self.error {
             return Health::Unavailable(error);
         }

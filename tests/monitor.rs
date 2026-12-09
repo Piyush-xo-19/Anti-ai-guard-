@@ -3,7 +3,8 @@ use anti_ai_guard::runtime::{
     report,
     session::{self, Clock, Config},
     source::EventSource,
-    Health, Loss, LossReporting, ProcessEvent, SourceError,
+    Degradation, Health, Loss, LossReporting, ProcessEvent, ProcessEventKind, ReceiptId,
+    SourceError,
 };
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -16,12 +17,15 @@ use std::time::Duration;
 
 struct FakeClock {
     time: Rc<Cell<Duration>>,
+    tick: Rc<Cell<Duration>>,
     cancel: Arc<AtomicBool>,
     cancel_at: Option<Duration>,
 }
 impl Clock for FakeClock {
     fn now(&self) -> Duration {
-        self.time.get()
+        let now = self.time.get();
+        self.time.set(now + self.tick.get());
+        now
     }
     fn sleep(&mut self, wait: Duration) {
         self.time.set(self.now() + wait);
@@ -32,6 +36,7 @@ impl Clock for FakeClock {
 }
 struct Source {
     time: Rc<Cell<Duration>>,
+    tick: Rc<Cell<Duration>>,
     reporting: LossReporting,
     start_errors: VecDeque<SourceError>,
     poll_errors: VecDeque<SourceError>,
@@ -39,6 +44,12 @@ struct Source {
     stops: u32,
     scans: u32,
     cleanup_failed: bool,
+    snapshot_delays: VecDeque<Duration>,
+    snapshot_instances: u32,
+    events: VecDeque<ProcessEvent>,
+    final_event_at: Option<Duration>,
+    tick_after_event: Duration,
+    shutdown_loss: Option<Loss>,
 }
 impl EventSource for Source {
     fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
@@ -54,16 +65,28 @@ impl EventSource for Source {
         if let Some(error) = self.poll_errors.pop_front() {
             Err(error)
         } else {
-            Ok(None)
+            let event = self.events.pop_front();
+            if event.is_some() {
+                if let Some(at) = self.final_event_at {
+                    self.time.set(at);
+                }
+                self.tick.set(self.tick_after_event);
+            }
+            Ok(event)
         }
     }
     fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
         self.scans += 1;
-        Ok(vec![ProcessInstance {
-            boot_id: Some("synthetic-private-token".into()),
-            pid: 987654,
-            start_time: Some(123),
-        }])
+        if let Some(delay) = self.snapshot_delays.pop_front() {
+            self.time.set(self.time.get() + delay);
+        }
+        Ok((0..self.snapshot_instances)
+            .map(|index| ProcessInstance {
+                boot_id: Some("synthetic-private-token".into()),
+                pid: 987654 + index,
+                start_time: Some(123),
+            })
+            .collect())
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         self.stops += 1;
@@ -73,13 +96,22 @@ impl EventSource for Source {
             Ok(())
         }
     }
+    fn transport_loss(&self) -> Option<Loss> {
+        if self.stops > 0 {
+            self.shutdown_loss
+        } else {
+            None
+        }
+    }
 }
 fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
     let time = Rc::new(Cell::new(Duration::ZERO));
+    let tick = Rc::new(Cell::new(Duration::ZERO));
     let cancel = Arc::new(AtomicBool::new(false));
     (
         Source {
             time: time.clone(),
+            tick: tick.clone(),
             reporting: LossReporting::Observable,
             start_errors: VecDeque::new(),
             poll_errors: VecDeque::new(),
@@ -87,9 +119,16 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             stops: 0,
             scans: 0,
             cleanup_failed: false,
+            snapshot_delays: VecDeque::new(),
+            snapshot_instances: 1,
+            events: VecDeque::new(),
+            final_event_at: None,
+            tick_after_event: Duration::ZERO,
+            shutdown_loss: None,
         },
         FakeClock {
             time,
+            tick,
             cancel: cancel.clone(),
             cancel_at: None,
         },
@@ -244,4 +283,107 @@ fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration(
         parse_args(["monitor", "--help"].map(Into::into)),
         Ok(Command::Help)
     ));
+}
+
+#[test]
+fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it() {
+    for (reporting, expected) in [
+        (
+            LossReporting::Unknown,
+            Health::Degraded(Degradation::ContinuityUnknown),
+        ),
+        (LossReporting::Observable, Health::Starting),
+    ] {
+        let (mut source, mut clock, cancel) = setup();
+        source.reporting = reporting;
+        source.snapshot_delays.push_back(Duration::from_secs(2));
+        let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
+        assert_eq!(result.health_at_stop, expected);
+        assert_eq!((result.records, result.received), (0, 0));
+        assert_eq!(source.stops, 1);
+        assert!(!report::project(&result).complete);
+    }
+}
+
+#[test]
+fn final_reconciliation_loss_survives_the_following_deadline_advance() {
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_instances = 512;
+    source.final_event_at = Some(Duration::from_millis(900));
+    source.tick_after_event = Duration::from_millis(100);
+    source.events.push_back(ProcessEvent {
+        receipt: ReceiptId(1),
+        kind: ProcessEventKind::Started,
+        observed_at: None,
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 42,
+            start_time: None,
+        },
+    });
+    let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
+    assert_eq!(result.first_loss, Some(Loss::ReconciliationLimit));
+    assert_eq!(
+        result.health_at_stop,
+        Health::Degraded(Degradation::Interrupted(Loss::ReconciliationLimit))
+    );
+    assert_eq!((result.received, result.records), (1, 512));
+    assert!(result.historical_gap);
+    assert_eq!(report::project(&result).health_at_stop, "Degraded");
+}
+
+#[test]
+fn event_received_at_deadline_cannot_create_reconciliation_evidence() {
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_instances = 512;
+    source.final_event_at = Some(Duration::from_secs(1));
+    source.events.push_back(ProcessEvent {
+        receipt: ReceiptId(1),
+        kind: ProcessEventKind::Started,
+        observed_at: None,
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 42,
+            start_time: None,
+        },
+    });
+    let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
+    assert_eq!(result.first_loss, None);
+    assert_eq!(result.health_at_stop, Health::Healthy);
+    assert_eq!(result.records, 512);
+}
+
+#[test]
+fn shutdown_collects_sticky_overflow_after_a_rescan_crosses_deadline() {
+    for reporting in [LossReporting::Observable, LossReporting::Unknown] {
+        let (mut source, mut clock, cancel) = setup();
+        source.reporting = reporting;
+        source.snapshot_delays = VecDeque::from([Duration::ZERO, Duration::from_secs(2)]);
+        source.shutdown_loss = Some(Loss::QueueOverflow);
+        let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
+        assert_eq!((result.rescans, result.received, result.records), (1, 0, 1));
+        assert_eq!(source.stops, 1);
+        assert!(result.cleanup_ok);
+        assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
+        assert!(result.historical_gap);
+        assert_eq!(
+            result.health_at_stop,
+            Health::Degraded(Degradation::Interrupted(Loss::QueueOverflow))
+        );
+        let public = report::project(&result);
+        assert_eq!(public.loss, Some("QueueOverflow"));
+        assert_eq!(public.stop_reason, "Deadline");
+        assert_eq!(public.exit_code(), 3);
+    }
+}
+
+#[test]
+fn observation_failure_remains_failed_in_the_public_report() {
+    let (mut source, mut clock, cancel) = setup();
+    source.poll_errors.push_back(SourceError::Failed);
+    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
+    let public = report::project(&result);
+    assert_eq!(public.source_error, Some("Failed"));
+    assert_eq!(public.failure_phase, Some("Observation"));
+    assert_eq!(public.exit_code(), 3);
 }

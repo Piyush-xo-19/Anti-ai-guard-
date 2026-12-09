@@ -1,6 +1,6 @@
 # M3 plan: Windows runtime observation
 
-Updated: 2026-12-07 (Asia/Calcutta)
+Updated: 2026-12-09 (Asia/Calcutta)
 State: Runtime contracts, reconciliation, finite lifecycle, recovery and reports
 are implemented. The Windows WMI adapter is experimental. Successful delivery,
 source scope/loss validation and the desktop exit matrix remain open.
@@ -76,7 +76,7 @@ Snapshots provide point-in-time evidence.
 | M3.1 | Source capability experiment and selection | Windows 11 standard-user access denials recorded. [ETW delivery lab prepared](test-cases/runs/2026-11-15-m3-1-etw-lab.md), pending a disposable guest. |
 | M3.2 | Runtime contracts and fixture-driven health reducer | Implemented and exercised with [synthetic fixtures](test-cases/m3-2.md). |
 | M3.3 | Bounded Windows event adapter | Experimental current-session WMI adapter implemented. Successful desktop delivery remains unvalidated. |
-| M3.4 | Listener-first baseline reconciliation | Buffering and evidence reconciliation pass [synthetic cases](test-cases/m3-4.md). Adapter integration pending. |
+| M3.4 | Listener-first baseline reconciliation | Buffering and evidence reconciliation pass [synthetic cases](test-cases/m3-4.md) and are integrated with the experimental monitor. Successful desktop delivery remains unvalidated. |
 | M3.5 | Consented monitor lifecycle and targeted rescans | Finite monitor command, baseline, timed rescans and cooperative cleanup implemented with fixtures. |
 | M3.6 | Loss detection, bounded recovery and continuity generations | Bounded retry/backoff and generation recovery implemented. Historical gaps remain visible. |
 | M3.7 | Minimized runtime reports and CLI integration | Separate runtime schema 1 and text/JSON projection implemented. M2 schema 2 preserved. |

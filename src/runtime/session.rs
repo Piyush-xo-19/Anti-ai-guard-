@@ -1,7 +1,9 @@
 //! Bounded monitor lifecycle, scheduling and recovery independent of OS transport.
 use super::reconcile::{BaselineReconciler, ReconcileLimits};
 use super::source::EventSource;
-use super::{Health, Limits, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration, StreamId};
+use super::{
+    Degradation, Health, Limits, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration, StreamId,
+};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -161,7 +163,6 @@ pub fn run_with(
         let mut next_rescan = clock.now().saturating_add(config.rescan);
         while error.is_none() && !cancelled.load(Ordering::Relaxed) && clock.now() < deadline {
             phase = FailurePhase::Observation;
-            summary.health_at_stop = state.health();
             match source.poll(Duration::from_millis(100).min(deadline.saturating_sub(clock.now())))
             {
                 Ok(Some(event)) => {
@@ -219,11 +220,9 @@ pub fn run_with(
         summary.unavailable = error.is_some();
         summary.records = state.records().len();
         summary.first_loss = summary.first_loss.or(state.first_loss());
-        let health = state.health();
-        // A deadline is a lifecycle boundary. Preserve the pre-stop health below.
-        if !matches!(health, Health::Stopped(_)) {
-            summary.health_at_stop = health;
-        }
+        // Terminal status must not hide accepted startup or reconciliation health.
+        let health = state.active_health();
+        summary.health_at_stop = health;
         if state.first_loss().is_some()
             || matches!(health, Health::Degraded(_) | Health::Unavailable(_))
         {
@@ -233,6 +232,16 @@ pub fn run_with(
         if source.stop().is_err() {
             summary.cleanup_ok = false;
             summary.historical_gap = true;
+        }
+        // Inspect sticky status after the reader has joined. Do not drain events
+        // after the deadline, or mistake unknown upstream loss for no local loss.
+        if let Some(loss) = source.transport_loss() {
+            summary.first_loss.get_or_insert(loss);
+            summary.historical_gap = true;
+            if !matches!(summary.health_at_stop, Health::Unavailable(_)) {
+                summary.health_at_stop =
+                    Health::Degraded(Degradation::Interrupted(state.first_loss().unwrap_or(loss)));
+            }
         }
         if !summary.cleanup_ok {
             break;
