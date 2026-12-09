@@ -14,6 +14,7 @@ The [monitor case index](m3-monitor.md) covers the experimental source, lifecycl
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-09 | [M3 runtime review regressions](runs/2026-12-09-m3-review-fixes.md) | 76 focused tests pass; deadline health and shutdown loss fixed; desktop delivery still denied |
 | 2026-12-07 | [M3 monitor checks](runs/2026-12-07-m3-monitor.md) | Selected tests pass; host subscription denied; full local fixture suite blocked |
 | 2026-11-24 | [M3.4 synthetic reconciliation](runs/2026-11-24-m3-4-reconciliation.md) | 11 reconciliation cases and 131 total tests PASS; live integration pending |
 | 2026-11-16 | [M3.2 synthetic runtime contracts](runs/2026-11-16-m3-2-runtime-contracts.md) | Nine runtime fixtures PASS; elevated Windows delivery deferred |

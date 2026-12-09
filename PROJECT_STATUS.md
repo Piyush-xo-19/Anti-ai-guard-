@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-07 (Asia/Calcutta)
+Updated: 2026-12-09 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -258,3 +258,18 @@ was overwritten and no power transition was initiated.
 
 The maintainer deferred the Windows 10 VM. Windows 11 closeout still comes
 before M3.1; Windows 10 remains required for full M2 acceptance.
+
+
+## M3 runtime review follow-up - 2026-12-09
+
+PR #56 now preserves accepted health across startup/deadline transitions,
+retains sticky transport overflow through shutdown, and keeps helper failure
+kinds distinct. Six new regression tests cover these cases and the late-event
+boundary. Focused local checks passed 76 tests, with four opt-in ignores;
+formatting, strict Clippy, build and strict rustdoc passed. The full local suite
+still encounters the existing inventory ancestor-access restriction.
+
+The current-token host rerun returned subscription AccessDenied, zero events
+and successful owned-helper cleanup. Successful desktop delivery, scope/loss
+and active cleanup evidence, Windows 10/11 matrix cases and final PR review
+remain open. M3 is not complete. See the [dated review-fix run](docs/test-cases/runs/2026-12-09-m3-review-fixes.md).
