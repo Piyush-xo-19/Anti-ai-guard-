@@ -2,6 +2,9 @@
 //! events and elapsed times from a single monotonic clock for the run.
 
 pub mod reconcile;
+pub mod report;
+pub mod session;
+pub mod source;
 
 use crate::model::ProcessInstance;
 use std::collections::BTreeSet;
@@ -73,6 +76,7 @@ pub enum SourceError {
     Disconnected,
     Unsupported,
     Failed,
+    QueueOverflow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +159,12 @@ impl HealthReducer {
         if let Some(reason) = self.stop {
             return Health::Stopped(reason);
         }
+        self.active_health()
+    }
+
+    /// Health of accepted evidence, independent of the terminal stop boundary.
+    /// Events rejected after stopping cannot change this value.
+    pub fn active_health(&self) -> Health {
         if let Some(error) = self.error {
             return Health::Unavailable(error);
         }

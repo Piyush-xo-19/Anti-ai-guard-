@@ -6,6 +6,28 @@ use anti_ai_guard::runtime::{
 };
 use std::time::{Duration, SystemTime};
 
+#[test]
+fn later_rescans_preserve_baseline_provenance_and_respect_capacity() {
+    let mut state = monitor(4, 2);
+    begin(&mut state);
+    finish(&mut state, &[instance(1, 100)]).unwrap();
+    state
+        .reconcile_rescan(
+            STREAM,
+            Duration::from_millis(25),
+            &[instance(1, 100), instance(2, 101)],
+        )
+        .unwrap();
+    assert!(state.records()[0].at_baseline && state.records()[0].at_rescan);
+    assert!(!state.records()[1].at_baseline && state.records()[1].at_rescan);
+    assert_eq!(
+        state.reconcile_rescan(STREAM, Duration::from_millis(26), &[instance(3, 102)]),
+        Err(ReconcileError::InstanceLimit)
+    );
+    assert_eq!(state.records().len(), 2);
+    assert_loss(&state, Loss::ReconciliationLimit);
+}
+
 const STREAM: StreamId = StreamId {
     run: RunId(1),
     generation: SourceGeneration(1),
