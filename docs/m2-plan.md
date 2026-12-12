@@ -6,7 +6,7 @@ Updated: 2026-11-01 | M2.4/M2.5 implemented; M2.6 validation automation ready, d
 
 ## Completion work before M3
 
-The maintainer requested finishing M2 first on 2026-11-01. Follow the [ordered completion checklist](m2-completion.md) for scope/ground truth, strong identity, boot correlation, Windows 11/10 desktop trials and final review. Only the current Windows 11 machine is available; Windows 10 is not validated by server CI. [M3.1-M3.8](m3-plan.md) remain queued planning, not implemented work.
+The [completion checklist](m2-completion.md) retains scope/ground truth, identity, boot, Windows 11/10 desktop and final review requirements. The maintainer later authorized M3 work while desktop testing is deferred. Follow the [current M3 plan](m3-plan.md) for runtime delivery. Windows Server CI does not validate Windows 10 desktop support. The chunk summaries below describe their original delivery, with later artifact/boot work recorded in the current status and identity guides.
 
 ## Outcome
 

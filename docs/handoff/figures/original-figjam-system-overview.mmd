@@ -1,0 +1,12 @@
+flowchart TB
+    n1_3["Participant application"]
+    n1_6["Rust monitoring agent"]
+    n1_9["Organizer console"]
+    n1_13["Enrollment, heartbeats and review"]
+    n1_17["Authenticated event API"]
+    n1_20["Policies, consent and audit database"]
+    n1_3 -->|"Enroll and consent"| n1_17
+    n1_6 -->|"Sync evidence and health"| n1_17
+    n1_9 -->|"Review sessions"| n1_17
+    n1_17 -->|"Dispatch requests"| n1_13
+    n1_13 -->|"Read and persist"| n1_20
