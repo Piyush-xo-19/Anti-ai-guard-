@@ -140,7 +140,7 @@ impl ProcessInstance {
         self.normalized_boot_id().is_some()
     }
     pub fn has_stable_identity(&self) -> bool {
-        self.has_boot_identity() && self.start_time.is_some()
+        self.pid != 0 && self.has_boot_identity() && self.start_time.is_some_and(|time| time != 0)
     }
 
     /// PID equality never establishes identity on its own.
@@ -161,17 +161,15 @@ impl ProcessInstance {
     pub fn correlate(&self, other: &Self) -> Correlation {
         let boot = self.normalized_boot_id();
         let other_boot = other.normalized_boot_id();
-        if self.pid != other.pid
+        // Sentinel values do not establish equality or a conflict. Other
+        // independent, valid evidence can still distinguish two instances.
+        if (self.pid != 0 && other.pid != 0 && self.pid != other.pid)
             || matches!((boot, other_boot), (Some(a), Some(b)) if a != b)
-            || matches!((self.start_time, other.start_time), (Some(a), Some(b)) if a != b)
+            || matches!((self.start_time, other.start_time), (Some(a), Some(b)) if a != 0 && b != 0 && a != b)
         {
             return Correlation::DifferentInstance;
         }
-        if boot.is_some()
-            && other_boot.is_some()
-            && self.start_time.is_some()
-            && other.start_time.is_some()
-        {
+        if self.has_stable_identity() && other.has_stable_identity() {
             Correlation::SameInstance
         } else {
             Correlation::Indeterminate
