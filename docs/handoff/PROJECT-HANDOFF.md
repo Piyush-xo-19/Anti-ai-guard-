@@ -2,6 +2,12 @@
 
 Prepared on 7 December 2026 for the incoming project owner.
 
+**12 December handoff update.** [PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56)
+merged after the seven checks passed. Start with the [current progress log](../../PROJECT_STATUS.md)
+and the [9 December regression record](../test-cases/runs/2026-12-09-m3-review-fixes.md).
+The [PDF](Anti-AI-Guard-Handoff.pdf) preserves the 7 December snapshot.
+For owned-process and resume evidence, check [PR #52](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/52).
+
 Repository baseline reviewed for this handoff is commit `569294f`. M3.2 and the synthetic M3.4 reconciliation core are merged. The accompanying December implementation adds an experimental Windows source, monitor lifecycle, rescans, recovery and runtime reports. The M2 desktop acceptance matrix and M3 successful Windows event-source delivery tests remain open. Section 20 records the new implementation and its validation limits.
 
 ## 1. Start here
@@ -767,7 +773,7 @@ before claiming a supported runtime monitor.
 anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs 30 --json
 ```
 
-The implementation is published separately in [code PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56) on `feat/m3-runtime-monitor`. This documentation branch is independent of that implementation. Review and merge the two changes separately.
+The experimental monitor is now on `main`. Use the current guides below for the
+command, report contract and repeatable tests.
 
-[Runtime command and wire contract](https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/8050b02452c5cdd162f53183b7f6df07fab92050/docs/runtime-monitor.md)
-[Monitor case index](https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/8050b02452c5cdd162f53183b7f6df07fab92050/docs/test-cases/m3-monitor.md)
+[Runtime command and wire contract](../runtime-monitor.md) · [Monitor case index](../test-cases/m3-monitor.md)
