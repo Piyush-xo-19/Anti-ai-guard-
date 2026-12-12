@@ -5,6 +5,26 @@ fn main() -> ExitCode {
     let (output, code) = match parse_args(std::env::args_os().skip(1)) {
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
+        Ok(Command::Monitor(options)) => {
+            let cancellation = anti_ai_guard::cancellation::Session::start();
+            let mut source = anti_ai_guard::runtime::source::WmiSource::new(true)
+                .expect("monitor consent validated by parser");
+            let mut clock = anti_ai_guard::runtime::session::RealtimeClock::default();
+            let result = anti_ai_guard::runtime::session::run_with(
+                options.config,
+                &mut source,
+                &mut clock,
+                cancellation.flag(),
+            );
+            let public = anti_ai_guard::runtime::report::project(&result);
+            (
+                match options.format {
+                    OutputFormat::Text => public.text(),
+                    OutputFormat::Json => public.json(),
+                },
+                public.exit_code(),
+            )
+        }
         Ok(Command::Collect(options)) => {
             let format = options.format;
             let path = if options.include_path {

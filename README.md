@@ -1,6 +1,6 @@
 # Anti-AI Guard
 
-Read the [complete project handoff](docs/handoff/PROJECT-HANDOFF.md) for M0–M6, current progress, v1 scope, diagrams and transfer instructions.
+The [project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf) capture the 7 December milestone plan, architecture diagrams and transfer checklist. The experimental monitor has since merged in [PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56). See [project status](PROJECT_STATUS.md) for later changes and outstanding desktop tests.
 
 **An open-source monitoring system for programming competitions that restrict AI coding assistance.**
 
@@ -12,7 +12,7 @@ Anti-AI Guard aims to let participants use documentation, the internet, terminal
 
 The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
 
-> **Current stage: M2 preflight with a pinned native identity pilot.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. M2.6 validation tooling is available, but the full Windows 10/11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. No continuous monitor, installer or dashboard is implemented.
+> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. M2.6 validation tooling is available, but the full Windows 10/11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. Supported live delivery, installer and dashboard remain pending.
 
 The reports use [JSON schema v2](docs/report-schema-v2.md), preserving FILETIME
 identity as a decimal string and distinguishing operational gaps from expected
@@ -28,6 +28,7 @@ Windows 11 delivery trial is deferred.
 
 ## Explore the project
 
+- [Experimental monitor command and runtime report](docs/runtime-monitor.md)
 - [Current status and milestone plan](PROJECT_STATUS.md)
 - [Accepted decisions and open proposals](docs/decisions.md)
 - [M2 implementation plan](docs/m2-plan.md)
@@ -185,7 +186,7 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M0 — Public foundation** | README, MIT license, contribution workflow, and architecture draft | Complete |
 | **M1 — Coverage and design** | Windows 10/11 target matrix, proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
-| **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | M3.2 merged. M3.4 buffering and reconciliation tested with synthetic inputs. Source selection is open. |
+| **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, reconciliation, recovery and runtime reports implemented. Desktop source validation remains open. |
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | Planned |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | Proposed scope |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | Planned |

@@ -1,0 +1,372 @@
+//! Experimental current-session WMI source. Unknown loss visibility is explicit.
+use super::{Loss, LossReporting, ProcessEvent, SourceError};
+#[cfg(any(windows, test))]
+use super::{ProcessEventKind, ReceiptId};
+use crate::model::ProcessInstance;
+use std::time::Duration;
+
+pub trait EventSource {
+    /// Confirm subscription acceptance. Successful delivery still needs lab evidence.
+    fn start(&mut self, remaining: Duration) -> Result<LossReporting, SourceError>;
+    fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError>;
+    fn snapshot(
+        &mut self,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) -> Result<Vec<ProcessInstance>, SourceError>;
+    fn take_snapshot_report(&mut self) -> Option<crate::report::PublicReport> {
+        None
+    }
+    fn stop(&mut self) -> Result<(), SourceError>;
+    /// Sticky local loss, retained through stop until the next attachment.
+    /// This reads status only; it must never drain process events.
+    fn transport_loss(&self) -> Option<Loss> {
+        None
+    }
+}
+
+#[cfg(any(windows, test))]
+fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError> {
+    let mut parts = line.split_whitespace();
+    let kind = match parts.next() {
+        Some("START") => ProcessEventKind::Started,
+        Some("STOP") => ProcessEventKind::Stopped,
+        Some("ERROR") => {
+            return Err(match parts.next() {
+                Some("AccessDenied") => SourceError::AccessDenied,
+                Some("Failed") => SourceError::Failed,
+                _ => SourceError::Disconnected,
+            })
+        }
+        _ => return Err(SourceError::Disconnected),
+    };
+    let pid = parts
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|v| *v > 0)
+        .ok_or(SourceError::Failed)?;
+    let stamp = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .ok_or(SourceError::Failed)?;
+    if parts.next().is_some() {
+        return Err(SourceError::Failed);
+    }
+    *receipt = receipt.checked_add(1).ok_or(SourceError::Failed)?;
+    let observed_at = stamp.checked_sub(116444736000000000).and_then(|value| {
+        std::time::UNIX_EPOCH.checked_add(Duration::from_nanos(value.checked_mul(100)?))
+    });
+    Ok(ProcessEvent {
+        receipt: ReceiptId(*receipt),
+        kind,
+        observed_at,
+        // WMI event time is not a process creation identity.
+        instance: ProcessInstance {
+            boot_id: None,
+            pid,
+            start_time: None,
+        },
+    })
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read};
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::mpsc::{self, Receiver};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    use std::thread::JoinHandle;
+    use std::time::Instant;
+
+    pub struct WmiSource {
+        child: Option<Child>,
+        reader: Option<JoinHandle<()>>,
+        input: Option<Receiver<String>>,
+        overflow: Arc<AtomicBool>,
+        receipt: u64,
+        latest_snapshot: Option<crate::report::PublicReport>,
+    }
+
+    impl WmiSource {
+        pub fn new(consent: bool) -> Result<Self, SourceError> {
+            if !consent {
+                return Err(SourceError::AccessDenied);
+            }
+            Ok(Self {
+                child: None,
+                reader: None,
+                input: None,
+                overflow: Arc::new(AtomicBool::new(false)),
+                receipt: 0,
+                latest_snapshot: None,
+            })
+        }
+    }
+
+    impl WmiSource {
+        fn line(&self, wait: Duration) -> Result<Option<String>, SourceError> {
+            if self.overflow.load(Ordering::Relaxed) {
+                return Err(SourceError::QueueOverflow);
+            }
+            match self
+                .input
+                .as_ref()
+                .ok_or(SourceError::Disconnected)?
+                .recv_timeout(wait)
+            {
+                Ok(line) => Ok(Some(line)),
+                Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
+                Err(_) => Err(SourceError::Disconnected),
+            }
+        }
+    }
+
+    impl EventSource for WmiSource {
+        fn start(&mut self, remaining: Duration) -> Result<LossReporting, SourceError> {
+            self.stop()?;
+            self.overflow.store(false, Ordering::Relaxed);
+            self.receipt = 0;
+            let script = include_str!("wmi-source.ps1");
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+            }
+            let mut directory = [0u16; 32768];
+            // SAFETY: valid writable UTF-16 buffer and its actual capacity.
+            let length =
+                unsafe { GetSystemDirectoryW(directory.as_mut_ptr(), directory.len() as u32) }
+                    as usize;
+            if length == 0 || length >= directory.len() {
+                return Err(SourceError::Unsupported);
+            }
+            let exe = std::path::PathBuf::from(std::ffi::OsString::from_wide(&directory[..length]))
+                .join("WindowsPowerShell/v1.0/powershell.exe");
+            let mut child = Command::new(exe)
+                .args([
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    script,
+                ])
+                .env(
+                    "GUARD_WMI_SECONDS",
+                    remaining
+                        .as_secs()
+                        .saturating_add(u64::from(remaining.subsec_nanos() > 0))
+                        .clamp(1, 3600)
+                        .to_string(),
+                )
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .creation_flags(0x08000000)
+                .spawn()
+                .map_err(|_| SourceError::Unsupported)?;
+            let stdout = child.stdout.take().ok_or(SourceError::Failed)?;
+            self.child = Some(child);
+            let (send, receive) = mpsc::sync_channel(256);
+            let overflow = self.overflow.clone();
+            self.reader = Some(std::thread::spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                loop {
+                    let mut line = Vec::new();
+                    // A bounded read rejects unexpected helper output before allocation grows.
+                    let result = std::io::Read::by_ref(&mut reader)
+                        .take(129)
+                        .read_until(b'\n', &mut line);
+                    match result {
+                        Ok(0) => break,
+                        Ok(_) if line.len() <= 128 && line.last() == Some(&b'\n') => {}
+                        _ => {
+                            overflow.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
+                    let Ok(text) = String::from_utf8(line) else {
+                        overflow.store(true, Ordering::Relaxed);
+                        break;
+                    };
+                    if send.try_send(text.trim().to_owned()).is_err() {
+                        overflow.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+            }));
+            self.input = Some(receive);
+            let until = Instant::now() + remaining.min(Duration::from_secs(8));
+            while Instant::now() < until {
+                if let Some(line) = self.line(Duration::from_millis(50))? {
+                    return match line.as_str() {
+                        "READY" => Ok(LossReporting::Unknown),
+                        "ERROR AccessDenied" => Err(SourceError::AccessDenied),
+                        _ => Err(SourceError::Failed),
+                    };
+                }
+            }
+            Err(SourceError::Failed)
+        }
+
+        fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+            let Some(line) = self.line(wait)? else {
+                return Ok(None);
+            };
+            parse_line(&line, &mut self.receipt).map(Some)
+        }
+
+        fn snapshot(
+            &mut self,
+            cancelled: &AtomicBool,
+        ) -> Result<Vec<ProcessInstance>, SourceError> {
+            let result = crate::scan::run(
+                crate::ScanOptions {
+                    roots: Vec::new(),
+                    include_path: false,
+                    processes: true,
+                    format: crate::OutputFormat::Json,
+                    consent: true,
+                },
+                None,
+                cancelled,
+            )
+            .map_err(|_| SourceError::Failed)?;
+            self.latest_snapshot = Some(crate::report::project(&result));
+            let snapshot = result.diagnostic.snapshot;
+            if snapshot.execution != crate::model::ScanExecution::Finished {
+                return Err(
+                    if snapshot.coverage.iter().any(|coverage| {
+                        coverage
+                            .gaps
+                            .contains(&crate::model::GapReason::AccessDenied)
+                    }) {
+                        SourceError::AccessDenied
+                    } else {
+                        SourceError::Failed
+                    },
+                );
+            }
+            Ok(snapshot
+                .observations
+                .into_iter()
+                .filter_map(|observation| match observation.kind {
+                    crate::model::ObservationKind::Process { instance, .. } => Some(instance),
+                    _ => None,
+                })
+                .collect())
+        }
+
+        fn take_snapshot_report(&mut self) -> Option<crate::report::PublicReport> {
+            self.latest_snapshot.take()
+        }
+
+        fn stop(&mut self) -> Result<(), SourceError> {
+            let mut clean = true;
+            if let Some(mut child) = self.child.take() {
+                drop(child.stdin.take());
+                let until = Instant::now() + Duration::from_secs(2);
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(_)) => break,
+                        Ok(None) if Instant::now() < until => {
+                            std::thread::sleep(Duration::from_millis(10))
+                        }
+                        _ => {
+                            clean = false;
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(reader) = self.reader.take() {
+                clean &= reader.join().is_ok();
+            }
+            // Keep the bounded receiver alive until the reader finishes so a
+            // normal shutdown does not create a false disconnected-send loss.
+            self.input.take();
+            if clean {
+                Ok(())
+            } else {
+                Err(SourceError::Failed)
+            }
+        }
+
+        fn transport_loss(&self) -> Option<Loss> {
+            self.overflow
+                .load(Ordering::Relaxed)
+                .then_some(Loss::QueueOverflow)
+        }
+    }
+
+    impl Drop for WmiSource {
+        fn drop(&mut self) {
+            let _ = self.stop();
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use windows::WmiSource;
+
+#[cfg(not(windows))]
+pub struct WmiSource {
+    _private: (),
+}
+
+#[cfg(not(windows))]
+impl WmiSource {
+    pub fn new(consent: bool) -> Result<Self, SourceError> {
+        if !consent {
+            return Err(SourceError::AccessDenied);
+        }
+        Ok(Self { _private: () })
+    }
+}
+
+#[cfg(not(windows))]
+impl EventSource for WmiSource {
+    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+        Err(SourceError::Unsupported)
+    }
+    fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+        Err(SourceError::Unsupported)
+    }
+    fn snapshot(
+        &mut self,
+        _: &std::sync::atomic::AtomicBool,
+    ) -> Result<Vec<ProcessInstance>, SourceError> {
+        Err(SourceError::Unsupported)
+    }
+    fn stop(&mut self) -> Result<(), SourceError> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helper_errors_preserve_failure_kind_without_receipts() {
+        let mut receipt = 0;
+        for (line, expected) in [
+            ("ERROR AccessDenied", SourceError::AccessDenied),
+            ("ERROR Failed", SourceError::Failed),
+            ("ERROR Unknown", SourceError::Disconnected),
+            ("END", SourceError::Disconnected),
+        ] {
+            assert_eq!(parse_line(line, &mut receipt), Err(expected));
+            assert_eq!(receipt, 0);
+        }
+        let event = parse_line("START 42 116444736000000001", &mut receipt).unwrap();
+        assert_eq!(event.receipt, ReceiptId(1));
+        assert_eq!(event.instance.start_time, None);
+        assert_eq!(event.instance.boot_id, None);
+    }
+}
