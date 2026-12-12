@@ -76,10 +76,7 @@ mod windows {
     use std::os::windows::process::CommandExt;
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc::{self, Receiver};
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
+    use std::sync::{atomic::AtomicBool, Arc, OnceLock};
     use std::thread::JoinHandle;
     use std::time::Instant;
 
@@ -87,7 +84,7 @@ mod windows {
         child: Option<Child>,
         reader: Option<JoinHandle<()>>,
         input: Option<Receiver<String>>,
-        overflow: Arc<AtomicBool>,
+        loss: Arc<OnceLock<Loss>>,
         receipt: u64,
         latest_snapshot: Option<crate::report::PublicReport>,
     }
@@ -101,7 +98,7 @@ mod windows {
                 child: None,
                 reader: None,
                 input: None,
-                overflow: Arc::new(AtomicBool::new(false)),
+                loss: Arc::default(),
                 receipt: 0,
                 latest_snapshot: None,
             })
@@ -110,8 +107,11 @@ mod windows {
 
     impl WmiSource {
         fn line(&self, wait: Duration) -> Result<Option<String>, SourceError> {
-            if self.overflow.load(Ordering::Relaxed) {
-                return Err(SourceError::QueueOverflow);
+            if let Some(loss) = self.transport_loss() {
+                return Err(match loss {
+                    Loss::QueueOverflow => SourceError::QueueOverflow,
+                    _ => SourceError::Failed,
+                });
             }
             match self
                 .input
@@ -121,7 +121,49 @@ mod windows {
             {
                 Ok(line) => Ok(Some(line)),
                 Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
-                Err(_) => Err(SourceError::Disconnected),
+                // The reader can fail while recv_timeout is waiting.
+                Err(_) => Err(match self.transport_loss() {
+                    Some(Loss::QueueOverflow) => SourceError::QueueOverflow,
+                    Some(_) => SourceError::Failed,
+                    None => SourceError::Disconnected,
+                }),
+            }
+        }
+    }
+
+    fn read_helper(
+        mut reader: impl BufRead,
+        send: mpsc::SyncSender<String>,
+        loss: &OnceLock<Loss>,
+    ) {
+        loop {
+            let mut line = Vec::new();
+            // Allow one extra byte to detect overlong frames without unbounded reads.
+            let result = std::io::Read::by_ref(&mut reader)
+                .take(129)
+                .read_until(b'\n', &mut line);
+            match result {
+                Ok(0) => break,
+                Ok(_) if line.len() <= 128 && line.last() == Some(&b'\n') => {}
+                Ok(_) => {
+                    let _ = loss.set(Loss::InvalidMetadata);
+                    break;
+                }
+                Err(_) => {
+                    let _ = loss.set(Loss::TransportFailed);
+                    break;
+                }
+            }
+            let Ok(text) = String::from_utf8(line) else {
+                let _ = loss.set(Loss::InvalidMetadata);
+                break;
+            };
+            if let Err(error) = send.try_send(text.trim().to_owned()) {
+                let _ = loss.set(match error {
+                    mpsc::TrySendError::Full(_) => Loss::QueueOverflow,
+                    mpsc::TrySendError::Disconnected(_) => Loss::TransportFailed,
+                });
+                break;
             }
         }
     }
@@ -129,7 +171,7 @@ mod windows {
     impl EventSource for WmiSource {
         fn start(&mut self, remaining: Duration) -> Result<LossReporting, SourceError> {
             self.stop()?;
-            self.overflow.store(false, Ordering::Relaxed);
+            self.loss = Arc::default();
             self.receipt = 0;
             let script = include_str!("wmi-source.ps1");
             #[link(name = "kernel32")]
@@ -171,32 +213,9 @@ mod windows {
             let stdout = child.stdout.take().ok_or(SourceError::Failed)?;
             self.child = Some(child);
             let (send, receive) = mpsc::sync_channel(256);
-            let overflow = self.overflow.clone();
+            let loss = self.loss.clone();
             self.reader = Some(std::thread::spawn(move || {
-                let mut reader = BufReader::new(stdout);
-                loop {
-                    let mut line = Vec::new();
-                    // A bounded read rejects unexpected helper output before allocation grows.
-                    let result = std::io::Read::by_ref(&mut reader)
-                        .take(129)
-                        .read_until(b'\n', &mut line);
-                    match result {
-                        Ok(0) => break,
-                        Ok(_) if line.len() <= 128 && line.last() == Some(&b'\n') => {}
-                        _ => {
-                            overflow.store(true, Ordering::Relaxed);
-                            break;
-                        }
-                    }
-                    let Ok(text) = String::from_utf8(line) else {
-                        overflow.store(true, Ordering::Relaxed);
-                        break;
-                    };
-                    if send.try_send(text.trim().to_owned()).is_err() {
-                        overflow.store(true, Ordering::Relaxed);
-                        break;
-                    }
-                }
+                read_helper(BufReader::new(stdout), send, &loss)
             }));
             self.input = Some(receive);
             let until = Instant::now() + remaining.min(Duration::from_secs(8));
@@ -271,7 +290,10 @@ mod windows {
                 let until = Instant::now() + Duration::from_secs(2);
                 loop {
                     match child.try_wait() {
-                        Ok(Some(_)) => break,
+                        Ok(Some(status)) => {
+                            clean &= status.success();
+                            break;
+                        }
                         Ok(None) if Instant::now() < until => {
                             std::thread::sleep(Duration::from_millis(10))
                         }
@@ -298,15 +320,74 @@ mod windows {
         }
 
         fn transport_loss(&self) -> Option<Loss> {
-            self.overflow
-                .load(Ordering::Relaxed)
-                .then_some(Loss::QueueOverflow)
+            self.loss.get().copied()
         }
     }
 
     impl Drop for WmiSource {
         fn drop(&mut self) {
             let _ = self.stop();
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn malformed_frames_are_not_queue_overflow() {
+            for bytes in [b"truncated".to_vec(), vec![255, b'\n'], vec![b'x'; 129]] {
+                let source = WmiSource::new(true).unwrap();
+                let (send, _rx) = mpsc::sync_channel(2);
+                read_helper(bytes.as_slice(), send, &source.loss);
+                assert_eq!(source.transport_loss(), Some(Loss::InvalidMetadata));
+            }
+        }
+
+        #[test]
+        fn helper_transport_distinguishes_full_disconnected_failed_and_clean() {
+            let loss = OnceLock::new();
+            let (send, rx) = mpsc::sync_channel(1);
+            read_helper(&b"READY\r\nEND\n"[..], send, &loss);
+            assert_eq!(rx.try_recv().unwrap(), "READY");
+            assert_eq!(loss.get(), Some(&Loss::QueueOverflow));
+
+            let loss = OnceLock::new();
+            let (send, rx) = mpsc::sync_channel(1);
+            drop(rx);
+            read_helper(&b"READY\n"[..], send, &loss);
+            assert_eq!(loss.get(), Some(&Loss::TransportFailed));
+
+            let loss = OnceLock::new();
+            let (send, _rx) = mpsc::sync_channel(1);
+            read_helper(&b"END\n"[..], send, &loss);
+            assert_eq!(loss.get(), None);
+
+            struct Broken;
+            impl Read for Broken {
+                fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                    Err(std::io::Error::other("synthetic failure"))
+                }
+            }
+            let (send, _rx) = mpsc::sync_channel(1);
+            read_helper(BufReader::new(Broken), send, &loss);
+            assert_eq!(loss.get(), Some(&Loss::TransportFailed));
+        }
+
+        #[test]
+        fn unsuccessful_helper_exit_fails_cleanup() {
+            let mut source = WmiSource::new(true).unwrap();
+            // A test harness argument error produces a nonzero exit without
+            // running any tests, starting a collector or invoking a shell.
+            source.child = Some(
+                Command::new(std::env::current_exe().unwrap())
+                    .arg("--invalid-helper-test-argument")
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            );
+            assert_eq!(source.stop(), Err(SourceError::Failed));
+            assert_eq!(source.stop(), Ok(()));
         }
     }
 }

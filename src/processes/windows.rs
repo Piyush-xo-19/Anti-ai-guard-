@@ -205,7 +205,7 @@ mod native {
                 GetProcessTimes(handle.0, &mut creation, &mut exit, &mut kernel, &mut user)
             } != 0
             {
-                Some(creation.value())
+                Some(creation.value()).filter(|time| *time != 0)
             } else {
                 gaps.push(error());
                 None
@@ -226,6 +226,7 @@ mod native {
                     gaps.push(error());
                     None
                 };
+            budget.check_snapshot(start, image.as_deref())?;
             let state = match unsafe { WaitForSingleObject(handle.0, 0) } {
                 0 => ProcessState::ExitedDuringEnrichment,
                 258 => ProcessState::AliveAtSnapshot,

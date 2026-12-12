@@ -54,9 +54,22 @@ transport loss separately. Known local QueueOverflow remains visible even when
 upstream loss reporting is unknown. It does not drain late events to learn status.
 The helper's Failed and AccessDenied errors retain their distinct report values.
 
+The monitor checks the clock and cancellation after each source call. Events
+returned at the deadline or after cancellation do not increase the receipt
+count. A late or rejected snapshot cannot replace the last accepted report.
+If the reconciler rejects a baseline, polling cannot start in that generation.
+
+The helper reader limits each frame to 128 bytes including the newline.
+Malformed frames report `InvalidMetadata`. Read failures and a disconnected
+receiver report `TransportFailed`. Only a full queue reports `QueueOverflow`.
+The first loss survives shutdown.
+
 The source helper receives EOF on stop and disposes owned watchers. After a
 two-second cooperative wait, the parent can terminate its owned helper and marks
 cleanup incomplete. It never terminates a participant's observed application.
+The helper attempts stop and disposal for each watcher even if an earlier
+operation fails. A nonzero helper exit marks cleanup incomplete and prevents
+another subscription attempt.
 
 ## Runtime report schema 1
 

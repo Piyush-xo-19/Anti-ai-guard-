@@ -225,6 +225,37 @@ fn pid_reuse_and_boot_changes_are_different_instances() {
 }
 
 #[test]
+fn zero_process_identifiers_cannot_support_closure_or_correlation() {
+    for invalid in [
+        ProcessInstance {
+            pid: 0,
+            ..instance()
+        },
+        ProcessInstance {
+            start_time: Some(0),
+            ..instance()
+        },
+    ] {
+        let mut observed = process(EvidenceClass::ConfirmedSupported);
+        observed.kind = ObservationKind::Process {
+            instance: invalid.clone(),
+            state: ProcessState::AliveAtSnapshot,
+        };
+        let report = evaluate(snapshot(vec![observed]));
+        assert_eq!(report.suggestions[0].action, SuggestedAction::RequestReview);
+        assert_eq!(
+            report.suggestions[0].reason,
+            ActionReason::MissingProcessIdentity
+        );
+        assert_eq!(report.coverage, CoverageSummary::Incomplete);
+        assert!(!invalid.has_stable_identity());
+        assert_eq!(invalid.correlate(&invalid), Correlation::Indeterminate);
+        assert_eq!(invalid.correlate(&instance()), Correlation::Indeterminate);
+        assert_eq!(instance().correlate(&invalid), Correlation::Indeterminate);
+    }
+}
+
+#[test]
 fn missing_or_blank_start_identity_never_correlates_by_pid_alone() {
     for partial in [
         ProcessInstance {

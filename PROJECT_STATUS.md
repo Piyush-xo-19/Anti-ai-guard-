@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-09 (Asia/Calcutta)
+Updated: 2026-12-12 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -35,6 +35,12 @@ Linux remains a later v1 target. Windows 10/11 are prototype targets; hosted Win
 
 ## Available evidence
 
+The [12 December audit](docs/test-cases/runs/2026-12-12-project-audit.md)
+records the inventory, process identity, cancellation, monitor and validation
+regressions. [PR #52](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/52)
+merged the owned-process and resume evidence. Its controlled Node/npm result
+does not establish coverage of the whole Windows session.
+
 | Chunk | Commit / check | Actual result |
 | --- | --- | --- |
 | M2.1 | [72d62a4](https://github.com/Piyush-xo-19/Anti-ai-guard-/commit/72d62a4416f0b860c5c016c7d7dc8cb958a19fdc), [CI](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560) | Seven CLI tests and hosted checks passed |
@@ -50,6 +56,8 @@ The ignored local tracker is optional maintainer context. All contributor-facing
 
 ## Next work
 
+The [complete handoff](docs/handoff/PROJECT-HANDOFF.md) covers every milestone,
+the v1 scope, future-version proposals and the existing architecture diagrams.
 The [experimental runtime command](docs/runtime-monitor.md) is implemented while
 desktop source validation remains open.
 
@@ -58,7 +66,8 @@ duplicate or reordered receipts, unknown continuity, explicit loss and stop.
 The [M3.4 reconciliation suite](docs/test-cases/m3-4.md) adds bounded event
 buffering, identity-safe evidence merging and explicit overflow handling.
 The elevated Windows 11 delivery trial is deferred until a suitable lab is
-available. Delivery evidence and source selection gate the M3.3 adapter.
+available. Delivery evidence and source selection are required before the
+experimental M3.3 adapter can be considered supported.
 
 M3.1 needs an authorized source that fits the Windows permission model. The
 first standard-user trial recorded access denials for WMI process start and

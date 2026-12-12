@@ -22,6 +22,10 @@ cargo test --locked --offline --lib runtime::source::tests
 | M3.6-SHUTDOWN-LOSS | `shutdown_collects_sticky_overflow_after_a_rescan_crosses_deadline` delays the second snapshot past the deadline and exposes sticky overflow only after stop. Observable and unknown upstream loss modes must both retain QueueOverflow, Degraded health and exit 3 without draining events. |
 | M3.3-HELPER-ERROR | `runtime::source::tests::helper_errors_preserve_failure_kind_without_receipts` exercises the real protocol parser with Failed, AccessDenied and unknown errors. `observation_failure_remains_failed_in_the_public_report` checks the public error and phase. |
 
+The [December audit cases](runs/2026-12-12-project-audit.md) add cancelled
+acquisitions, rejected baselines and rescans, helper exit status, watcher
+cleanup and transport error classification.
+
 These are deterministic source/clock fixtures. Successful real Windows receipt,
 source-side filtering behavior, loss notification, cancellation under blocked OS
 calls and the Windows 10/11 corpus remain M3.8 desktop work.

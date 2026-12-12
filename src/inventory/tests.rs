@@ -73,6 +73,80 @@ fn fake() -> FakeFs {
 }
 
 #[test]
+fn exhausted_total_budget_skips_remaining_roots_even_for_binary_probes() {
+    let mut second = root();
+    second.path.push("second");
+    second.kind = RootKind::BinDirectory;
+    let first_len = br#"{"name":"@openai/codex","version":"1.2.3-fixture"}"#.len();
+    for limit in [0, first_len] {
+        let req = InventoryRequest::new(
+            true,
+            vec![root(), second.clone()],
+            Limits {
+                max_total_bytes: limit,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+        let mut fs = fake();
+        let result = collect_with(&req, &AtomicBool::new(false), &mut fs);
+        assert_eq!(result.bytes_read, limit);
+        assert_eq!(
+            fs.calls.borrow().iter().filter(|&&c| c == "root").count(),
+            usize::from(limit != 0)
+        );
+        assert_eq!(
+            result.probes,
+            if limit == 0 {
+                0
+            } else {
+                BIN_SELECTORS.len() + 1
+            }
+        );
+        assert_eq!(result.coverage.len(), 2);
+        assert!(result
+            .coverage
+            .iter()
+            .all(|c| c.gaps == [GapReason::BudgetExceeded]));
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn percent_signs_in_separate_path_components_are_literal() {
+    for path in [r"C:\100%\50%\bin", r"C:/100%/50%/bin", r"C:\100%%\bin"] {
+        assert!(crate::inventory_request(
+            crate::InventoryOptions {
+                roots: vec![],
+                include_path: true
+            },
+            Some(std::ffi::OsStr::new(path)),
+        )
+        .is_ok());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn explicit_cli_roots_reject_unexpanded_expressions_before_path_processing() {
+    for kind in [RootKind::BinDirectory, RootKind::WindowsNpmPrefix] {
+        for path in [r"C:\%UNEXPANDED%\bin", r"C:\dir%NAME%tail", r"C:\%%NAME%"] {
+            let options = crate::InventoryOptions {
+                roots: vec![InventoryRoot {
+                    path: path.into(),
+                    kind,
+                }],
+                include_path: true,
+            };
+            assert_eq!(
+                crate::inventory_request(options, None).unwrap_err(),
+                crate::ArgumentError::Unsupported
+            );
+        }
+    }
+}
+
+#[test]
 fn consent_and_scope_validation_precede_any_io() {
     assert_eq!(
         InventoryRequest::new(false, vec![], Limits::default()).unwrap_err(),

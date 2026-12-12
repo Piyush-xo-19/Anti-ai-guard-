@@ -3,8 +3,8 @@
 mod windows;
 
 use crate::{inventory, model::*};
-use std::ffi::OsString;
-use std::path::PathBuf;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -87,7 +87,24 @@ struct EnrichmentBudget<'a> {
     cancelled: &'a AtomicBool,
     deadline: Instant,
     selected_tool_id: &'static str,
+    expected_basename: &'a OsStr,
+    checkpoint: u64,
     remaining_artifact_bytes: &'a mut u64,
+}
+impl EnrichmentBudget<'_> {
+    // A reused PID can point to a different executable by the time it is
+    // opened. Check before image file I/O and again when consuming metadata.
+    fn check_snapshot(&self, start: Option<u64>, image: Option<&Path>) -> Result<(), GapReason> {
+        if start.is_some_and(|time| time > self.checkpoint)
+            || image.is_some_and(|path| {
+                path.file_name()
+                    .is_none_or(|name| !name.eq_ignore_ascii_case(self.expected_basename))
+            })
+        {
+            return Err(GapReason::ProcessIdentityChanged);
+        }
+        Ok(())
+    }
 }
 struct Metadata {
     start: Option<u64>,
@@ -219,10 +236,8 @@ fn collect_selected(
                 };
                 // One bounded lookahead distinguishes exhaustion at the limit
                 // from truncation. Never query/enrich the extra row.
-                if result.enumerated >= request.limits.max_entries
-                    || result.findings.len() >= request.limits.max_candidates
-                {
-                    add_gap(&mut result, GapReason::BudgetExceeded);
+                if let Some(reason) = stop(result.enumerated, result.findings.len()) {
+                    add_gap(&mut result, reason);
                     break;
                 }
                 result.enumerated += 1;
@@ -232,6 +247,10 @@ fn collect_selected(
                 let Some(id) = tool_id(&row.basename) else {
                     continue;
                 };
+                if row.pid == 0 {
+                    add_gap(&mut result, GapReason::InvalidMetadata);
+                    continue;
+                }
                 match provider.session(row.pid) {
                     Ok(session) if session != context.session => {
                         result.skipped_other_sessions += 1;
@@ -243,16 +262,20 @@ fn collect_selected(
                         continue;
                     }
                 }
+                if let Some(reason) = stop(0, 0) {
+                    add_gap(&mut result, reason);
+                    break;
+                }
                 result.queried += 1;
-                let metadata = match provider.metadata(
-                    row.pid,
-                    &mut EnrichmentBudget {
-                        cancelled,
-                        deadline: began + request.limits.max_elapsed,
-                        selected_tool_id: id,
-                        remaining_artifact_bytes: &mut remaining_artifact_bytes,
-                    },
-                ) {
+                let mut budget = EnrichmentBudget {
+                    cancelled,
+                    deadline: began + request.limits.max_elapsed,
+                    selected_tool_id: id,
+                    expected_basename: &row.basename,
+                    checkpoint: context.checkpoint,
+                    remaining_artifact_bytes: &mut remaining_artifact_bytes,
+                };
+                let metadata = match provider.metadata(row.pid, &mut budget) {
                     Ok(metadata) => metadata,
                     Err(
                         reason @ (GapReason::ProcessExited | GapReason::ProcessIdentityChanged),
@@ -271,24 +294,17 @@ fn collect_selected(
                         }
                     }
                 };
-                // A new process after the pre-capture checkpoint must not be
-                // associated with a potentially reused PID from the snapshot.
-                if metadata
-                    .start
-                    .is_some_and(|start| start > context.checkpoint)
-                    || metadata
-                        .image
-                        .as_ref()
-                        .and_then(|p| p.file_name())
-                        .is_some_and(|name| !name.eq_ignore_ascii_case(&row.basename))
+                if let Err(reason) =
+                    budget.check_snapshot(metadata.start, metadata.image.as_deref())
                 {
-                    add_gap(&mut result, GapReason::ProcessIdentityChanged);
+                    add_gap(&mut result, reason);
                     continue;
                 }
                 for reason in &metadata.gaps {
                     add_gap(&mut result, *reason);
                 }
-                if metadata.start.is_none() {
+                let start_time = metadata.start.filter(|time| *time != 0);
+                if start_time.is_none() {
                     add_gap(&mut result, GapReason::MissingStartIdentity);
                 }
                 if metadata.state == ProcessState::ExitedDuringEnrichment {
@@ -308,7 +324,7 @@ fn collect_selected(
                             instance: ProcessInstance {
                                 boot_id: context.boot_id.clone(),
                                 pid: row.pid,
-                                start_time: metadata.start,
+                                start_time,
                             },
                             state: metadata.state,
                         },

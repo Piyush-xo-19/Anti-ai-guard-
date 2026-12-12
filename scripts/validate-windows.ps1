@@ -5,6 +5,82 @@ param(
     [string]$OutputPath = 'reports/validation/windows-fixtures.json'
 )
 
+function Get-ValidationSource {
+    param($Revision, $Status)
+    $head = $null
+    if ($Revision.Code -eq 0 -and $Revision.Out.Trim() -cmatch '^[a-f0-9]{40}$') {
+        $head = $Revision.Out.Trim()
+    }
+    $dirty = $Status.Code -ne 0 -or -not [string]::IsNullOrWhiteSpace($Status.Out)
+    [pscustomobject]@{ Head = $head; Dirty = $dirty; Exact = $null -ne $head -and -not $dirty }
+}
+
+function Test-ValidationExample {
+    param([string]$Actual, [string]$Expected)
+    [string]::Equals($Actual.Replace("`r`n", "`n"), $Expected.Replace("`r`n", "`n"), [StringComparison]::Ordinal)
+}
+
+function Get-ValidationPlatform {
+    param([string]$Json)
+    # ConvertFrom-Json can unwrap a one-element array. Require a root object.
+    if (-not $Json.TrimStart().StartsWith('{')) { return $null }
+    try {
+        $report = ConvertFrom-Json -InputObject $Json -ErrorAction Stop
+    } catch {
+        # Parser errors can contain raw input. Treat them as a failed contract.
+        return $null
+    }
+    $keys = $report.PSObject.Properties.Name
+    if ($keys -cnotcontains 'schema_version' -or $keys -cnotcontains 'eligibility' -or
+        $keys -cnotcontains 'platform' -or
+        ($report.schema_version -isnot [int] -and $report.schema_version -isnot [long]) -or
+        $report.schema_version -ne 2 -or $report.eligibility -isnot [string] -or
+        -not [string]::Equals($report.eligibility, 'NotIssued', [StringComparison]::Ordinal)) {
+        return $null
+    }
+
+    # Rebuild the v2 projection from approved scalar values. Never forward the
+    # whole platform object, even if the producer adds fields in the future.
+    $platform = $report.platform
+    if ($platform -isnot [pscustomobject]) { return $null }
+    foreach ($field in 'os', 'build', 'architecture', 'architecture_basis', 'inspection_mode') {
+        if ($platform.PSObject.Properties.Name -cnotcontains $field) { return $null }
+    }
+    if ($platform.os -isnot [string] -or $platform.os -cnotmatch '\A(Windows10|Windows11|WindowsServer|Unknown)\z' -or
+        $platform.architecture -isnot [string] -or $platform.architecture -cnotmatch '\A(X64|Arm64|X86|Unknown)\z' -or
+        $platform.architecture_basis -isnot [string] -or $platform.architecture_basis -cnotmatch '\Acompiled-target\z' -or
+        $platform.inspection_mode -isnot [string] -or $platform.inspection_mode -cnotmatch '\A(StandardUser|ElevatedDiagnostic|Unknown)\z' -or
+        ($null -ne $platform.build -and ($platform.build -isnot [string] -or $platform.build -cnotmatch '\A[0-9]{1,20}\z'))) {
+        return $null
+    }
+    [pscustomobject]@{
+        os = $platform.os
+        build = $platform.build
+        architecture = $platform.architecture
+        architecture_basis = $platform.architecture_basis
+        inspection_mode = $platform.inspection_mode
+    }
+}
+
+function Invoke-ValidationRuntime {
+    param($Build, [scriptblock]$Run)
+    $check = [pscustomobject]@{ name = 'runtime-json-contract'; status = 'SKIPPED'; exit_code = $null }
+    $platform = $null
+    # A failed build may leave a runnable binary from a different revision.
+    if ($Build.Code -eq 0) {
+        $runtime = & $Run
+        $check.exit_code = $runtime.Code
+        $check.status = 'FAIL'
+        if ($runtime.Code -in @(0, 3)) {
+            $platform = Get-ValidationPlatform $runtime.Out
+            if ($null -ne $platform) { $check.status = 'PASS' }
+        }
+    }
+    [pscustomobject]@{ Check = $check; Platform = $platform }
+}
+
+# Dot-sourcing without consent loads only the helpers for synthetic tests.
+if ($MyInvocation.InvocationName -eq '.' -and -not $Consent) { return }
 $ErrorActionPreference = 'Stop'
 if (-not $Consent) { throw 'Explicit -Consent is required for controlled fixtures and current-session metadata.' }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows fixture validation requires Windows.' }
@@ -23,8 +99,7 @@ while ($validationDirectory -and $validationDirectory.FullName.StartsWith($valid
 $validationChecks = New-Object 'System.Collections.Generic.List[object]'
 $validationStarted = [DateTime]::UtcNow
 $validationPlatform = $null
-$validationRevision = $null
-$validationDirty = $true
+$validationSource = [pscustomobject]@{ Head = $null; Dirty = $true; Exact = $false }
 $validationRust = $null
 $validationCargo = $null
 $validationFatal = $false
@@ -95,32 +170,28 @@ try {
     if ($cargoResult.Out.Trim() -match '^cargo [0-9.]+ \([a-f0-9]+ [0-9-]+\)$') { $validationCargo = $cargoResult.Out.Trim() }
     $validationPhase = 'source-git-head'
     $revision = Invoke-ValidationProgram $gitProgram @('rev-parse', 'HEAD')
-    if ($revision.Out.Trim() -match '^[a-f0-9]{40}$') { $validationRevision = $revision.Out.Trim() }
     $dirty = Invoke-ValidationProgram $gitProgram @('status', '--porcelain', '--untracked-files=normal')
-    $validationDirty = $dirty.Code -ne 0 -or -not [string]::IsNullOrWhiteSpace($dirty.Out)
+    $validationSource = Get-ValidationSource $revision $dirty
     [void](Invoke-ValidationCheck 'format' $cargoProgram @('fmt', '--all', '--', '--check'))
     [void](Invoke-ValidationCheck 'clippy' $cargoProgram @('clippy', '--locked', '--offline', '--all-targets', '--', '-D', 'warnings'))
     [void](Invoke-ValidationCheck 'documentation' $cargoProgram @('doc', '--no-deps', '--locked', '--offline'))
-    [void](Invoke-ValidationCheck 'build' $cargoProgram @('build', '--locked', '--offline'))
+    $build = Invoke-ValidationCheck 'build' $cargoProgram @('build', '--locked', '--offline')
     [void](Invoke-ValidationCheck 'tests' $cargoProgram @('test', '--locked', '--offline'))
     [void](Invoke-ValidationCheck 'm22-synthetic-example' $cargoProgram @('run', '--locked', '--offline', '--example', 'diagnostic'))
     $exampleJson = Invoke-ValidationCheck 'm25-synthetic-json' $cargoProgram @('run', '--locked', '--offline', '--example', 'report_fixture', '--', '--json')
     $exampleText = Invoke-ValidationCheck 'm25-synthetic-text' $cargoProgram @('run', '--locked', '--offline', '--example', 'report_fixture')
     if ($exampleJson.Code -eq 0 -and $exampleText.Code -eq 0) {
-        $expectedJson = [IO.File]::ReadAllText((Join-Path $validationRoot 'docs/examples/diagnostic.synthetic.json')).Replace("`r`n", "`n")
-        $expectedText = [IO.File]::ReadAllText((Join-Path $validationRoot 'docs/examples/diagnostic.synthetic.txt')).Replace("`r`n", "`n")
-        $matches = $exampleJson.Out.Replace("`r`n", "`n") -eq $expectedJson -and $exampleText.Out.Replace("`r`n", "`n") -eq $expectedText
-        $validationChecks.Add([pscustomobject]@{ name = 'published-example-agreement'; status = $(if ($matches) { 'PASS' } else { 'FAIL' }); exit_code = $(if ($matches) { 0 } else { 1 }) })
+        $expectedJson = [IO.File]::ReadAllText((Join-Path $validationRoot 'docs/examples/diagnostic.synthetic.json'))
+        $expectedText = [IO.File]::ReadAllText((Join-Path $validationRoot 'docs/examples/diagnostic.synthetic.txt'))
+        $agree = (Test-ValidationExample $exampleJson.Out $expectedJson) -and (Test-ValidationExample $exampleText.Out $expectedText)
+        $validationChecks.Add([pscustomobject]@{ name = 'published-example-agreement'; status = $(if ($agree) { 'PASS' } else { 'FAIL' }); exit_code = $(if ($agree) { 0 } else { 1 }) })
     }
-    $runtime = Invoke-ValidationProgram (Join-Path $validationRoot 'target/debug/anti-ai-guard.exe') @('processes', '--consent', '--json')
-    $runtimeValid = $runtime.Code -in @(0, 3)
-    if ($runtimeValid) {
-        $runtimeReport = $runtime.Out | ConvertFrom-Json
-        $runtimeValid = $runtimeReport.schema_version -eq 2 -and $runtimeReport.eligibility -eq 'NotIssued'
-        # Only minimized platform metadata is retained; findings/PIDs/counts are discarded.
-        $validationPlatform = $runtimeReport.platform
+    $validationPhase = 'runtime-json-contract'
+    $runtimeResult = Invoke-ValidationRuntime $build {
+        Invoke-ValidationProgram (Join-Path $validationRoot 'target/debug/anti-ai-guard.exe') @('processes', '--consent', '--json')
     }
-    $validationChecks.Add([pscustomobject]@{ name = 'runtime-json-contract'; status = $(if ($runtimeValid) { 'PASS' } else { 'FAIL' }); exit_code = $runtime.Code })
+    $validationPlatform = $runtimeResult.Platform
+    $validationChecks.Add($runtimeResult.Check)
 } catch {
     $validationFatal = $true
     $validationChecks.Add([pscustomobject]@{ name = 'harness-setup-or-execution'; status = 'FAIL'; exit_code = 1 })
@@ -133,9 +204,9 @@ $validationRecord = [ordered]@{
     schema_version = 1
     suite = 'synthetic-windows-fixtures'
     recorded_at_utc = [DateTime]::UtcNow.ToString('o')
-    git_head = $validationRevision
-    working_tree_dirty = $validationDirty
-    git_head_identifies_exact_source = -not $validationDirty
+    git_head = $validationSource.Head
+    working_tree_dirty = $validationSource.Dirty
+    git_head_identifies_exact_source = $validationSource.Exact
     toolchain = @{ rustc = $validationRust; cargo = $validationCargo }
     platform = $validationPlatform
     fixture_status = $(if ($validationPassed) { 'PASS' } else { 'FAIL' })

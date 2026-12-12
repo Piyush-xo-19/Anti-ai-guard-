@@ -2,7 +2,8 @@
 use super::reconcile::{BaselineReconciler, ReconcileLimits};
 use super::source::EventSource;
 use super::{
-    Degradation, Health, Limits, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration, StreamId,
+    Degradation, Health, Limits, Loss, Outcome, RunId, RuntimeEvent, SourceError, SourceGeneration,
+    StreamId,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -107,6 +108,7 @@ pub fn run_with(
     let run = RunId(RUN.fetch_add(1, Ordering::Relaxed));
     let began = clock.now();
     let deadline = began.saturating_add(config.duration);
+    let stopped = |at: Duration| at >= deadline || cancelled.load(Ordering::Relaxed);
     let mut summary = ResultSummary {
         generations: 0,
         rescans: 0,
@@ -124,7 +126,8 @@ pub fn run_with(
         latest_snapshot: None,
     };
     for attempt in 0..=config.retries {
-        if cancelled.load(Ordering::Relaxed) || clock.now() >= deadline {
+        let now = clock.now();
+        if stopped(now) {
             break;
         }
         summary.generations += 1;
@@ -135,84 +138,100 @@ pub fn run_with(
         let mut state = reconciler(stream, deadline);
         let mut error = None;
         let mut phase = FailurePhase::Subscription;
-        match source.start(deadline.saturating_sub(clock.now())) {
-            Ok(reporting) => {
-                let _ = state.receive(stream, clock.now(), &RuntimeEvent::SourceReady(reporting));
-                if cancelled.load(Ordering::Relaxed) || clock.now() >= deadline {
-                    state.cancel();
-                } else {
-                    phase = FailurePhase::Baseline;
-                    let _ = state.begin_baseline(stream, clock.now());
-                    let snapshot = source.snapshot(cancelled);
-                    if let Some(report) = source.take_snapshot_report() {
-                        summary.latest_snapshot = Some(report);
-                    }
-                    match snapshot {
-                        Ok(instances) => {
-                            let _ = state.finish_baseline(stream, clock.now(), &instances);
-                        }
-                        Err(reason) => {
-                            state.report_baseline_failure(stream, clock.now());
-                            error = Some(reason);
-                        }
-                    }
+        let subscription = source.start(deadline.saturating_sub(now));
+        let ready_at = clock.now();
+        if !stopped(ready_at) {
+            match subscription {
+                Ok(reporting) => {
+                    let _ = state.receive(stream, ready_at, &RuntimeEvent::SourceReady(reporting));
                 }
+                Err(reason) => error = Some((ready_at, reason)),
             }
-            Err(reason) => error = Some(reason),
         }
-        let mut next_rescan = clock.now().saturating_add(config.rescan);
-        while error.is_none() && !cancelled.load(Ordering::Relaxed) && clock.now() < deadline {
-            phase = FailurePhase::Observation;
-            match source.poll(Duration::from_millis(100).min(deadline.saturating_sub(clock.now())))
-            {
-                Ok(Some(event)) => {
-                    summary.received = summary.received.saturating_add(1);
-                    let _ = state.receive(stream, clock.now(), &RuntimeEvent::Process(event));
-                }
-                Ok(None) => {}
-                Err(reason) => {
-                    error = Some(reason);
-                    break;
-                }
-            }
-            state.advance(clock.now());
-            if cancelled.load(Ordering::Relaxed) || clock.now() >= deadline {
+        // The first capture must establish a live baseline before any poll or rescan.
+        let mut next_rescan = None;
+        while error.is_none() {
+            let now = clock.now();
+            if stopped(now) {
                 break;
             }
-            if clock.now() >= next_rescan {
-                phase = FailurePhase::Rescan;
-                summary.rescans += 1;
-                let snapshot = source.snapshot(cancelled);
-                if let Some(report) = source.take_snapshot_report() {
-                    summary.latest_snapshot = Some(report);
+            if next_rescan.is_none_or(|due| now >= due) {
+                let baseline = next_rescan.is_none();
+                if baseline {
+                    phase = FailurePhase::Baseline;
+                    if !matches!(state.begin_baseline(stream, now), Ok(Outcome::Applied)) {
+                        error = Some((now, SourceError::Failed));
+                        break;
+                    }
+                } else {
+                    phase = FailurePhase::Rescan;
+                    summary.rescans += 1;
                 }
+                let snapshot = source.snapshot(cancelled);
+                // Always consume the source's cached report, including when the
+                // synchronous capture crossed the observation boundary.
+                let report = source.take_snapshot_report();
+                let captured_at = clock.now();
+                if stopped(captured_at) {
+                    break;
+                }
+                next_rescan = Some(captured_at.saturating_add(config.rescan));
                 match snapshot {
+                    Ok(instances) if baseline => {
+                        if !matches!(
+                            state.finish_baseline(stream, captured_at, &instances),
+                            Ok(Outcome::Applied)
+                        ) {
+                            error = Some((captured_at, SourceError::Failed));
+                            break;
+                        }
+                    }
                     Ok(instances) => {
-                        let _ = state.reconcile_rescan(stream, clock.now(), &instances);
+                        // A rejected rescan retains the prior live records and
+                        // the reconciler records the loss for this generation.
+                        if !matches!(
+                            state.reconcile_rescan(stream, captured_at, &instances),
+                            Ok(Outcome::Applied)
+                        ) {
+                            continue;
+                        }
                     }
                     Err(reason) => {
-                        state.report_baseline_failure(stream, clock.now());
-                        error = Some(reason);
+                        state.report_baseline_failure(stream, captured_at);
+                        error = Some((captured_at, reason));
                     }
                 }
-                next_rescan = clock.now().saturating_add(config.rescan);
+                if let Some(report) = report {
+                    summary.latest_snapshot = Some(report);
+                }
+                continue;
+            }
+
+            phase = FailurePhase::Observation;
+            let poll = source.poll(Duration::from_millis(100).min(deadline.saturating_sub(now)));
+            let received_at = clock.now();
+            if stopped(received_at) {
+                break;
+            }
+            match poll {
+                Ok(Some(event)) => {
+                    summary.received = summary.received.saturating_add(1);
+                    let _ = state.receive(stream, received_at, &RuntimeEvent::Process(event));
+                }
+                Ok(None) => state.advance(received_at),
+                Err(reason) => {
+                    error = Some((received_at, reason));
+                    break;
+                }
             }
             // Sources may return immediately. Bound idle/busy polling as well.
             clock.sleep(Duration::from_millis(10).min(deadline.saturating_sub(clock.now())));
         }
-        if let Some(reason) = error {
+        if let Some((at, reason)) = error {
             if reason == SourceError::QueueOverflow {
-                let _ = state.receive(
-                    stream,
-                    clock.now(),
-                    &RuntimeEvent::Loss(Loss::QueueOverflow),
-                );
+                let _ = state.receive(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
             }
-            let _ = state.receive(
-                stream,
-                clock.now(),
-                &RuntimeEvent::SourceUnavailable(reason),
-            );
+            let _ = state.receive(stream, at, &RuntimeEvent::SourceUnavailable(reason));
             summary.last_error = Some(reason);
             summary.failure_phase = Some(phase);
             summary.historical_gap = true;
@@ -246,12 +265,15 @@ pub fn run_with(
         if !summary.cleanup_ok {
             break;
         }
-        if cancelled.load(Ordering::Relaxed) || clock.now() >= deadline {
+        if stopped(clock.now()) {
             break;
         }
         if !matches!(
             error,
-            Some(SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow)
+            Some((
+                _,
+                SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow
+            ))
         ) || attempt == config.retries
         {
             break;

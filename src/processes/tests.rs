@@ -4,7 +4,10 @@ use std::collections::VecDeque;
 struct Fake {
     rows: VecDeque<Row>,
     captures: usize,
+    sessions: usize,
     queries: usize,
+    cancel_on_next: Option<std::sync::Arc<AtomicBool>>,
+    cancel_on_session: Option<std::sync::Arc<AtomicBool>>,
     failure: Option<GapReason>,
     metadata_failure: Option<GapReason>,
     start: Option<u64>,
@@ -30,7 +33,10 @@ impl Fake {
                 },
             ]),
             captures: 0,
+            sessions: 0,
             queries: 0,
+            cancel_on_next: None,
+            cancel_on_session: None,
             failure: None,
             metadata_failure: None,
             start: Some(10),
@@ -58,9 +64,16 @@ impl Provider for Fake {
         }
     }
     fn next(&mut self) -> Result<Option<Row>, GapReason> {
+        if let Some(cancel) = &self.cancel_on_next {
+            cancel.store(true, Ordering::Relaxed);
+        }
         Ok(self.rows.pop_front())
     }
     fn session(&mut self, pid: u32) -> Result<u32, GapReason> {
+        self.sessions += 1;
+        if let Some(cancel) = &self.cancel_on_session {
+            cancel.store(true, Ordering::Relaxed);
+        }
         Ok(if pid == 2 { 8 } else { 7 })
     }
     fn metadata(
@@ -95,6 +108,43 @@ fn run(fake: &mut Fake) -> ProcessResult {
         None,
         fake,
     )
+}
+
+#[test]
+fn cancellation_during_enumeration_and_session_stops_further_queries() {
+    for during_session in [true, false] {
+        let flag = std::sync::Arc::new(AtomicBool::new(false));
+        let mut fake = Fake::new();
+        if during_session {
+            fake.cancel_on_session = Some(flag.clone());
+        } else {
+            fake.cancel_on_next = Some(flag.clone());
+        }
+        let result = collect_with(&request(Limits::default()), &flag, None, &mut fake);
+        assert_eq!(result.execution, ScanExecution::Cancelled);
+        assert!(result.coverage.gaps.contains(&GapReason::Cancelled));
+        assert_eq!(fake.sessions, usize::from(during_session));
+        assert_eq!(fake.queries, 0);
+        assert_eq!(result.queried, 0);
+        assert!(result.findings.is_empty());
+    }
+}
+
+#[test]
+fn zero_creation_time_is_a_missing_identity() {
+    let mut fake = Fake::new();
+    fake.boot_id = Some("fixture.boot".into());
+    fake.start = Some(0);
+    let result = run(&mut fake);
+    assert!(result
+        .coverage
+        .gaps
+        .contains(&GapReason::MissingStartIdentity));
+    assert_eq!(result.execution, ScanExecution::Partial);
+    let ObservationKind::Process { instance, .. } = &result.findings[0].observation.kind else {
+        panic!("expected candidate");
+    };
+    assert_eq!(instance.start_time, None);
 }
 
 #[test]
@@ -309,7 +359,9 @@ fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
     newer.start = Some(1001);
     let mut replaced = Fake::new();
     replaced.image = Some(PathBuf::from("replacement.exe"));
-    for mut fake in [newer, replaced] {
+    let mut malformed = Fake::new();
+    malformed.image = Some(PathBuf::new());
+    for mut fake in [newer, replaced, malformed] {
         let result = run(&mut fake);
         assert!(result.findings.is_empty());
         assert!(result

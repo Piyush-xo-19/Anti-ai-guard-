@@ -57,20 +57,15 @@ template. Keep dated evidence records immutable in meaning: the withdrawn Node
 negative was not retrospectively upgraded by its corrected rerun. FUT-01/FUT-02
 belong to M3; FUT-03/FUT-04 are not M2 completion shortcuts.
 
-## M3 sequence: experiments before adapter delivery
+## M3 implementation and desktop acceptance
 
-Each row is a separate reviewable delivery, followed by relevant checks, public
-status, a commit/PR and completed CI/CodeRabbit before merging. Complete the rows
-in order, with the synthetic M3.2 and M3.4 exceptions below.
-The maintainer started bounded Windows 11 M3.1 permission experiments while
-M2 cases remain open. Source experiments use a reviewed privacy and privilege
-scope. Windows 10 desktop validation remains deferred.
-Capability evidence and source/API/dependency selection are M3.1 outputs. They
-must be reviewed before adapter delivery in M3.3; they do not block starting
-the experiments that produce them. M3.2 contracts and the M3.4 source-independent
-reconciliation core use synthetic inputs, so they can be delivered while the
-elevated Windows 11 trial awaits a suitable lab. The M3.3 live adapter and its
-integration still require reviewed source and privilege evidence.
+The table lists acceptance criteria. The [December decision](decisions.md#experimental-m3-implementation-review-2026-12-07)
+authorized an [experimental WMI monitor](runtime-monitor.md) while M2 desktop
+tests and M3.1 source selection remain open. PR #56 delivered the bounded
+adapter, lifecycle, rescans, recovery and report. The observed subscription
+denial leaves successful delivery, source scope, loss and active cleanup
+unverified. A supported adapter still requires that evidence. Windows 10
+desktop validation remains deferred.
 
 | Chunk | Concrete deliverable | Acceptance for this chunk |
 | --- | --- | --- |
