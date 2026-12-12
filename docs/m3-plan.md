@@ -1,7 +1,9 @@
 # M3 plan: Windows runtime observation
 
-Updated: 2026-11-15 (Asia/Calcutta)
-State: Windows 11 access trial recorded. An elevated ETW lab is built and awaits a disposable Windows 11 guest. Source selection remains open.
+Updated: 2026-12-09 (Asia/Calcutta)
+State: Runtime contracts, reconciliation, finite lifecycle, recovery and reports
+are implemented. The Windows WMI adapter is experimental. Successful delivery,
+source scope/loss validation and the desktop exit matrix remain open.
 
 [Status](../PROJECT_STATUS.md) | [M2 completion](m2-completion.md) | [Architecture](architecture-v1.md) | [Decisions](decisions.md)
 
@@ -43,15 +45,24 @@ review rather than silently changing the plan.
 
 These prerequisites permit only the finite, consented capability experiments
 described in M3.1. Capability evidence and the source/API/dependency decision are
-outputs of those experiments, not prerequisites for starting them.
+outputs of those experiments, not prerequisites for starting them. The maintainer
+authorized M3.2 synthetic contract work while the delivery trial is deferred.
+On November 24 the maintainer requested continued delivery. The source-independent
+M3.4 reconciliation core can proceed while M3.1/M3.3 remain open.
 
-### Gate before adapter delivery (M3.3)
+### Gate before claiming a supported Windows adapter
 
 - [ ] Publish the M3.1 capability record for the actual tested configurations,
   including denied/unavailable results and remaining loss/readiness uncertainty.
 - [ ] Select the runtime source and dependencies/native API approach using that
   evidence; review actual privilege, visibility and privacy behavior before
   enabling the product adapter on a real device.
+
+The December implementation is an explicitly selected experimental WMI path.
+It uses the current token, projected numeric metadata and fixed current-session
+native selectors. The host subscription is denied, and source loss visibility
+stays unknown. This does not close the supported-adapter or desktop gates.
+[Runtime contract](runtime-monitor.md)
 
 The tested account was denied access to the filtered WMI process-event
 subscriptions and real-time ETW session creation with zero enabled providers.
@@ -63,12 +74,12 @@ Snapshots provide point-in-time evidence.
 | Chunk | Outcome | Status |
 | --- | --- | --- |
 | M3.1 | Source capability experiment and selection | Windows 11 standard-user access denials recorded. [ETW delivery lab prepared](test-cases/runs/2026-11-15-m3-1-etw-lab.md), pending a disposable guest. |
-| M3.2 | Runtime contracts and fixture-driven health reducer | Not started |
-| M3.3 | Bounded Windows event adapter | Not started |
-| M3.4 | Listener-first baseline reconciliation | Not started |
-| M3.5 | Consented monitor lifecycle and targeted rescans | Not started |
-| M3.6 | Loss detection, bounded recovery and continuity generations | Not started |
-| M3.7 | Minimized runtime reports and CLI integration | Not started |
+| M3.2 | Runtime contracts and fixture-driven health reducer | Implemented and exercised with [synthetic fixtures](test-cases/m3-2.md). |
+| M3.3 | Bounded Windows event adapter | Experimental current-session WMI adapter implemented. Successful desktop delivery remains unvalidated. |
+| M3.4 | Listener-first baseline reconciliation | Buffering and evidence reconciliation pass [synthetic cases](test-cases/m3-4.md) and are integrated with the experimental monitor. Successful desktop delivery remains unvalidated. |
+| M3.5 | Consented monitor lifecycle and targeted rescans | Finite monitor command, baseline, timed rescans and cooperative cleanup implemented with fixtures. |
+| M3.6 | Loss detection, bounded recovery and continuity generations | Bounded retry/backoff and generation recovery implemented. Historical gaps remain visible. |
+| M3.7 | Minimized runtime reports and CLI integration | Separate runtime schema 1 and text/JSON projection implemented. M2 schema 2 preserved. |
 | M3.8 | Windows desktop trials and milestone review | Not started |
 
 ### M3.1: Source capability experiment and selection

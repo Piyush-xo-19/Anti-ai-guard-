@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-11-15 (Asia/Calcutta)
+Updated: 2026-12-09 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -17,7 +17,7 @@ Updated: 2026-11-15 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and guarded device-local boot adapter now exist. Other variants remain candidates; no continuous runtime monitor, backend, installer or dashboard exists. Installed inventory never proves execution. Native names/writable metadata remain candidates. There is no automatic termination, deletion, uninstall, disqualification or competition verification.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. Backend, installer and dashboard remain planned. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -26,7 +26,7 @@ Four reviewed native artifact pins and guarded device-local boot adapter now exi
 | M0: public foundation | Complete | Maintain documentation |
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 10/11 real-tool/privacy/failure lab outcomes |
-| M3: runtime observation | M3.1 Windows 11 access trials completed for the first two sources | Authorized source selection, reconciliation, continuity and health evidence |
+| M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 10/11 runtime matrix |
 | M4: sessions/audit | Not started | Durable policy transitions, outbox and recovery |
 | M5: organizer workflow | Proposed; not started | Enrollment, leases/heartbeats, review and interfaces |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
@@ -49,6 +49,16 @@ Linux remains a later v1 target. Windows 10/11 are prototype targets; hosted Win
 The ignored local tracker is optional maintainer context. All contributor-facing decisions, plans, commands and remaining gates are public. The desktop scenarios are not complete across variants; partial real-artifact subcases are recorded separately from synthetic fixtures. No recall/false-positive/runtime-latency target has been achieved.
 
 ## Next work
+
+The [experimental runtime command](docs/runtime-monitor.md) is implemented while
+desktop source validation remains open.
+
+The [M3.2 fixture suite](docs/test-cases/m3-2.md) covers readiness, baseline,
+duplicate or reordered receipts, unknown continuity, explicit loss and stop.
+The [M3.4 reconciliation suite](docs/test-cases/m3-4.md) adds bounded event
+buffering, identity-safe evidence merging and explicit overflow handling.
+The elevated Windows 11 delivery trial is deferred until a suitable lab is
+available. Delivery evidence and source selection gate the M3.3 adapter.
 
 M3.1 needs an authorized source that fits the Windows permission model. The
 first standard-user trial recorded access denials for WMI process start and
@@ -266,3 +276,17 @@ The maintainer authorized bounded M3.1 work while M2 desktop cases remain open.
 See the [test record](docs/test-cases/runs/windows-11-owned-control.md) for
 setup and limits. The local suite passed 112 tests/doctests; five opt-in
 helpers/labs were intentionally ignored.
+
+## M3 runtime review follow-up - 2026-12-09
+
+PR #56 now preserves accepted health across startup/deadline transitions,
+retains sticky transport overflow through shutdown, and keeps helper failure
+kinds distinct. Six new regression tests cover these cases and the late-event
+boundary. Focused local checks passed 76 tests, with four opt-in ignores;
+formatting, strict Clippy, build and strict rustdoc passed. The full local suite
+still encounters the existing inventory ancestor-access restriction.
+
+The current-token host rerun returned subscription AccessDenied, zero events
+and successful owned-helper cleanup. Successful desktop delivery, scope/loss
+and active cleanup evidence, Windows 10/11 matrix cases and final PR review
+remain open. M3 is not complete. See the [dated review-fix run](docs/test-cases/runs/2026-12-09-m3-review-fixes.md).

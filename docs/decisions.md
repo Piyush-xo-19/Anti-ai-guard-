@@ -169,3 +169,27 @@ subscriptions and ETW session creation were denied. Runtime source selection
 remains open pending evidence for an alternative that fits the permission
 model. Retain the M2 acceptance requirements and the M3.3 adapter review.
 [Lab results](test-cases/runs/2026-11-15-m3-1-access.md)
+
+## M3.2 while Windows delivery testing is deferred (2026-11-16)
+
+The maintainer deferred the elevated ETW delivery trial until an authorized,
+isolated Windows 11 lab is available and asked to continue development.
+M3.2 may proceed with synthetic process events and health signals.
+M3.1 source selection, permission evidence and the M3.3 adapter gate remain
+open, as do the outstanding M2 desktop cases.
+[M3 plan](m3-plan.md) | [Synthetic cases](test-cases/m3-2.md)
+
+## M3.4 reconciliation while desktop testing is deferred (2026-11-24)
+
+The maintainer requested further delivery while VM testing remains unavailable.
+Proceed with the source-independent M3.4 buffering and baseline reconciliation
+core, using synthetic runtime events and snapshots. M3.1 delivery evidence,
+source selection and the M3.3 Windows adapter remain open. Integration with
+the live source still follows its privilege and privacy review.
+[M3.4 cases](test-cases/m3-4.md)
+
+## Experimental M3 implementation review (2026-12-07)
+
+The maintainer requested the remaining M3 implementation. Add an explicitly selected experimental WMI adapter using the current token, projected numeric metadata and the five fixed current-session native selectors. Loss visibility remains Unknown and WMI event time supplies no creation identity. Subscription access on the recorded host is denied. No elevation or access-policy change is performed. Source readiness/delivery, raw receipt scope, loss and cleanup still require actual desktop evidence before a supported-adapter claim. The finite lifecycle, rescan, generation recovery and separate runtime wire contract have deterministic fixtures. M3 acceptance stays open.
+
+[Runtime contract](runtime-monitor.md)

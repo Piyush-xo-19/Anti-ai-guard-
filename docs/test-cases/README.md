@@ -4,12 +4,20 @@ Start here to see what is being tested, how to reproduce it, and what remains
 open. The [acceptance plan](../acceptance-plan.md#4-acceptance-cases) defines the
 expected behavior and the original case IDs. The [M2 case index](m2.md) maps work
 to those IDs, executable tests, and evidence. The
-[M3.1 lab index](m3-1.md) covers Windows event source access and the disposable ETW delivery lab.
+[M3.1 lab index](m3-1.md) covers Windows source access and the ETW delivery lab.
+The [M3.2 case index](m3-2.md) covers the synthetic runtime contracts.
+The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
+
+The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-09 | [M3 runtime review regressions](runs/2026-12-09-m3-review-fixes.md) | 76 focused tests pass; deadline health and shutdown loss fixed; desktop delivery still denied |
+| 2026-12-07 | [M3 monitor checks](runs/2026-12-07-m3-monitor.md) | Selected tests pass; host subscription denied; full local fixture suite blocked |
+| 2026-11-24 | [M3.4 synthetic reconciliation](runs/2026-11-24-m3-4-reconciliation.md) | 11 reconciliation cases and 131 total tests PASS; live integration pending |
+| 2026-11-16 | [M3.2 synthetic runtime contracts](runs/2026-11-16-m3-2-runtime-contracts.md) | Nine runtime fixtures PASS; elevated Windows delivery deferred |
 | 2026-11-15 | [M3.1 ETW lab preparation](runs/2026-11-15-m3-1-etw-lab.md) | Strict build and host controls PASS; elevated delivery NOT RUN |
 | 2026-11-15 | [M3.1 Windows 11 permission results](runs/2026-11-15-m3-1-access.md) | WMI start/stop subscriptions and ETW session creation denied |
 | 2026-11-14 | [Windows 11 resume on build 26300.9974](runs/2026-11-14-windows-11-resume.md) | Resume PASS after a fresh checkpoint on the updated build |
