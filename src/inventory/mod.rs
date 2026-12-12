@@ -306,10 +306,11 @@ fn collect_with(
             state: CoverageState::Inspected,
             gaps: vec![],
         };
-        let stop_reason = |probes: usize| {
+        let stop_reason = |probes: usize, bytes_read: usize| {
             if cancelled.load(Ordering::Relaxed) {
                 Some(GapReason::Cancelled)
             } else if probes >= request.limits.max_probes
+                || bytes_read >= request.limits.max_total_bytes
                 || started.elapsed() >= request.limits.max_elapsed
             {
                 Some(GapReason::BudgetExceeded)
@@ -317,7 +318,7 @@ fn collect_with(
                 None
             }
         };
-        if let Some(reason) = stop_reason(result.probes) {
+        if let Some(reason) = stop_reason(result.probes, result.bytes_read) {
             gap(&mut coverage, reason);
             result.coverage.push(coverage);
             continue;
@@ -337,7 +338,7 @@ fn collect_with(
                 .filter(|_| root.kind == RootKind::WindowsNpmPrefix),
         );
         for selector in selectors {
-            if let Some(reason) = stop_reason(result.probes) {
+            if let Some(reason) = stop_reason(result.probes, result.bytes_read) {
                 gap(&mut coverage, reason);
                 break;
             }

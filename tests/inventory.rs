@@ -13,6 +13,28 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 // The collector deliberately guards common ancestors against writers. Test
 // setup must not mutate those shared ancestors while another fixture scans.
 static SERIAL: Mutex<()> = Mutex::new(());
+
+fn fixture_lock(lock: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
+    // The lock only orders independent fixtures. It protects no shared data.
+    lock.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[test]
+fn a_panicking_fixture_does_not_mask_the_next_result() {
+    let lock = Mutex::new(());
+    let failure = std::panic::catch_unwind(|| {
+        let _guard = fixture_lock(&lock);
+        panic!("simulated fixture failure");
+    });
+    assert!(failure.is_err() && lock.is_poisoned());
+    let _guard = fixture_lock(&lock);
+    assert!(matches!(
+        lock.try_lock(),
+        Err(std::sync::TryLockError::WouldBlock)
+    ));
+}
+
 struct Fixture {
     path: PathBuf,
 }
@@ -65,7 +87,7 @@ impl Drop for Fixture {
 
 #[test]
 fn inventory_reads_exact_package_metadata_and_preserves_generation() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     for (relative, package) in [
         ("node_modules/@openai/codex/package.json", "@openai/codex"),
@@ -98,7 +120,7 @@ fn inventory_reads_exact_package_metadata_and_preserves_generation() {
 
 #[test]
 fn no_recursive_discovery_or_tool_execution_occurs() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     fixture.write(
         "codex.cmd",
@@ -121,7 +143,7 @@ fn no_recursive_discovery_or_tool_execution_occurs() {
 
 #[test]
 fn standalone_codex_download_names_are_inventory_candidates_without_content_reads() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     for name in [
         "codex-x86_64-pc-windows-msvc.exe",
@@ -165,7 +187,7 @@ fn standalone_codex_download_names_are_inventory_candidates_without_content_read
 
 #[test]
 fn invalid_or_oversized_manifests_report_partial_without_echoing_contents() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     fixture.write(
         "node_modules/@openai/codex/package.json",
@@ -194,7 +216,7 @@ fn invalid_or_oversized_manifests_report_partial_without_echoing_contents() {
 
 #[test]
 fn missing_root_does_not_become_a_complete_empty_scan() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     let request = InventoryRequest::new(
         true,
@@ -213,7 +235,7 @@ fn missing_root_does_not_become_a_complete_empty_scan() {
 
 #[test]
 fn cli_outputs_scoped_inventory_and_empty_scope_warning() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     fixture.write("opencode.exe", b"fixture");
     let output = fixture.run("--bin-root");
@@ -247,7 +269,7 @@ fn junction(link: &Path, target: &Path) {
 
 #[test]
 fn junction_roots_and_intermediate_package_junctions_are_never_followed() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     let outside = Fixture::new();
     outside.write("codex.exe", b"outside-approved-root");
@@ -276,8 +298,35 @@ fn junction_roots_and_intermediate_package_junctions_are_never_followed() {
 }
 
 #[test]
+fn ancestor_reader_allowing_write_and_delete_sharing_does_not_block_inventory() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let _serial = fixture_lock(&SERIAL);
+    let fixture = Fixture::new();
+    fixture.write("child/codex.exe", b"fixture");
+    let _reader = fs::OpenOptions::new()
+        .access_mode(0x81) // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+        .share_mode(1 | 2 | 4) // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        .custom_flags(0x02000000) // FILE_FLAG_BACKUP_SEMANTICS
+        .open(&fixture.path)
+        .unwrap();
+    let request = InventoryRequest::new(
+        true,
+        vec![InventoryRoot {
+            path: fixture.path.join("child"),
+            kind: RootKind::BinDirectory,
+        }],
+        Limits::default(),
+    )
+    .unwrap();
+    let result = collect(&request, &AtomicBool::new(false));
+    assert_eq!(result.execution, ScanExecution::Finished);
+    assert_eq!(result.findings.len(), 1);
+    assert_eq!(result.findings[0].selector, "codex.exe");
+}
+
+#[test]
 fn concurrent_writer_is_reported_as_sharing_conflict() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = fixture_lock(&SERIAL);
     let fixture = Fixture::new();
     fixture.write("codex.exe", b"fixture");
     let _writer = fs::OpenOptions::new()

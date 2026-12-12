@@ -94,15 +94,24 @@ impl fmt::Display for ArgumentError {
 impl std::error::Error for ArgumentError {}
 #[cfg(windows)]
 fn has_unexpanded_windows_variable(path: &std::path::Path) -> bool {
-    let text = path.as_os_str().to_string_lossy();
-    let mut previous = None;
-    for (index, _) in text.match_indices('%') {
-        if previous.is_some_and(|start| index > start + 1) {
-            return true;
+    path.components().any(|component| {
+        let text = component.as_os_str().to_string_lossy();
+        let mut previous = None;
+        for (index, _) in text.match_indices('%') {
+            if previous.is_some_and(|start| index > start + 1) {
+                return true;
+            }
+            previous = Some(index);
         }
-        previous = Some(index);
+        false
+    })
+}
+fn valid_cli_root(path: &std::path::Path) -> bool {
+    #[cfg(windows)]
+    if has_unexpanded_windows_variable(path) {
+        return false;
     }
-    false
+    inventory::valid_root(path)
 }
 /// Expand only explicitly opted-in PATH. No filesystem access occurs here.
 pub fn inventory_request(
@@ -110,7 +119,7 @@ pub fn inventory_request(
     path: Option<&OsStr>,
 ) -> Result<inventory::InventoryRequest, ArgumentError> {
     let mut roots = options.roots;
-    if roots.iter().any(|r| !inventory::valid_root(&r.path)) {
+    if roots.iter().any(|r| !valid_cli_root(&r.path)) {
         return Err(ArgumentError::Unsupported);
     }
     if options.include_path {
@@ -123,11 +132,7 @@ pub fn inventory_request(
             if path.as_os_str().is_empty() {
                 continue;
             }
-            #[cfg(windows)]
-            if has_unexpanded_windows_variable(&path) {
-                return Err(ArgumentError::InvalidPathEntry(index + 1));
-            }
-            if !inventory::valid_root(&path) {
+            if !valid_cli_root(&path) {
                 return Err(ArgumentError::InvalidPathEntry(index + 1));
             }
             roots.push(inventory::InventoryRoot {
