@@ -57,6 +57,7 @@ pub enum LossReporting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Loss {
     SourceReported,
+    TransportFailed,
     QueueOverflow,
     ReceiptLimit,
     ReconciliationLimit,

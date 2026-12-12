@@ -29,6 +29,7 @@ pub struct PublicRuntimeReport {
 fn loss_name(loss: Loss) -> &'static str {
     match loss {
         Loss::SourceReported => "SourceReported",
+        Loss::TransportFailed => "TransportFailed",
         Loss::QueueOverflow => "QueueOverflow",
         Loss::ReceiptLimit => "ReceiptLimit",
         Loss::ReconciliationLimit => "ReconciliationLimit",

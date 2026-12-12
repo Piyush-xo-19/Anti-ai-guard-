@@ -1,3 +1,13 @@
+function Close-GuardWatchers($items) {
+    $clean = $true
+    foreach ($item in $items) {
+        try { [void]$item.Stop() } catch { $clean = $false }
+        try { [void]$item.Dispose() } catch { $clean = $false }
+    }
+    return $clean
+}
+# Dot-sourcing loads just the cleanup routine for synthetic tests.
+if ($MyInvocation.InvocationName -eq '.') { return }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Management
 $seconds = 0
@@ -56,9 +66,7 @@ try {
         [Console]::Out.WriteLine('ERROR AccessDenied')
     } else { [Console]::Out.WriteLine('ERROR Failed') }
 } finally {
-    foreach ($watcher in $watchers) {
-        try { $watcher.Stop() } catch {}
-        $watcher.Dispose()
-    }
+    $clean = Close-GuardWatchers $watchers
     [Console]::Out.WriteLine('END')
+    if (-not $clean) { exit 3 }
 }
