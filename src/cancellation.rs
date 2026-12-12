@@ -1,9 +1,85 @@
-//! Best-effort console Ctrl+C/Break bridge; no signal handler performs I/O.
+//! Best-effort CLI cancellation. Signal handlers perform no I/O.
 use std::sync::atomic::{AtomicBool, Ordering};
 static CANCELLED: AtomicBool = AtomicBool::new(false);
 pub struct Session {
     #[cfg(windows)]
     installed: bool,
+    #[cfg(unix)]
+    _signals: unix::Signals,
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::sync::Mutex;
+
+    const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
+    static ACTIVE: Mutex<Handlers> = Mutex::new(Handlers {
+        users: 0,
+        saved: [None, None],
+    });
+
+    extern "C" fn cancel(_: libc::c_int) {
+        CANCELLED.store(true, Ordering::Relaxed);
+    }
+
+    struct Handlers {
+        users: usize,
+        saved: [Option<libc::sigaction>; 2],
+    }
+    pub(super) struct Signals;
+
+    impl Signals {
+        pub(super) fn acquire() -> Self {
+            let mut active = ACTIVE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active.users += 1;
+            if active.users > 1 {
+                return Self;
+            }
+            CANCELLED.store(false, Ordering::Relaxed);
+            active.saved = SIGNALS.map(|signal| {
+                // SAFETY: initialize the signal set and specify a one-argument
+                // C callback with static lifetime. Read old only on success.
+                unsafe {
+                    let mut action = std::mem::zeroed::<libc::sigaction>();
+                    action.sa_sigaction = cancel as *const () as libc::sighandler_t;
+                    action.sa_flags = libc::SA_RESTART;
+                    let mut old = std::mem::MaybeUninit::uninit();
+                    if libc::sigemptyset(&mut action.sa_mask) == 0
+                        && libc::sigaction(signal, &action, old.as_mut_ptr()) == 0
+                    {
+                        Some(old.assume_init())
+                    } else {
+                        None
+                    }
+                }
+            });
+            Self
+        }
+    }
+
+    impl Drop for Signals {
+        fn drop(&mut self) {
+            // Serialize final restoration against a new CLI session.
+            let mut active = ACTIVE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active.users -= 1;
+            if active.users != 0 {
+                return;
+            }
+            for (signal, saved) in SIGNALS.into_iter().zip(&active.saved) {
+                if let Some(old) = saved {
+                    // SAFETY: restore the exact action saved for this signal.
+                    unsafe {
+                        libc::sigaction(signal, old, std::ptr::null_mut());
+                    }
+                }
+            }
+        }
+    }
 }
 #[cfg(windows)]
 #[link(name = "kernel32")]
@@ -24,6 +100,7 @@ unsafe extern "system" fn handler(signal: u32) -> i32 {
 }
 impl Session {
     pub fn start() -> Self {
+        #[cfg(not(unix))]
         CANCELLED.store(false, Ordering::Relaxed);
         #[cfg(windows)]
         {
@@ -32,7 +109,13 @@ impl Session {
                 installed: unsafe { SetConsoleCtrlHandler(Some(handler), 1) } != 0,
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(unix)]
+        {
+            Self {
+                _signals: unix::Signals::acquire(),
+            }
+        }
+        #[cfg(not(any(windows, unix)))]
         {
             Self {}
         }

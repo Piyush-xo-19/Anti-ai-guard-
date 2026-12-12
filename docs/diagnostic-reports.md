@@ -26,6 +26,12 @@ Output is capped at 512 findings/links, 64 scopes/collector rows, 32 gaps per ro
 
 ## Cancellation and timing
 
+On Unix the CLI handles SIGINT and SIGTERM during a diagnostic session.
+The handler sets the same cancellation flag as the Windows console handler.
+Overlapping Unix sessions share this flag. Dropping the last session restores
+the saved signal actions. This concerns CLI interruption only. Linux collectors
+remain unsupported.
+
 Collectors accept a cooperative cancellation flag. The CLI registers a best-effort Windows Ctrl+C/Break handler when a console permits it; the handler only sets an atomic flag. A pre-cancelled invocation skips platform and collector queries, while reporting cancelled requested scopes. Checks occur between bounded operations; a synchronous native I/O call can still block past the elapsed budget. A console without handler support retains normal process interruption, without a guarantee of a final report. Library callers should supply their own cancellation flag for embedded/concurrent use.
 
 `collection_elapsed_ms` uses a monotonic clock around metadata and collectors, before rendering. It is not runtime launch-detection latency, an external timestamp or evidence that performance targets were met.
