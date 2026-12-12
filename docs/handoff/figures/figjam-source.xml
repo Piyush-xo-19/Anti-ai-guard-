@@ -1,0 +1,247 @@
+<canvas id="0:1" name="Page 1" x="0" y="0" width="0" height="0">
+  <section id="1:2" name="01 / System overview - v1 draft" x="-481" y="-190" width="2882" height="1460">
+    <section id="1:12" name="Participant device and organizer interface" x="200" y="220" width="480" height="1040">
+      <shape-with-text id="1:3" x="100" y="120" width="280" height="200" name="ROUNDED_RECTANGLE">Participant application</shape-with-text>
+      <shape-with-text id="1:6" x="100" y="420" width="280" height="200" name="ROUNDED_RECTANGLE">Rust monitoring agent</shape-with-text>
+      <shape-with-text id="1:9" x="100" y="720" width="280" height="200" name="ROUNDED_RECTANGLE">Organizer console</shape-with-text>
+    </section>
+    <section id="1:16" name="Single backend application - proposed" x="1600" y="200" width="480" height="440">
+      <shape-with-text id="1:13" x="100" y="140" width="280" height="200" name="SQUARE">Enrollment, heartbeats and review</shape-with-text>
+    </section>
+    <shape-with-text id="1:17" x="1000" y="340" width="280" height="200" name="SQUARE">Authenticated event API</shape-with-text>
+    <shape-with-text id="1:20" x="2400" y="320" width="280" height="240" name="ENG_DATABASE">Policies, consent and audit database</shape-with-text>
+    <connector id="1:25" x="585.6292724609375" y="373.5" connectorStart="1:3" connectorStartCap="NONE" connectorEnd="1:17" connectorEndCap="ARROW_LINES">Enroll and consent</connector>
+    <connector id="1:29" x="588" y="440" connectorStart="1:6" connectorStartCap="NONE" connectorEnd="1:17" connectorEndCap="ARROW_LINES">Sync evidence and health</connector>
+    <connector id="1:33" x="588" y="480" connectorStart="1:9" connectorStartCap="NONE" connectorEnd="1:17" connectorEndCap="ARROW_LINES">Review sessions</connector>
+    <connector id="1:37" x="1288" y="413.5" connectorStart="1:17" connectorStartCap="NONE" connectorEnd="1:13" connectorEndCap="ARROW_LINES">Dispatch requests</connector>
+    <connector id="1:41" x="1988" y="413.5" connectorStart="1:13" connectorStartCap="NONE" connectorEnd="1:20" connectorEndCap="ARROW_LINES">Read and persist</connector>
+  </section>
+  <section id="2:41" name="Read-only Windows and Linux inspection" x="2577" y="-14" width="320" height="608">
+    <shape-with-text id="2:32" x="48" y="240" width="224" height="128" name="SQUARE">Installation and model inventory</shape-with-text>
+    <shape-with-text id="2:35" x="48" y="432" width="224" height="128" name="SQUARE">Process and service observations</shape-with-text>
+    <shape-with-text id="2:38" x="48" y="48" width="224" height="128" name="SQUARE">Mass-storage observations</shape-with-text>
+  </section>
+  <shape-with-text id="2:42" x="3041" y="309.6666564941406" width="224" height="128" name="SQUARE">Normalize observations</shape-with-text>
+  <shape-with-text id="2:45" x="3873" y="79.83334350585938" width="224" height="128" name="SQUARE">Coverage and permission report</shape-with-text>
+  <shape-with-text id="2:48" x="3041" y="582.1666870117188" width="224" height="128" name="SQUARE">Versioned signature catalog</shape-with-text>
+  <shape-with-text id="2:51" x="3521" y="560.8333129882812" width="224" height="128" name="SQUARE">Identify and correlate</shape-with-text>
+  <shape-with-text id="2:54" x="3891" y="524.8333129882812" width="200" height="200" name="DIAMOND">Evidence classification</shape-with-text>
+  <shape-with-text id="2:57" x="5313" y="1190.6666259765625" width="224" height="128" name="SQUARE">Inventory only</shape-with-text>
+  <shape-with-text id="2:60" x="4577" y="233.33334350585938" width="224" height="128" name="SQUARE">Candidate needs review</shape-with-text>
+  <shape-with-text id="2:63" x="4577" y="457.3333740234375" width="224" height="128" name="SQUARE">Confirmed execution finding</shape-with-text>
+  <shape-with-text id="2:66" x="4225" y="621.3333129882812" width="224" height="128" name="SQUARE">Versioned event policy</shape-with-text>
+  <shape-with-text id="2:69" x="4961" y="443" width="224" height="128" name="SQUARE">Evaluate policy and health</shape-with-text>
+  <shape-with-text id="2:72" x="4225" y="845.3333129882812" width="224" height="128" name="SQUARE">Collector health supervisor</shape-with-text>
+  <shape-with-text id="2:75" x="5313" y="659.6666870117188" width="224" height="128" name="SQUARE">Update local session eligibility</shape-with-text>
+  <shape-with-text id="2:78" x="5665" y="1169.3333740234375" width="224" height="128" name="SQUARE">Persist redacted audit events</shape-with-text>
+  <shape-with-text id="2:81" x="6017" y="1169.3333740234375" width="224" height="128" name="SQUARE">Queue backend synchronization</shape-with-text>
+  <shape-with-text id="2:84" x="5665" y="638.3333129882812" width="224" height="128" name="SQUARE">Notify participant</shape-with-text>
+  <shape-with-text id="2:87" x="4577" y="1009.3333740234375" width="224" height="128" name="SQUARE">Participant application</shape-with-text>
+  <connector id="2:90" x="2857" y="290" connectorStart="2:32" connectorStartCap="NONE" connectorEnd="2:42" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:94" x="2857" y="373.6666564941406" connectorStart="2:35" connectorStartCap="NONE" connectorEnd="2:42" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:98" x="2857" y="98" connectorStart="2:38" connectorStartCap="NONE" connectorEnd="2:42" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:102" x="3273" y="373.6666564941406" connectorStart="2:42" connectorStartCap="NONE" connectorEnd="2:51" connectorEndCap="ARROW_LINES">Available evidence</connector>
+  <connector id="2:106" x="3273" y="123.33334350585938" connectorStart="2:42" connectorStartCap="NONE" connectorEnd="2:45" connectorEndCap="ARROW_LINES">Visibility gaps</connector>
+  <connector id="2:110" x="3273" y="615" connectorStart="2:48" connectorStartCap="NONE" connectorEnd="2:51" connectorEndCap="ARROW_LINES">Identity rules</connector>
+  <connector id="2:114" x="3753" y="624.8333129882812" connectorStart="2:51" connectorStartCap="NONE" connectorEnd="2:54" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:118" x="4099" y="624.8333129882812" connectorStart="2:54" connectorStartCap="NONE" connectorEnd="2:57" connectorEndCap="ARROW_LINES">Installed or model artifact</connector>
+  <connector id="2:122" x="4099" y="276.8333435058594" connectorStart="2:54" connectorStartCap="NONE" connectorEnd="2:60" connectorEndCap="ARROW_LINES">Ambiguous identity</connector>
+  <connector id="2:126" x="4099" y="500.8333740234375" connectorStart="2:54" connectorStartCap="NONE" connectorEnd="2:63" connectorEndCap="ARROW_LINES">Supported identity active</connector>
+  <connector id="2:130" x="5545" y="1233.3333740234375" connectorStart="2:57" connectorStartCap="NONE" connectorEnd="2:78" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:134" x="4809" y="297.3333435058594" connectorStart="2:60" connectorStartCap="NONE" connectorEnd="2:69" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:138" x="4809" y="507" connectorStart="2:63" connectorStartCap="NONE" connectorEnd="2:69" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:142" x="4105" y="143.83334350585938" connectorStart="2:45" connectorStartCap="NONE" connectorEnd="2:69" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:146" x="4457" y="507" connectorStart="2:72" connectorStartCap="NONE" connectorEnd="2:69" connectorEndCap="ARROW_LINES">Readiness and failures</connector>
+  <connector id="2:150" x="4457" y="507" connectorStart="2:66" connectorStartCap="NONE" connectorEnd="2:69" connectorEndCap="ARROW_LINES">Competition rules</connector>
+  <connector id="2:154" x="5193" y="507" connectorStart="2:69" connectorStartCap="NONE" connectorEnd="2:75" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:158" x="4809" y="723.6666870117188" connectorStart="2:87" connectorStartCap="NONE" connectorEnd="2:75" connectorEndCap="ARROW_LINES">Consent and scan requests</connector>
+  <connector id="2:162" x="5545" y="723.6666870117188" connectorStart="2:75" connectorStartCap="NONE" connectorEnd="2:78" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:166" x="5545" y="702.3333129882812" connectorStart="2:75" connectorStartCap="NONE" connectorEnd="2:84" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="2:170" x="5897" y="1233.3333740234375" connectorStart="2:78" connectorStartCap="NONE" connectorEnd="2:81" connectorEndCap="ARROW_LINES"></connector>
+  <shape-with-text id="3:133" x="6419" y="-12" width="32" height="32" name="ELLIPSE"></shape-with-text>
+  <shape-with-text id="3:134" x="8083" y="279" width="224" height="128" name="SQUARE">Not Verified</shape-with-text>
+  <shape-with-text id="3:139" x="6579" y="262.1428527832031" width="224" height="128" name="SQUARE">Verified</shape-with-text>
+  <shape-with-text id="3:142" x="7091" y="261" width="224" height="128" name="SQUARE">Action Required</shape-with-text>
+  <shape-with-text id="3:145" x="7091" y="37" width="224" height="128" name="SQUARE">Suspended</shape-with-text>
+  <shape-with-text id="3:148" x="7571" y="61.28571319580078" width="224" height="128" name="SQUARE">Under Review</shape-with-text>
+  <connector id="3:151" x="6459" y="4" connectorStart="3:133" connectorStartCap="NONE" connectorEnd="3:134" connectorEndCap="ARROW_LINES"></connector>
+  <connector id="3:155" x="6811.5" y="353.5714416503906" connectorStart="3:134" connectorStartCap="NONE" connectorEnd="3:139" connectorEndCap="ARROW_LINES">Preflight and monitoring pass</connector>
+  <connector id="3:159" x="7323.5" y="305.6428527832031" connectorStart="3:134" connectorStartCap="NONE" connectorEnd="3:142" connectorEndCap="ARROW_LINES">Active tool or incomplete coverage</connector>
+  <connector id="3:163" x="6811.5" y="288" connectorStart="3:142" connectorStartCap="NONE" connectorEnd="3:139" connectorEndCap="ARROW_LINES">Recheck passes</connector>
+  <connector id="3:167" x="6804" y="64" connectorStart="3:139" connectorStartCap="NONE" connectorEnd="3:145" connectorEndCap="ARROW_LINES">Confirmed prohibited execution</connector>
+  <connector id="3:171" x="6782.5" y="101" connectorStart="3:139" connectorStartCap="NONE" connectorEnd="3:145" connectorEndCap="ARROW_LINES">Essential monitoring lost</connector>
+  <connector id="3:175" x="6811.5" y="321" connectorStart="3:139" connectorStartCap="NONE" connectorEnd="3:142" connectorEndCap="ARROW_LINES">Ambiguous policy conflict</connector>
+  <connector id="3:179" x="7323" y="157.2857208251953" connectorStart="3:142" connectorStartCap="NONE" connectorEnd="3:148" connectorEndCap="ARROW_LINES">Review requested</connector>
+  <connector id="3:183" x="7314.5" y="64" connectorStart="3:145" connectorStartCap="NONE" connectorEnd="3:148" connectorEndCap="ARROW_LINES">Organizer reviews evidence</connector>
+  <connector id="3:187" x="7803" y="125.28570556640625" connectorStart="3:148" connectorStartCap="NONE" connectorEnd="3:134" connectorEndCap="ARROW_LINES">Reinstatement authorized</connector>
+  <connector id="3:191" x="7323.5" y="98.14285278320312" connectorStart="3:148" connectorStartCap="NONE" connectorEnd="3:145" connectorEndCap="ARROW_LINES">Suspension upheld</connector>
+  <connector id="3:195" x="6811" y="371.8571472167969" connectorStart="3:139" connectorStartCap="NONE" connectorEnd="3:134" connectorEndCap="ARROW_LINES">Session stopped</connector>
+  <connector id="3:199" x="7323" y="343" connectorStart="3:142" connectorStartCap="NONE" connectorEnd="3:134" connectorEndCap="ARROW_LINES">Monitoring stopped</connector>
+  <text id="4:183" name="ANTI-AI GUARD / Architecture review v0.2" x="-481" y="-450" width="2800" height="77" />
+  <text id="4:184" name="DRAFT FOR REVIEW — Policy A agreed. Detailed implementation, platform coverage and backend deployment remain proposals." x="-481" y="-340" width="2800" height="34" />
+  <text id="4:185" name="02 / Endpoint observation and decision pipeline" x="2577" y="-190" width="3000" height="58" />
+  <text id="4:186" name="03 / Competition session lifecycle" x="6419" y="-190" width="1900" height="58" />
+  <section id="4:187" name="04 / Architecture decisions and review notes" x="-481" y="1600" width="2882" height="1050">
+    <text id="4:188" name="AGREED / Policy A" x="64" y="80" width="1320" height="39" />
+    <text id="4:189" name="Inactive installed coding assistants are inventory only. Active prohibited tools before admission require closure and recheck. Confirmed prohibited execution during a verified session causes suspension and organizer review. No automatic uninstall, file deletion, process termination or disqualification." x="64" y="144" width="1320" height="87" />
+    <text id="4:190" name="PROPOSED / Deployment and authority" x="1490" y="80" width="1320" height="39" />
+    <text id="4:191" name="One Rust user-mode agent on each Windows or Linux laptop. Participant UI communicates with the agent through authenticated local IPC. Backend API and backend application are one proposed deployment. The backend stores authoritative event records and expires stale verification when heartbeats stop." x="1490" y="144" width="1320" height="87" />
+    <text id="4:192" name="PRIVACY / Evidence contract" x="64" y="390" width="1320" height="39" />
+    <text id="4:193" name="Record only necessary identity evidence, timestamps, rule and policy versions, source, confidence class and resulting action. Inspect necessary launch metadata locally; do not upload raw command lines by default. No keystrokes, terminal history, source code or personal-document capture. Local audit storage and synchronization queue require bounded retention." x="64" y="454" width="1320" height="116" />
+    <text id="4:194" name="OPEN / Decisions before implementation" x="1490" y="390" width="1320" height="39" />
+    <text id="4:195" name="Choose supported OS versions and Linux distributions; participant privilege requirements; whether the backend is in the first release; offline admission and reconnection grace rules; and whether entire AI-enabled IDE applications are prohibited or individual features must be disabled." x="1490" y="454" width="1320" height="87" />
+    <text id="4:196" name="LIMITATIONS / Coverage and trust" x="64" y="720" width="1320" height="39" />
+    <text id="4:197" name="User-mode telemetry cannot guarantee integrity against hostile administrator or root access. Renamed or custom agents can evade signatures. Model files and legitimate local inference are not automatic violations. Polling can miss short-lived processes; event loss or insufficient visibility must be reported." x="64" y="784" width="1320" height="87" />
+    <text id="4:198" name="VALIDATION / Targets, not achieved results" x="1490" y="720" width="1320" height="39" />
+    <text id="4:199" name="Measure supported-agent recall, benign-session false positives, launch-detection latency and resource use on each supported OS configuration. Test permission loss, dropped events, disk full, network outage and agent termination. Reinstatement always requires a fresh preflight." x="1490" y="784" width="1320" height="87" />
+  </section>
+  <section id="21:183" name="05 — v1 preflight and admission protocol" x="-481" y="3000" width="1420" height="1420">
+    <shape-with-text id="21:184" x="50" y="50" width="200" height="100" name="SQUARE">ParticipantApp</shape-with-text>
+    <shape-with-text id="21:185" x="50" y="1270" width="200" height="100" name="SQUARE">ParticipantApp</shape-with-text>
+    <connector id="21:190" x="150" y="158" connectorStart="21:184" connectorStartCap="NONE" connectorEnd="21:185" connectorEndCap="NONE"></connector>
+    <shape-with-text id="21:191" x="330" y="50" width="200" height="100" name="SQUARE">LocalAgent</shape-with-text>
+    <shape-with-text id="21:192" x="330" y="1270" width="200" height="100" name="SQUARE">LocalAgent</shape-with-text>
+    <connector id="21:200" x="430" y="158" connectorStart="21:191" connectorStartCap="NONE" connectorEnd="21:192" connectorEndCap="NONE"></connector>
+    <shape-with-text id="21:201" x="610" y="50" width="200" height="100" name="SQUARE">Collectors</shape-with-text>
+    <shape-with-text id="21:202" x="610" y="1270" width="200" height="100" name="SQUARE">Collectors</shape-with-text>
+    <connector id="21:210" x="710" y="158" connectorStart="21:201" connectorStartCap="NONE" connectorEnd="21:202" connectorEndCap="NONE"></connector>
+    <shape-with-text id="21:211" x="890" y="50" width="200" height="100" name="SQUARE">LocalAudit</shape-with-text>
+    <shape-with-text id="21:212" x="890" y="1270" width="200" height="100" name="SQUARE">LocalAudit</shape-with-text>
+    <connector id="21:220" x="990" y="158" connectorStart="21:211" connectorStartCap="NONE" connectorEnd="21:212" connectorEndCap="NONE"></connector>
+    <shape-with-text id="21:221" x="1170" y="50" width="200" height="100" name="SQUARE">Backend</shape-with-text>
+    <shape-with-text id="21:222" x="1170" y="1270" width="200" height="100" name="SQUARE">Backend</shape-with-text>
+    <connector id="21:230" x="1270" y="158" connectorStart="21:221" connectorStartCap="NONE" connectorEnd="21:222" connectorEndCap="NONE"></connector>
+    <connector id="21:231" x="150" y="217.5" connectorStart="21:190" connectorStartCap="NONE" connectorEnd="21:200" connectorEndCap="ARROW_EQUILATERAL">Consent / preflight</connector>
+    <connector id="21:238" x="430" y="297.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:230" connectorEndCap="ARROW_EQUILATERAL">Enroll / fetch policy</connector>
+    <connector id="21:242" x="430" y="377.5" connectorStart="21:230" connectorStartCap="NONE" connectorEnd="21:200" connectorEndCap="ARROW_EQUILATERAL">Session configuration</connector>
+    <connector id="21:246" x="430" y="457.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:210" connectorEndCap="ARROW_EQUILATERAL">Start event capture</connector>
+    <connector id="21:250" x="430" y="537.5" connectorStart="21:210" connectorStartCap="NONE" connectorEnd="21:200" connectorEndCap="ARROW_EQUILATERAL">Readiness / gaps</connector>
+    <connector id="21:254" x="430" y="617.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:210" connectorEndCap="ARROW_EQUILATERAL">Scoped snapshot</connector>
+    <connector id="21:258" x="430" y="697.5" connectorStart="21:210" connectorStartCap="NONE" connectorEnd="21:200" connectorEndCap="ARROW_EQUILATERAL">Scan observations</connector>
+    <connector id="21:266" x="430" y="857.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:220" connectorEndCap="ARROW_EQUILATERAL">Persist admission</connector>
+    <connector id="21:270" x="430" y="937.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:230" connectorEndCap="ARROW_EQUILATERAL">Submit admission</connector>
+    <connector id="21:274" x="430" y="1017.5" connectorStart="21:230" connectorStartCap="NONE" connectorEnd="21:200" connectorEndCap="ARROW_EQUILATERAL">Grant or refusal</connector>
+    <connector id="21:282" x="150" y="1177.5" connectorStart="21:200" connectorStartCap="NONE" connectorEnd="21:190" connectorEndCap="ARROW_EQUILATERAL">Effective status</connector>
+  </section>
+  <section id="22:257" name="06 — v1 execution evidence and suspension" x="1200" y="3000" width="1700" height="1340">
+    <shape-with-text id="22:258" x="50" y="50" width="200" height="100" name="SQUARE">OSCollectors</shape-with-text>
+    <shape-with-text id="22:259" x="50" y="1190" width="200" height="100" name="SQUARE">OSCollectors</shape-with-text>
+    <connector id="22:264" x="150" y="158" connectorStart="22:258" connectorStartCap="NONE" connectorEnd="22:259" connectorEndCap="NONE"></connector>
+    <shape-with-text id="22:265" x="330" y="50" width="200" height="100" name="SQUARE">Detection</shape-with-text>
+    <shape-with-text id="22:266" x="330" y="1190" width="200" height="100" name="SQUARE">Detection</shape-with-text>
+    <connector id="22:274" x="430" y="158" connectorStart="22:265" connectorStartCap="NONE" connectorEnd="22:266" connectorEndCap="NONE"></connector>
+    <shape-with-text id="22:275" x="610" y="50" width="200" height="100" name="SQUARE">SessionController</shape-with-text>
+    <shape-with-text id="22:276" x="610" y="1190" width="200" height="100" name="SQUARE">SessionController</shape-with-text>
+    <connector id="22:284" x="710" y="158" connectorStart="22:275" connectorStartCap="NONE" connectorEnd="22:276" connectorEndCap="NONE"></connector>
+    <shape-with-text id="22:285" x="890" y="50" width="200" height="100" name="SQUARE">LocalAudit</shape-with-text>
+    <shape-with-text id="22:286" x="890" y="1190" width="200" height="100" name="SQUARE">LocalAudit</shape-with-text>
+    <connector id="22:294" x="990" y="158" connectorStart="22:285" connectorStartCap="NONE" connectorEnd="22:286" connectorEndCap="NONE"></connector>
+    <shape-with-text id="22:295" x="1170" y="50" width="200" height="100" name="SQUARE">ParticipantApp</shape-with-text>
+    <shape-with-text id="22:296" x="1170" y="1190" width="200" height="100" name="SQUARE">ParticipantApp</shape-with-text>
+    <connector id="22:304" x="1270" y="158" connectorStart="22:295" connectorStartCap="NONE" connectorEnd="22:296" connectorEndCap="NONE"></connector>
+    <shape-with-text id="22:305" x="1450" y="50" width="200" height="100" name="SQUARE">Backend</shape-with-text>
+    <shape-with-text id="22:306" x="1450" y="1190" width="200" height="100" name="SQUARE">Backend</shape-with-text>
+    <connector id="22:314" x="1550" y="158" connectorStart="22:305" connectorStartCap="NONE" connectorEnd="22:306" connectorEndCap="NONE"></connector>
+    <connector id="22:315" x="150" y="217.5" connectorStart="22:264" connectorStartCap="NONE" connectorEnd="22:274" connectorEndCap="ARROW_EQUILATERAL">Process evidence</connector>
+    <connector id="22:322" x="430" y="297.5" connectorStart="22:274" connectorStartCap="NONE" connectorEnd="22:284" connectorEndCap="ARROW_EQUILATERAL">Execution finding</connector>
+    <connector id="22:330" x="710" y="457.5" connectorStart="22:284" connectorStartCap="NONE" connectorEnd="22:294" connectorEndCap="ARROW_EQUILATERAL">Persist decision</connector>
+    <connector id="22:334" x="710" y="537.5" connectorStart="22:294" connectorStartCap="NONE" connectorEnd="22:284" connectorEndCap="ARROW_EQUILATERAL">Audit committed</connector>
+    <connector id="22:338" x="710" y="617.5" connectorStart="22:284" connectorStartCap="NONE" connectorEnd="22:304" connectorEndCap="ARROW_EQUILATERAL">Suspended / reason</connector>
+    <connector id="22:342" x="990" y="697.5" connectorStart="22:294" connectorStartCap="NONE" connectorEnd="22:314" connectorEndCap="ARROW_EQUILATERAL">Upload event batch</connector>
+    <connector id="22:350" x="990" y="857.5" connectorStart="22:314" connectorStartCap="NONE" connectorEnd="22:294" connectorEndCap="ARROW_EQUILATERAL">Accepted IDs / revision</connector>
+    <connector id="22:354" x="1270" y="937.5" connectorStart="22:304" connectorStartCap="NONE" connectorEnd="22:314" connectorEndCap="ARROW_EQUILATERAL">Request review</connector>
+    <connector id="22:358" x="1270" y="1017.5" connectorStart="22:314" connectorStartCap="NONE" connectorEnd="22:304" connectorEndCap="ARROW_EQUILATERAL">Review decision</connector>
+    <connector id="22:362" x="710" y="1097.5" connectorStart="22:314" connectorStartCap="NONE" connectorEnd="22:284" connectorEndCap="ARROW_EQUILATERAL">Fresh preflight required</connector>
+  </section>
+  <text id="25:527" name="V1 DETAILED DESIGN / Admission, enforcement, health and evidence" x="-481" y="2800" width="6300" height="68" />
+  <text id="25:528" name="PROPOSAL FOR REVIEW - Ring 3 remains agreed. Backend leases, privilege requirements, storage limits and offline rules need approval." x="-481" y="2890" width="6300" height="31" />
+  <section id="25:529" name="07 / Mandatory coverage, health loss and verification leases" x="-481" y="4740" width="4784" height="998.8333129882812">
+    <shape-with-text id="23:336" x="3688" y="443" width="224" height="128" name="SQUARE">Start required collectors</shape-with-text>
+    <shape-with-text id="23:339" x="4040" y="407" width="200" height="200" name="DIAMOND">Required coverage available?</shape-with-text>
+    <connector id="26:527" x="3917.5" y="507" connectorStart="23:336" connectorStartCap="NONE" connectorEnd="23:339" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:342" x="4496" y="499.8333435058594" width="224" height="128" name="SQUARE">Refuse verified admission</shape-with-text>
+    <connector id="26:531" x="4245.5" y="507" connectorStart="23:339" connectorStartCap="NONE" connectorEnd="23:342" connectorEndCap="ARROW_LINES">No</connector>
+    <shape-with-text id="23:345" x="4496" y="186.66665649414062" width="224" height="128" name="SQUARE">Scan and reconcile</shape-with-text>
+    <connector id="26:535" x="4245.5" y="250.66650390625" connectorStart="23:339" connectorStartCap="NONE" connectorEnd="23:345" connectorEndCap="ARROW_LINES">Yes</connector>
+    <shape-with-text id="23:348" x="440" y="181.5" width="200" height="200" name="DIAMOND">Admission and lease valid?</shape-with-text>
+    <connector id="26:539" x="645.5" y="250.66650390625" connectorStart="23:345" connectorStartCap="NONE" connectorEnd="23:348" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:351" x="1472" y="555.6666259765625" width="224" height="128" name="SQUARE">Explain required actions</shape-with-text>
+    <connector id="26:543" x="645.5" y="281.5" connectorStart="23:348" connectorStartCap="NONE" connectorEnd="23:351" connectorEndCap="ARROW_LINES">No</connector>
+    <shape-with-text id="23:354" x="1120" y="331.66668701171875" width="224" height="128" name="SQUARE">Effective Verified</shape-with-text>
+    <connector id="26:547" x="645.5" y="281.5" connectorStart="23:348" connectorStartCap="NONE" connectorEnd="23:354" connectorEndCap="ARROW_LINES">Yes</connector>
+    <shape-with-text id="23:357" x="1472" y="331.66668701171875" width="224" height="128" name="SQUARE">Observe health and continuity</shape-with-text>
+    <connector id="26:551" x="1349.5" y="395.66650390625" connectorStart="23:354" connectorStartCap="NONE" connectorEnd="23:357" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:360" x="1824" y="262.3333435058594" width="200" height="200" name="DIAMOND">Required coverage still valid?</shape-with-text>
+    <connector id="26:555" x="1701.5" y="362.33349609375" connectorStart="23:357" connectorStartCap="NONE" connectorEnd="23:360" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:363" x="2280" y="298.33331298828125" width="224" height="128" name="SQUARE">Invalidate local verification</shape-with-text>
+    <connector id="26:559" x="2029.5" y="342.83349609375" connectorStart="23:360" connectorStartCap="NONE" connectorEnd="23:363" connectorEndCap="ARROW_LINES">No</connector>
+    <shape-with-text id="23:366" x="64" y="299" width="224" height="128" name="SQUARE">Renew backend lease</shape-with-text>
+    <connector id="26:563" x="293.5" y="343.5" connectorStart="23:360" connectorStartCap="NONE" connectorEnd="23:366" connectorEndCap="ARROW_LINES">Yes</connector>
+    <shape-with-text id="23:369" x="432" y="510.8333435058594" width="200" height="200" name="DIAMOND">Lease still fresh?</shape-with-text>
+    <connector id="26:575" x="637.5" y="395.66650390625" connectorStart="23:369" connectorStartCap="NONE" connectorEnd="23:354" connectorEndCap="ARROW_LINES">Yes</connector>
+    <connector id="26:567" x="293.5" y="363" connectorStart="23:366" connectorStartCap="NONE" connectorEnd="23:369" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:372" x="1120" y="717" width="224" height="128" name="SQUARE">Organizer marks stale</shape-with-text>
+    <connector id="26:571" x="637.5" y="610.83349609375" connectorStart="23:369" connectorStartCap="NONE" connectorEnd="23:372" connectorEndCap="ARROW_LINES">No</connector>
+    <shape-with-text id="23:375" x="416" y="806.8333129882812" width="224" height="128" name="SQUARE">Agent stops or laptop sleeps</shape-with-text>
+    <shape-with-text id="23:378" x="768" y="806.8333129882812" width="224" height="128" name="SQUARE">Backend lease expires</shape-with-text>
+    <connector id="26:583" x="997.5" y="781" connectorStart="23:378" connectorStartCap="NONE" connectorEnd="23:372" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:579" x="645.5" y="870.83349609375" connectorStart="23:375" connectorStartCap="NONE" connectorEnd="23:378" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:381" x="2632" y="298.33331298828125" width="224" height="128" name="SQUARE">Suspend with health reason</shape-with-text>
+    <connector id="26:587" x="2509.5" y="362.33349609375" connectorStart="23:363" connectorStartCap="NONE" connectorEnd="23:381" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:384" x="3336" y="443" width="224" height="128" name="SQUARE">Require new preflight</shape-with-text>
+    <connector id="26:607" x="3565.5" y="507" connectorStart="23:384" connectorStartCap="NONE" connectorEnd="23:336" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:603" x="1701.5" y="507" connectorStart="23:351" connectorStartCap="NONE" connectorEnd="23:384" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:591" x="1349.5" y="507" connectorStart="23:372" connectorStartCap="NONE" connectorEnd="23:384" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="23:387" x="2984" y="298.33331298828125" width="224" height="128" name="SQUARE">Authorize recovery or review</shape-with-text>
+    <connector id="26:599" x="3213.5" y="362.33349609375" connectorStart="23:387" connectorStartCap="NONE" connectorEnd="23:384" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:595" x="2861.5" y="362.33349609375" connectorStart="23:381" connectorStartCap="NONE" connectorEnd="23:387" connectorEndCap="ARROW_LINES"></connector>
+  </section>
+  <section id="25:530" name="08 / Minimized evidence, durable audit and idempotent sync" x="-481" y="6040" width="4680" height="900.2666625976562">
+    <shape-with-text id="24:435" x="64" y="344.6000061035156" width="224" height="128" name="SQUARE">Transient OS metadata</shape-with-text>
+    <shape-with-text id="24:438" x="416" y="344.6000061035156" width="224" height="128" name="SQUARE">Normalize and redact locally</shape-with-text>
+    <connector id="26:611" x="293.5" y="408.60009765625" connectorStart="24:435" connectorStartCap="NONE" connectorEnd="24:438" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:441" x="768" y="344.6000061035156" width="224" height="128" name="SQUARE">Attach process instance and rule</shape-with-text>
+    <connector id="26:615" x="645.5" y="408.60009765625" connectorStart="24:438" connectorStartCap="NONE" connectorEnd="24:441" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:444" x="1120" y="344.6000061035156" width="224" height="128" name="SQUARE">Evaluate event policy</shape-with-text>
+    <connector id="26:619" x="997.5" y="408.60009765625" connectorStart="24:441" connectorStartCap="NONE" connectorEnd="24:444" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:447" x="1472" y="344.6000061035156" width="224" height="128" name="SQUARE">Commit audit and outbox</shape-with-text>
+    <connector id="26:623" x="1349.5" y="408.60009765625" connectorStart="24:444" connectorStartCap="NONE" connectorEnd="24:447" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:450" x="1824" y="365.93359375" width="224" height="128" name="SQUARE">Read bounded event batch</shape-with-text>
+    <connector id="26:627" x="1701.5" y="408.60009765625" connectorStart="24:447" connectorStartCap="NONE" connectorEnd="24:450" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:453" x="2176" y="387.26666259765625" width="224" height="128" name="SQUARE">Upload with session credential</shape-with-text>
+    <connector id="26:631" x="2053.5" y="429.93359375" connectorStart="24:450" connectorStartCap="NONE" connectorEnd="24:453" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:456" x="2528" y="351.26666259765625" width="200" height="200" name="DIAMOND">Ownership and schema valid?</shape-with-text>
+    <connector id="26:635" x="2405.5" y="451.2666015625" connectorStart="24:453" connectorStartCap="NONE" connectorEnd="24:456" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:459" x="2984" y="467.9333190917969" width="224" height="128" name="SQUARE">Reject and report health issue</shape-with-text>
+    <connector id="26:639" x="2733.5" y="451.2666015625" connectorStart="24:456" connectorStartCap="NONE" connectorEnd="24:459" connectorEndCap="ARROW_LINES">No</connector>
+    <shape-with-text id="24:462" x="2984" y="128" width="224" height="128" name="SQUARE">Deduplicate event IDs</shape-with-text>
+    <connector id="26:643" x="2733.5" y="192" connectorStart="24:456" connectorStartCap="NONE" connectorEnd="24:462" connectorEndCap="ARROW_LINES">Yes</connector>
+    <shape-with-text id="24:465" x="3336" y="128" width="224" height="128" name="SQUARE">Persist authoritative records</shape-with-text>
+    <connector id="26:647" x="3213.5" y="192" connectorStart="24:462" connectorStartCap="NONE" connectorEnd="24:465" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:468" x="3688" y="128" width="224" height="128" name="SQUARE">Return accepted IDs and revision</shape-with-text>
+    <connector id="26:651" x="3565.5" y="192" connectorStart="24:465" connectorStartCap="NONE" connectorEnd="24:468" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:471" x="4040" y="128" width="224" height="128" name="SQUARE">Mark outbox delivered</shape-with-text>
+    <connector id="26:655" x="3917.5" y="192" connectorStart="24:468" connectorStartCap="NONE" connectorEnd="24:471" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:474" x="4392" y="128" width="224" height="128" name="SQUARE">Apply retention policy</shape-with-text>
+    <connector id="26:659" x="4269.5" y="192" connectorStart="24:471" connectorStartCap="NONE" connectorEnd="24:474" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:477" x="1472" y="589.93359375" width="224" height="128" name="SQUARE">Connection unavailable</shape-with-text>
+    <shape-with-text id="24:480" x="1824" y="589.93359375" width="224" height="128" name="SQUARE">Bounded retry and backoff</shape-with-text>
+    <connector id="26:667" x="2053.5" y="451.2666015625" connectorStart="24:480" connectorStartCap="NONE" connectorEnd="24:453" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:663" x="1701.5" y="653.93359375" connectorStart="24:477" connectorStartCap="NONE" connectorEnd="24:480" connectorEndCap="ARROW_LINES"></connector>
+    <shape-with-text id="24:483" x="2984" y="708.2666625976562" width="224" height="128" name="SQUARE">Audit full or corrupt</shape-with-text>
+    <shape-with-text id="24:486" x="3336" y="563.2666625976562" width="224" height="128" name="SQUARE">End verification</shape-with-text>
+    <connector id="26:683" x="3213.5" y="531.93310546875" connectorStart="24:459" connectorStartCap="NONE" connectorEnd="24:486" connectorEndCap="ARROW_LINES"></connector>
+    <connector id="26:679" x="2053.5" y="621.10009765625" connectorStart="24:480" connectorStartCap="NONE" connectorEnd="24:486" connectorEndCap="ARROW_LINES">Queue limit reached</connector>
+    <connector id="26:675" x="1701.5" y="408.60009765625" connectorStart="24:447" connectorStartCap="NONE" connectorEnd="24:486" connectorEndCap="ARROW_LINES">Write failure</connector>
+    <connector id="26:671" x="3213.5" y="627.2666015625" connectorStart="24:483" connectorStartCap="NONE" connectorEnd="24:486" connectorEndCap="ARROW_LINES"></connector>
+  </section>
+  <section id="25:531" name="09 / v1 invariants and decisions" x="3200" y="3000" width="2000" height="1400">
+    <text id="25:532" name="AGREED / What v1 must preserve" x="64" y="80" width="1872" height="44" />
+    <text id="25:533" name="Policy A: inactive installations are allowed. No process termination, uninstall, file deletion or automatic disqualification. No keystrokes, terminal history or personal-document capture. Monitoring can be stopped by the participant." x="64" y="150" width="1872" height="68" />
+    <text id="25:534" name="PROPOSED / Effective verification" x="64" y="400" width="1872" height="44" />
+    <text id="25:535" name="Local admission + required healthy collectors + functioning audit + no suspension latch + a fresh organizer lease. The backend expires stale sessions independently because a stopped agent cannot report its own death." x="64" y="470" width="1872" height="68" />
+    <text id="25:536" name="OPEN / Decide before implementation" x="64" y="720" width="1872" height="44" />
+    <text id="25:537" name="Exact Windows/Linux matrix and required privileges. Lease deadlines and offline grace. Runtime/storage approvals. Evidence retention and queue limits. Whole-app versus IDE feature restrictions. UI/backend technology and agent packaging." x="64" y="790" width="1872" height="68" />
+    <text id="25:538" name="Detailed module contracts, evidence schema, failure matrix and delivery gates: docs/architecture-v1.md in the repository. All performance targets remain unmeasured." x="64" y="1070" width="1872" height="68" />
+  </section>
+</canvas>

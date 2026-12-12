@@ -103,3 +103,12 @@ If every requested installation root is Unavailable, collection execution is
 Failed. A mixture of inspected/unavailable roots stays Partial, and cancellation
 takes precedence. Coverage reasons remain explicit; exit3 and NotIssued are
 unchanged. Invalid ScopeId0 cannot link an observation to the first root.
+
+## Directory sharing
+
+The [INV-32 test](test-cases/runs/2026-12-12-project-audit.md) keeps a second
+reader open on an ancestor while scanning a child. That reader allows others
+to write or delete, and the scan still succeeds. A handle requesting write
+access is a different case. Actual conflicts remain visible as
+`SharingConflict`, and denied permissions remain `AccessDenied`. The collector
+keeps its checked ancestors protected because later probes use those paths.

@@ -35,6 +35,16 @@ The reader in INV-32 grants broad sharing but requests only read access. This
 case does not reproduce a persistent writer or a denied directory permission.
 The scanner still retains its checked directory handles throughout each read.
 
-The Unix test requires Linux CI. The Windows run does not verify Unix signals,
+The [hosted run for 0795c28](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/48977663948)
+passed the Unix signal test on Linux. Windows Server 2022 and 2025 each
+reported 162 passed, zero failed and five ignored. These checks do not verify
 successful desktop WMI delivery, an on-host PID turnover race or the deferred
 Windows 10 matrix. No live subscription, reboot or privilege change was needed.
+
+## Integration with the merged handoff and owned-process tests
+
+After integrating `dda2a56` from [PR #52](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/52),
+the Windows GNU run passed **163 tests** with zero failures and five ignored.
+The combined suite includes cancellation during enumeration, session lookup
+and enrichment. Formatting, strict Clippy, build, strict rustdoc and both
+synthetic examples passed again.

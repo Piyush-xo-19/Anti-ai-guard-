@@ -1,5 +1,7 @@
 # Anti-AI Guard
 
+The [project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf) capture the 7 December milestone plan, architecture diagrams and transfer checklist. The experimental monitor has since merged in [PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56). See [project status](PROJECT_STATUS.md) for later changes and outstanding desktop tests.
+
 **An open-source monitoring system for programming competitions that restrict AI coding assistance.**
 
 ![Status: candidate preflight](https://img.shields.io/badge/status-candidate_preflight-amber)
