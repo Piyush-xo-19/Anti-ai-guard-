@@ -1,0 +1,41 @@
+flowchart TB
+    n2_32["Installation and model inventory"]
+    n2_35["Process and service observations"]
+    n2_38["Mass-storage observations"]
+    n2_42["Normalize observations"]
+    n2_45["Coverage and permission report"]
+    n2_48["Versioned signature catalog"]
+    n2_51["Identify and correlate"]
+    n2_54["Evidence classification"]
+    n2_57["Inventory only"]
+    n2_60["Candidate needs review"]
+    n2_63["Confirmed execution finding"]
+    n2_66["Versioned event policy"]
+    n2_69["Evaluate policy and health"]
+    n2_72["Collector health supervisor"]
+    n2_75["Update local session eligibility"]
+    n2_78["Persist redacted audit events"]
+    n2_81["Queue backend synchronization"]
+    n2_84["Notify participant"]
+    n2_87["Participant application"]
+    n2_32 --> n2_42
+    n2_35 --> n2_42
+    n2_38 --> n2_42
+    n2_42 -->|"Available evidence"| n2_51
+    n2_42 -->|"Visibility gaps"| n2_45
+    n2_48 -->|"Identity rules"| n2_51
+    n2_51 --> n2_54
+    n2_54 -->|"Installed or model artifact"| n2_57
+    n2_54 -->|"Ambiguous identity"| n2_60
+    n2_54 -->|"Supported identity active"| n2_63
+    n2_57 --> n2_78
+    n2_60 --> n2_69
+    n2_63 --> n2_69
+    n2_45 --> n2_69
+    n2_72 -->|"Readiness and failures"| n2_69
+    n2_66 -->|"Competition rules"| n2_69
+    n2_69 --> n2_75
+    n2_87 -->|"Consent and scan requests"| n2_75
+    n2_75 --> n2_78
+    n2_75 --> n2_84
+    n2_78 --> n2_81

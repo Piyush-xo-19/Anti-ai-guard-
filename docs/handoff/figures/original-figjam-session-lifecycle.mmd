@@ -1,0 +1,20 @@
+flowchart TB
+    n3_133["Start"]
+    n3_134["Not Verified"]
+    n3_139["Verified"]
+    n3_142["Action Required"]
+    n3_145["Suspended"]
+    n3_148["Under Review"]
+    n3_133 --> n3_134
+    n3_134 -->|"Preflight and monitoring pass"| n3_139
+    n3_134 -->|"Active tool or incomplete coverage"| n3_142
+    n3_142 -->|"Recheck passes"| n3_139
+    n3_139 -->|"Confirmed prohibited execution"| n3_145
+    n3_139 -->|"Essential monitoring lost"| n3_145
+    n3_139 -->|"Ambiguous policy conflict"| n3_142
+    n3_142 -->|"Review requested"| n3_148
+    n3_145 -->|"Organizer reviews evidence"| n3_148
+    n3_148 -->|"Reinstatement authorized"| n3_134
+    n3_148 -->|"Suspension upheld"| n3_145
+    n3_139 -->|"Session stopped"| n3_134
+    n3_142 -->|"Monitoring stopped"| n3_134
