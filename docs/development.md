@@ -6,6 +6,11 @@ Updated: 2026-10-30 | M2.1-M2.5 implemented; M2.6 validation tooling with open d
 
 ## What runs today
 
+The [experimental runtime monitor](runtime-monitor.md) runs only with explicit
+consent, process scope, a selected source and a finite duration. Its report
+describes coverage, loss and helper cleanup. Successful Windows desktop
+delivery remains an open validation task.
+
 The CLI provides help/version and consent-gated `inventory` for exact installation selectors in approved Windows roots. `serde_json` parses bounded manifests, with dependencies pinned in Cargo.lock. M2.4 supplies current-session candidate snapshots; M2.5 adds explicitly scoped combined scans and text/JSON output. Competition verification remains outside M2. See the [inventory guide](installation-inventory.md).
 
 Help/version inspect no installations. Inventory reads only disclosed root/ancestor metadata and selected manifests after consent. It does not enumerate processes or collect telemetry. Invalid-argument errors deliberately do not echo raw argument values, which might contain accidentally pasted private data.
@@ -59,7 +64,11 @@ cargo build --locked --offline
 cargo test --locked --offline
 ```
 
-The suite now has 18 collector/provider unit tests, 12 CLI tests, 19 shared-contract tests, seven report tests, seven Windows filesystem fixtures and one controlled native process test: 64 passing checks in hosted CI. One ignored helper is launched only by that native process test. They are fixture/contract evidence, not completed pinned-tool desktop trials.
+Use the [dated test records](test-cases/README.md) and the checks for your
+actual commit for current counts. Platform-specific tests and opt-in lab
+helpers differ between Windows and Linux. The Windows workflow also runs
+`scripts/test-validate-windows.ps1` and `scripts/test-wmi-cleanup.ps1` with
+synthetic inputs before validating the built command.
 
 Nineteen additional synthetic contract tests cover inventory versus execution, candidate versus supported assessments, rule approval, legitimate runtimes, process correlation, disappearing processes, scope integrity and incomplete coverage. Run them separately with `cargo test --locked --offline --test contracts`.
 
@@ -111,7 +120,10 @@ Do not attach real credentials, raw participant inventories or personal files. T
 
 ## Current commands and validation gates
 
-Use `processes --consent [--json]` or `scan --consent --processes [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]`. Choose explicit roots; there is no automatic whole-device scan. See the [report guide](diagnostic-reports.md) and [M2.6 results](validation/results.md). The local environment passed 57 selected tests, with seven installation filesystem cases blocked. Direct .ps1 harness execution is blocked by local script policy; no policy change or bypass is recommended or applied. Hosted server fixtures do not establish Windows 10/11 desktop support.
+Use `processes --consent [--json]` or `scan --consent --processes [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]`.
+Choose only approved roots. See the [report guide](diagnostic-reports.md),
+[monitor command](runtime-monitor.md) and [M2.6 results](validation/results.md).
+Hosted server fixtures do not establish Windows 10/11 desktop support.
 
 ## Issue maintenance checks (2026-10-30)
 
