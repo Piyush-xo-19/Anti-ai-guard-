@@ -31,10 +31,10 @@ Follow [acceptance-plan.md](../acceptance-plan.md) and [coverage-matrix.md](../c
 
 ## Why the milestone stays open
 
-- No Windows 10 desktop lab was available in this session.
+- The remaining required Windows 11 desktop cases are incomplete. (No Windows 10 lab was available; since 2026-12-19 Windows 10 is optional best-effort evidence and does not keep M2 open.)
 - The normal-access Windows 11 fixture suite passes; restricted sandbox access is a separate historical limitation. Controlled native-image subcases have results, but full desktop acceptance is incomplete.
 - Four exact native artifact pins exist. Other versions and renamed/custom/interpreter-hosted assistants are not validated.
-- The [Windows 11 restart comparison](../test-cases/runs/2026-11-14-windows-11.md) passed. Resume, Fast Startup and restore remain pending.
+- The [Windows 11 restart comparison](../test-cases/runs/2026-11-14-windows-11.md) passed, and the [sleep/resume comparison](../test-cases/runs/2026-11-14-windows-11-resume.md) passed. Fast Startup and restore remain pending.
 - Exact lab/privilege/variant requirements still need review before any support claim.
 
 See [results.md](results.md) for exact available checks and commits. No 95% recall, 2% false-positive or five-second runtime target is claimed. M3 continuous observation has not started. Do not mark M2 complete until the declared baseline's real-tool/OS/privacy/failure gates have recorded outcomes and the unresolved identity/coverage requirements are settled.

@@ -87,8 +87,9 @@ Snapshots provide point-in-time evidence.
 
 Compare candidate documented Windows process-event interfaces. Record the exact
 API/provider, event fields, token requirements, subscription ownership, readiness
-behavior, timestamp/ordering guarantees and loss/error signals on both desktop
-OS configurations. Evaluate session filtering and any unavoidable receipt of
+behavior, timestamp/ordering guarantees and loss/error signals on the required
+Windows 11 configuration; optional Windows 10 results are recorded only as
+best-effort evidence. Evaluate session filtering and any unavoidable receipt of
 out-of-scope metadata before choosing a source. No automatic elevation, enabling
 permanent audit policies, installing a driver or starting system services.
 

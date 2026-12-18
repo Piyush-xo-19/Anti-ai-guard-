@@ -23,7 +23,7 @@ All cases in this document start as NOT RUN. Historical documentation checks are
 ## 3. Safe lab setup
 
 1. Use consenting lab accounts/devices or disposable test machines. Do not inspect other participants' machines.
-2. Record the two OS configurations independently. A build succeeding on one does not validate the other.
+2. Record each OS configuration independently. A build succeeding on one does not validate another. Windows 11 configurations are required; a Windows 10 configuration is optional best-effort evidence.
 3. Pin representative tool artifacts from the official sources linked in the coverage contract. Record versions and trusted hashes before tests; never substitute an arbitrary filename as ground truth.
 4. Install one generation/variant at a time where commands conflict, particularly OpenCode 1 versus 2. Record which version is active.
 5. Keep fixture package files, fake secrets and test paths synthetic. Do not use production credentials or private source code.
@@ -99,7 +99,7 @@ Corroborated and confirmed outcomes need documented predicates and trusted fixtu
 
 - Shared observation, finding, scope and coverage schemas are implemented and documented.
 - Consent and bounded read-only inspection work without requiring administrator launch for the baseline.
-- The declared baseline native/npm installation cases and active-at-snapshot positive cases have separate recorded outcomes on both OS lab configurations.
+- The declared baseline native/npm installation cases and active-at-snapshot positive cases have separate recorded outcomes on each required Windows 11 lab configuration.
 - Positive detection tests use a documented identity rule and trusted artifact ground truth; passing name-only candidate tests is not enough.
 - Policy A, benign-development, privacy, failure and no-mutation cases pass for the implemented scope.
 - Permission gaps and unsupported cases remain explicit even on otherwise successful scans.

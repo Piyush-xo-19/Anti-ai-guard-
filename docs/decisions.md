@@ -214,5 +214,6 @@ Windows 10 VM had left full M2 acceptance without a path to closure.
   Windows 11 desktop, identity, boot, privacy and failure cases still need their
   own evidence or an explicit, recorded scope decision.
 
-This supersedes the Windows 10 requirement in the 2026-11-14 entry above and in
-the accepted-decision table. Earlier dated records are preserved as history.
+This supersedes the Windows 10 and two-desktop requirements in the earlier
+entries above (including 2026-11-01, 2026-11-06 and 2026-11-14) and in the
+accepted-decision table. Earlier dated records are preserved as history.
