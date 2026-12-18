@@ -52,7 +52,8 @@ change](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl
 The positive/negative controls, exact-success checks and file guards fail closed
 on unsupported behavior. Access failures or unavailable identity checks stay
 candidates with explicit gaps; no unsupported mapping result counts as proof.
-Windows 10 and additional desktop builds still require trials.
+Additional Windows 11 desktop builds still require trials; Windows 10 is
+best-effort and not required.
 
 This identifies the process's original mapped executable artifact; it does not
 attest memory integrity or rule out injection/hollowing, an administrator-controlled

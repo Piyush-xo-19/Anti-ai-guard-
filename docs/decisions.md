@@ -1,6 +1,6 @@
 # Project decision log
 
-Updated: 2026-11-14 | Status: accepted choices and open proposals
+Updated: 2026-12-19 | Status: accepted choices and open proposals
 
 [Public status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Coverage contract](coverage-matrix.md) | [M2 plan](m2-plan.md)
 
@@ -13,7 +13,7 @@ This log makes project direction understandable without access to private notes.
 | ADR-001: v1 execution environment | Ring 3/user mode; no custom kernel driver in v1 | Use supported OS observations; disclose limits rather than promise kernel-level prevention |
 | ADR-002: Policy A | Inactive installed coding assistants may remain; prohibited execution is restricted during verified events | Separate inventory, execution evidence, eligibility and organizer penalties |
 | Endpoint language | Rust | Rust supplies bounded installation/process candidates and diagnostic reports; strong identity and desktop acceptance remain open |
-| First prototype platforms | Native Windows 10 and Windows 11 | Start Windows work first; Linux remains a later v1 target |
+| First prototype platforms | Native Windows 11 required; Windows 10 best-effort (revised 2026-12-19) | Windows 11 desktop evidence gates M2/M3; Windows 10 results are optional and never a support claim; Linux remains a later v1 target |
 | Open-source license | MIT | Public contributions follow the repository license |
 | Delivery workflow | Small, reviewable chunks with relevant checks and descriptive commits | Do not build the full product in one unreviewable change |
 | Milestone ordering | Review scope before the affected implementation chunk | M2.1 foundation and M2.2 synthetic shared contracts authorized on 2026-10-29; inspection-specific privilege/lab/identity decisions remain pending before collection |
@@ -36,7 +36,7 @@ These IDs correspond to the architecture document. A resolved part of a decision
 
 | ID | Area | Current decision / proposal | What remains |
 | --- | --- | --- | --- |
-| V1-D01 | Platform scope | Windows 10 and Windows 11 first: accepted | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
+| V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
 | V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3 |
 | V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
@@ -193,3 +193,27 @@ the live source still follows its privilege and privacy review.
 The maintainer requested the remaining M3 implementation. Add an explicitly selected experimental WMI adapter using the current token, projected numeric metadata and the five fixed current-session native selectors. Loss visibility remains Unknown and WMI event time supplies no creation identity. Subscription access on the recorded host is denied. No elevation or access-policy change is performed. Source readiness/delivery, raw receipt scope, loss and cleanup still require actual desktop evidence before a supported-adapter claim. The finite lifecycle, rescan, generation recovery and separate runtime wire contract have deterministic fixtures. M3 acceptance stays open.
 
 [Runtime contract](runtime-monitor.md)
+
+## Windows 10 best-effort; Windows 11 the required desktop (2026-12-19)
+
+The maintainer revised the first-prototype platform decision. Windows 10
+reached end of support on 14 October 2025, and its consumer Extended Security
+Updates ended in October 2026. Developing and validating new security tooling
+against an unpatched OS is a poor use of limited lab time, and the deferred
+Windows 10 VM had left full M2 acceptance without a path to closure.
+[Windows 10 lifecycle](https://learn.microsoft.com/en-us/lifecycle/products/windows-10-home-and-pro)
+
+- Native Windows 11 is the only required desktop platform for M2 and M3
+  acceptance.
+- Windows 10 is best-effort. The CLI is not blocked there, and reports still
+  record the OS family. Windows 10 is never labeled supported or validated.
+- Windows 10 lab results, if a disposable machine becomes available, may be
+  recorded as additional evidence under their own exact configuration. They are
+  not an acceptance gate. The Windows 10 rows in the lab template are optional.
+- All other gates are unchanged. This decision does not close M2: the remaining
+  Windows 11 desktop, identity, boot, privacy and failure cases still need their
+  own evidence or an explicit, recorded scope decision.
+
+This supersedes the Windows 10 and two-desktop requirements in the earlier
+entries above (including 2026-11-01, 2026-11-06 and 2026-11-14) and in the
+accepted-decision table. Earlier dated records are preserved as history.

@@ -18,7 +18,7 @@ cargo build --locked --offline
 .\target\debug\anti-ai-guard.exe inventory --consent --npm-prefix "C:\approved\npm-prefix"
 ```
 
-Replace the example directories with roots you choose to inspect. Repeat the root flags as needed. Run from a normal terminal: there is no elevation request or access bypass. The current process token determines access; the program does not claim to have measured its elevation mode. Windows 10/11 are prototype targets; exact desktop lab and real-tool validation remain pending.
+Replace the example directories with roots you choose to inspect. Repeat the root flags as needed. Run from a normal terminal: there is no elevation request or access bypass. The current process token determines access; the program does not claim to have measured its elevation mode. Windows 11 is the required prototype target and Windows 10 is best-effort; exact desktop lab and real-tool validation remain pending.
 
 `--include-path` additionally opts into current PATH directories with the npm-prefix selectors. PATH is read only for that option, after explicit CLI consent. Empty PATH segments are ignored; they never opt into the current directory. Empty explicit roots, nonempty relative paths, drive-root, device, UNC, parent-traversing and over-budget scopes fail validation before collection. Mapped network/removable drives are rejected by the Windows adapter. No registry, home-folder, project-tree or whole-disk search occurs. Declare a known native executable directory yourself; for example, Claude documents a Windows launcher under the user's `.local\bin` directory. [Claude setup](https://code.claude.com/docs/en/setup)
 

@@ -6,11 +6,11 @@ Updated: 2026-11-01 | M2.4/M2.5 implemented; M2.6 validation automation ready, d
 
 ## Completion work before M3
 
-The [completion checklist](m2-completion.md) retains scope/ground truth, identity, boot, Windows 11/10 desktop and final review requirements. The maintainer later authorized M3 work while desktop testing is deferred. Follow the [current M3 plan](m3-plan.md) for runtime delivery. Windows Server CI does not validate Windows 10 desktop support. The chunk summaries below describe their original delivery, with later artifact/boot work recorded in the current status and identity guides.
+The [completion checklist](m2-completion.md) retains scope/ground truth, identity, boot, Windows 11 desktop and final review requirements; Windows 10 is best-effort since 2026-12-19. The maintainer later authorized M3 work while desktop testing is deferred. Follow the [current M3 plan](m3-plan.md) for runtime delivery. Windows Server CI does not validate Windows 11 desktop support. The chunk summaries below describe their original delivery, with later artifact/boot work recorded in the current status and identity guides.
 
 ## Outcome
 
-Build an on-demand Rust CLI for native Windows 10 and Windows 11 that inventories supported installations and observes recognized processes alive during a scan. Produce a clear diagnostic report with scope, evidence classes and explicit coverage failures.
+Build an on-demand Rust CLI for native Windows 11 (Windows 10 best-effort) that inventories supported installations and observes recognized processes alive during a scan. Produce a clear diagnostic report with scope, evidence classes and explicit coverage failures.
 
 M2 does not grant organizer verification. It cannot establish that nothing ran between snapshots. Proposed standard-user inspection, initial x64/lab releases and identity predicates remain subject to M1 review.
 
@@ -79,7 +79,7 @@ Acceptance: output paths agree and redact fake secrets in normal and error cases
 
 State: validation harness, minimized evidence artifacts, two hosted Windows Server jobs and the complete 33-case desktop template are implemented. See [validation review](validation/README.md) and [results](validation/results.md). M2.4 and M2.5 hosted checks passed. [Both hosted server jobs passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40933806067) all 64 tests, build/lint/format/examples and the minimized evidence harness. Full M2.6 is NOT complete: no Windows 10/full Windows 11 pinned-tool lab, trusted strong catalog or boot identity is available. Local script policy and ancestor access restrictions are recorded without bypassing them.
 
-Run the implemented contract on the selected Windows 10 and Windows 11 lab configurations. Record exact OS builds, mode, scanner/catalog/tool versions, ground truth and results without publishing private inventories.
+Run the implemented contract on the selected Windows 11 lab configurations; a Windows 10 lab is optional best-effort evidence. Record exact OS builds, mode, scanner/catalog/tool versions, ground truth and results without publishing private inventories.
 
 Acceptance: required cases pass for each claimed configuration; blocked/not-run cases remain visible. Report unsupported variants and measurements honestly. Update README with commands that now work, public status with evidence, and the local tracker with handoff details.
 

@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-12 (Asia/Calcutta)
+Updated: 2026-12-19 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -25,13 +25,13 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | --- | --- | --- |
 | M0: public foundation | Complete | Maintain documentation |
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
-| M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 10/11 real-tool/privacy/failure lab outcomes |
-| M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 10/11 runtime matrix |
+| M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
+| M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
 | M4: sessions/audit | Not started | Durable policy transitions, outbox and recovery |
 | M5: organizer workflow | Proposed; not started | Enrollment, leases/heartbeats, review and interfaces |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
 
-Linux remains a later v1 target. Windows 10/11 are prototype targets; hosted Windows Server jobs do not establish desktop support.
+Linux remains a later v1 target. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 
 ## Available evidence
 
@@ -71,9 +71,21 @@ experimental M3.3 adapter can be considered supported.
 
 M3.1 needs an authorized source that fits the Windows permission model. The
 first standard-user trial recorded access denials for WMI process start and
-stop subscriptions and ETW session creation. M2 desktop cases stay open and
-Windows 10 remains deferred. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
+stop subscriptions and ETW session creation. M2 Windows 11 desktop cases stay
+open. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
 [M2 checklist](docs/m2-completion.md)
+
+## Windows 10 best-effort - 2026-12-19
+
+The maintainer made Windows 11 the only required desktop platform for M2 and M3
+acceptance. Windows 10 reached end of support in October 2025 and its consumer
+security updates ended in October 2026. Windows 10 is now best-effort: the CLI
+is not blocked there, optional results may be recorded under their own exact
+configuration, and Windows 10 is never labeled supported. This removes the
+deferred Windows 10 VM as an M2 blocker. It does not close M2; the remaining
+Windows 11 identity, boot, benign, privacy and failure cases are unchanged.
+Earlier dated entries below keep their original wording as history.
+[Platform decision](docs/decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19)
 
 ## Issue maintenance - 2026-10-30
 
