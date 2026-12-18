@@ -47,7 +47,7 @@ cargo run --locked --offline --example report_fixture -- --json
 
 See [synthetic text](examples/diagnostic.synthetic.txt) and [synthetic JSON](examples/diagnostic.synthetic.json). They are generated examples, not evidence of real assistants or platform support. Twelve report tests cover text/JSON agreement, free-text/secret minimization, partial/failure/cancelled states, bounded truncation, invalid combined scope before process access, pre-cancellation explicit PATH opt-in, normalized boot-availability consistency and published golden-file agreement. Native/CLI and desktop evidence remain separately recorded in the validation review.
 
-Identity remains limited to reviewed native artifact pins and a guarded device-local boot adapter, with restart/restore validation pending. Generic script hosts, arbitrary renamed/custom agents and continuous observation remain outside current coverage. Full Windows 10/11/pinned-artifact acceptance remains the M2.6 exit gate.
+Identity remains limited to reviewed native artifact pins and a guarded device-local boot adapter, with restart/restore validation pending. Generic script hosts, arbitrary renamed/custom agents and continuous observation remain outside current coverage. Full Windows 11/pinned-artifact acceptance remains the M2.6 exit gate; Windows 10 is best-effort.
 
 ## Wire compatibility
 

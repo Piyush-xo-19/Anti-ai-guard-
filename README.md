@@ -12,7 +12,7 @@ Anti-AI Guard aims to let participants use documentation, the internet, terminal
 
 The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
 
-> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. M2.6 validation tooling is available, but the full Windows 10/11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. Supported live delivery, installer and dashboard remain pending.
+> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. Supported live delivery, installer and dashboard remain pending.
 
 The reports use [JSON schema v2](docs/report-schema-v2.md), preserving FILETIME
 identity as a decimal string and distinguishing operational gaps from expected
@@ -100,7 +100,7 @@ This is **detection followed by competition-session enforcement**. It is not gua
 
 The endpoint is planned as a **Rust agent running in user mode**, with separate Windows and Linux collectors. A custom kernel driver is outside v1.
 
-The first prototype targets **native Windows 10 and Windows 11**; Linux follows later in v1. Standard-user inspection is the proposed first baseline, with access gaps disclosed and optional elevated diagnostics investigated separately. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
+The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. Standard-user inspection is the proposed first baseline, with access gaps disclosed and optional elevated diagnostics investigated separately. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
 
 Read the [detailed v1 architecture draft](docs/architecture-v1.md) for module contracts, admission and runtime flows, evidence handling, verification leases, permission boundaries, recovery behavior, and decisions awaiting review.
 
@@ -176,7 +176,8 @@ Browser assistance, IDE extension controls, VM/WSL/container coverage, and activ
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for current progress, the [decision log](docs/decisions.md) for agreed choices and pending reviews, and the [M2 plan](docs/m2-plan.md) for the proposed implementation chunks. These are public contributor references; no private maintainer tracker is required.
 
 The maintainer started bounded Windows 11 M3.1 trials while M2 validation
-continues. Windows 10 is deferred and remains required for full M2 acceptance.
+continues. Windows 10 is best-effort and no longer required for M2 acceptance
+([decision](docs/decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19)).
 [M2 checklist](docs/m2-completion.md) · [M3 plan](docs/m3-plan.md)
 
 Each milestone will be split further into reviewable changes. The status column distinguishes implemented preflight pieces from pending validation and later planned functionality.
@@ -184,14 +185,14 @@ Each milestone will be split further into reviewable changes. The status column 
 | Milestone | Deliverable | Status |
 | --- | --- | --- |
 | **M0 — Public foundation** | README, MIT license, contribution workflow, and architecture draft | Complete |
-| **M1 — Coverage and design** | Windows 10/11 target matrix, proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
+| **M1 — Coverage and design** | Windows 11 target matrix (Windows 10 best-effort), proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
 | **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, reconciliation, recovery and runtime reports implemented. Desktop source validation remains open. |
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | Planned |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | Proposed scope |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | Planned |
 
-Windows 10 and Windows 11 are selected for the first prototype. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
+Windows 11 is the required first-prototype desktop platform; Windows 10 is best-effort. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
 
 The initial engineering targets are at least 95% recall for supported known-agent cases, below 2% false positives across representative benign sessions, and detection of observable prohibited launches within five seconds. **These are unmeasured targets, not achieved results.**
 

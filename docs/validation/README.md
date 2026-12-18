@@ -25,7 +25,7 @@ CI runs the same harness on `windows-2022` and `windows-2025`, retaining sanitiz
 
 ## Desktop lab record
 
-[windows-lab-template.json](windows-lab-template.json) lists all 33 original acceptance IDs with `NOT RUN`, plus separate Windows 10/11 configurations. Copy the template into ignored reports and record exact edition/release/build/architecture, actual token mode, source revision/dirty state, collector/rule/catalog versions and per-tool acquisition/version/trusted-artifact ground truth. Keep trial outputs private and minimized. A template or fixture pass is never a completed lab result.
+[windows-lab-template.json](windows-lab-template.json) lists all 33 original acceptance IDs with `NOT RUN`, plus separate Windows 10/11 configurations. Since 2026-12-19 only the Windows 11 configuration gates acceptance; the Windows 10 configuration is optional best-effort evidence. Copy the template into ignored reports and record exact edition/release/build/architecture, actual token mode, source revision/dirty state, collector/rule/catalog versions and per-tool acquisition/version/trusted-artifact ground truth. Keep trial outputs private and minimized. A template or fixture pass is never a completed lab result.
 
 Follow [acceptance-plan.md](../acceptance-plan.md) and [coverage-matrix.md](../coverage-matrix.md). Resolve which rows/variants are required before promoting a configuration. FUT rows belong to later milestones; exploratory variants must not silently become guaranteed coverage. Record blocked/failed/not-run trials explicitly, rather than dropping them from recall calculations.
 
@@ -41,7 +41,7 @@ See [results.md](results.md) for exact available checks and commits. No 95% reca
 
 ## Current closure work - 2026-11-01
 
-Follow the [M2 completion checklist](../m2-completion.md) before starting [M3 implementation](../m3-plan.md). Only Windows 11 is currently available. A normal-access local rerun passed the complete synthetic suite (80 tests and two doctests), including all seven filesystem fixtures. The same filesystem suite still fails under restricted ancestor-directory access; no guard or policy was bypassed. The direct PowerShell harness was not rerun. See the dated results entry for the distinction. Real-tool trials, trusted identity/boot requirements and Windows 10 desktop acceptance remain outstanding.
+Follow the [M2 completion checklist](../m2-completion.md) before starting [M3 implementation](../m3-plan.md). Only Windows 11 is currently available. A normal-access local rerun passed the complete synthetic suite (80 tests and two doctests), including all seven filesystem fixtures. The same filesystem suite still fails under restricted ancestor-directory access; no guard or policy was bypassed. The direct PowerShell harness was not rerun. See the dated results entry for the distinction. Real-tool trials, trusted identity/boot requirements and the remaining Windows 11 desktop cases remain outstanding. Windows 10 became best-effort on 2026-12-19 and is no longer an acceptance gate.
 
 See the [partial native identity pilot](identity-pilot-2026-11-01.json) for the
 first pinned Codex Windows11 subcases. It records its own source/scope and leaves

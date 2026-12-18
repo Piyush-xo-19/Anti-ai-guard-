@@ -1,6 +1,6 @@
 # M2 closure and M3 delivery queue
 
-Updated: 2026-11-14 (Asia/Calcutta). This is an execution plan, not a support or
+Updated: 2026-12-19 (Asia/Calcutta). This is an execution plan, not a support or
 completion claim. The maintainer authorized continued delivery of remaining M2
 and then M3. Existing acceptance, privacy and review gates still apply.
 
@@ -11,7 +11,8 @@ and then M3. Existing acceptance, privacy and review gates still apply.
 
 M2 has bounded installation inventory, current-session process snapshots,
 diagnostic reports, four exact native pins and controlled npm-launcher labs.
-M3 has no runtime collector yet. Windows 10 remains deferred; Windows Server CI
+M3 has no runtime collector yet. Windows 10 is best-effort since 2026-12-19 and
+not an acceptance gate; Windows Server CI
 does not replace desktop evidence. A successful partial trial closes only that
 subcase, not its parent acceptance row or every installation variant.
 
@@ -25,8 +26,8 @@ subcase, not its parent acceptance row or every installation variant.
 | Required variant ledger | Native, npm metadata/dependency and real launcher records exist separately | Map each C01-C10/C13 variant to exact source, pin, mode and remaining outcome | Review the frozen four-tool scope; retain separate OpenCode generations |
 | Boot transition | [Same-boot and restart passed](test-cases/runs/2026-11-14-windows-11.md). [Sleep and resume also passed](test-cases/runs/2026-11-14-windows-11-resume.md). | Record Fast Startup and restore outcomes | Fast Startup needs a compatible configuration. Restore needs a disposable lab. |
 | Desktop benign/privacy/failure checks | [November 14 scope and denied-directory subcases pass](test-cases/runs/2026-11-14-windows-11.md); benign Node/npm is blocked by partial coverage on the updated build | Obtain a complete benign control and expand remaining Windows 11 cases | Existing trusted local tools only; unavailable software stays NOT RUN |
-| Windows 10 | No desktop/VM evidence | Run the same required subset with its own build/token record | Maintainer supplies the deferred desktop/VM |
-| M2 closeout | Required gates remain incomplete | Review per-case outcomes, support wording and reproduction commands | All required gates satisfied, CI and completed CodeRabbit |
+| Windows 10 (optional) | No desktop/VM evidence; best-effort since 2026-12-19 | Not required. Record results under their own build/token only if a disposable machine appears | None for M2 closeout |
+| M2 closeout | Required Windows 11 gates remain incomplete | Review per-case outcomes, support wording and reproduction commands | All required Windows 11 gates satisfied, CI and completed CodeRabbit |
 
 No unattended reboot, sleep, shutdown, restore, elevation, security-policy change
 or system-wide assistant installation is scheduled. Those operations can interrupt
@@ -64,8 +65,8 @@ authorized an [experimental WMI monitor](runtime-monitor.md) while M2 desktop
 tests and M3.1 source selection remain open. PR #56 delivered the bounded
 adapter, lifecycle, rescans, recovery and report. The observed subscription
 denial leaves successful delivery, source scope, loss and active cleanup
-unverified. A supported adapter still requires that evidence. Windows 10
-desktop validation remains deferred.
+unverified. A supported adapter still requires that evidence on Windows 11.
+Windows 10 runtime validation is optional best-effort work.
 
 | Chunk | Concrete deliverable | Acceptance for this chunk |
 | --- | --- | --- |
@@ -89,5 +90,6 @@ Commit counts, green fixtures and successful event receipt are not milestone
 completion criteria. Public status must identify implemented behavior, measured
 subcases, untested variants and external dependencies separately. The
 [November 14 decision](decisions.md#windows-11-first-for-m3-entry-2026-11-14)
-allows Windows 11 M3.1 experiments before Windows 10 testing. Full M2
-acceptance still requires the two-desktop evidence.
+allowed Windows 11 M3.1 experiments before Windows 10 testing. Since the
+[2026-12-19 platform decision](decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19),
+full M2 acceptance requires Windows 11 desktop evidence only.

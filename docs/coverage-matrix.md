@@ -6,7 +6,7 @@ Version: 0.1 | Updated: 2026-10-28 | Status: contract plus bounded inventory imp
 
 ## 1. Decisions and boundaries
 
-**Maintainer decision:** the first prototype targets native Windows 10 and Windows 11. Linux remains a later v1 target. M2.1 project/CLI setup was authorized on 2026-10-29 with no device inspection; M2.3 was subsequently authorized with explicit bounded roots, current-token access without elevation and candidate-only identity. Remaining lab/process/strong-identity reviews apply to their affected chunks.
+**Maintainer decision:** the first prototype targets native Windows 11 as the required desktop platform. Windows 10 was originally selected alongside it and became best-effort on 2026-12-19 after its end of support; see the [platform decision](decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19). Linux remains a later v1 target. M2.1 project/CLI setup was authorized on 2026-10-29 with no device inspection; M2.3 was subsequently authorized with explicit bounded roots, current-token access without elevation and candidate-only identity. Remaining lab/process/strong-identity reviews apply to their affected chunks.
 
 **Proposed implementation baseline:** standard-user inspection of the consenting participant's session and readable installation metadata. Elevation is optional diagnostic coverage to investigate, not a requirement to run the first CLI and not a claim of complete visibility. Both modes run in Ring 3.
 
@@ -16,14 +16,14 @@ M2 is an on-demand, read-only preflight snapshot and report. It does not impleme
 
 | ID | Target | Initial lab configuration | State |
 | --- | --- | --- | --- |
-| OS-W10 | Native Windows 10 | Proposed baseline: 22H2 x64; record edition, exact OS build and patch level for every run | Selected OS family; not validated |
-| OS-W11 | Native Windows 11 | Proposed baseline: 24H2 x64; test other available releases, including 25H2, as separate configurations | Selected OS family; not validated |
+| OS-W10 | Native Windows 10 | Optional: 22H2 x64 if a disposable machine is available; record edition, exact OS build and patch level for every run | Best-effort since 2026-12-19; not an acceptance gate; never labeled supported |
+| OS-W11 | Native Windows 11 | Proposed baseline: 24H2 x64; test other available releases, including 25H2 and 26H2, as separate configurations | Required desktop platform; not validated |
 | OS-ARM | Windows on ARM64 / emulated processes | Separate compatibility investigation | Deferred from initial prototype |
 | OS-X86 | 32-bit Windows/agent | Separate compatibility investigation | Deferred from initial prototype |
 | OS-LNX | Linux distributions | Choose configurations after Windows prototype | Later v1 work |
 | OS-ISO | WSL, VM guests and containers | Host findings do not establish guest coverage | Outside initial coverage |
 
-The x64 baseline and initial lab releases are engineering proposals, not additional maintainer-approved limits. Selecting Windows 10/11 does not establish support for every historical build, edition, architecture or tool release. Promote a configuration to validated only after its required acceptance rows pass. No operating-system lifecycle or security-maintenance guarantee is made by this project.
+The x64 baseline and initial lab releases are engineering proposals, not additional maintainer-approved limits. Selecting Windows 11 does not establish support for every historical build, edition, architecture or tool release. Promote a configuration to validated only after its required acceptance rows pass. No operating-system lifecycle or security-maintenance guarantee is made by this project.
 
 ## 3. What standard-user and elevated mean
 
@@ -49,7 +49,7 @@ The scanner must not request terminate, suspend, injection or process-memory wri
 
 Microsoft documents process snapshots and access-controlled executable queries. Its ProcessStartTrace event exposes a process name, IDs and other fields, but its published schema does not contain a command-line field. Consequently, an event observation is not automatically a complete tool-identity finding. This last statement is a design inference from those API contracts. [Snapshot API](https://learn.microsoft.com/en-us/windows/win32/toolhelp/taking-a-snapshot-and-viewing-processes), [process rights](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights), [executable query](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew), [ProcessStartTrace](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstarttrace).
 
-No universal event-source availability or permission claim is made. Choose an M3 source only after a Windows 10/11 capability experiment.
+No universal event-source availability or permission claim is made. Choose an M3 source only after a Windows 11 capability experiment.
 
 ## 4. Initial tool identity catalog
 
@@ -70,8 +70,8 @@ Discovery must never execute an unknown assistant, invoke its help/version comma
 
 This table defines coverage and expected behavior; it is not a results table.
 Dated partial native, npm and launcher trials now exist, indexed in the
-[delivery queue](delivery-plan.md#acceptance-ledger-to-finish). Full Windows 10/11
-desktop acceptance remains incomplete. M2.3 also has separate synthetic filesystem
+[delivery queue](delivery-plan.md#acceptance-ledger-to-finish). Full Windows 11
+desktop acceptance remains incomplete; Windows 10 is best-effort. M2.3 also has separate synthetic filesystem
 fixtures; see the [inventory guide](installation-inventory.md). M2 identity
 findings are diagnostic and never grant competition verification.
 

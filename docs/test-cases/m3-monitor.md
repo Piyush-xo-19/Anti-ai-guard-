@@ -28,4 +28,4 @@ cleanup and transport error classification.
 
 These are deterministic source/clock fixtures. Successful real Windows receipt,
 source-side filtering behavior, loss notification, cancellation under blocked OS
-calls and the Windows 10/11 corpus remain M3.8 desktop work.
+calls and the Windows 11 corpus remain M3.8 desktop work.

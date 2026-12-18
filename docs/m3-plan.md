@@ -1,6 +1,6 @@
 # M3 plan: Windows runtime observation
 
-Updated: 2026-12-09 (Asia/Calcutta)
+Updated: 2026-12-19 (Asia/Calcutta)
 State: Runtime contracts, reconciliation, finite lifecycle, recovery and reports
 are implemented. The Windows WMI adapter is experimental. Successful delivery,
 source scope/loss validation and the desktop exit matrix remain open.
@@ -16,7 +16,8 @@ defines capability experiments and links the first results.
 Extend the consented Windows preflight with runtime observations, reconciliation
 and explicit health/continuity reporting. Keep installation evidence separate
 from execution evidence and keep ambiguous identity under review. M3 remains a
-Ring 3 diagnostic prototype for native Windows 10/11. Linux runtime collectors,
+Ring 3 diagnostic prototype for native Windows 11 (Windows 10 best-effort since
+2026-12-19). Linux runtime collectors,
 services/installers, durable session/audit/outbox, organizer verification and user
 interfaces remain later work. No automatic process termination or competition
 penalty is introduced. Eligibility remains NotIssued.
@@ -32,7 +33,7 @@ review rather than silently changing the plan.
 
 - [x] Start the bounded Windows 11 M3.1 trial on the maintainer's instruction.
   The [M2 completion checklist](m2-completion.md) retains outstanding Windows
-  11 cases and the deferred Windows 10 VM.
+  11 cases. Windows 10 is best-effort and no longer gates M2 (2026-12-19).
 - [x] Review the first lab's request fields and privileges. It requests a
   filtered WMI subscription and an ETW session with zero enabled providers.
   Validation uses the current standard-user token and no participant corpus.
@@ -178,7 +179,8 @@ machine or a complete interval.
 
 ### M3.8: Desktop evidence and milestone review
 
-Run the declared native Windows 10/11 token/build/variant matrix with controlled
+Run the declared native Windows 11 token/build/variant matrix (optional Windows
+10 rows are best-effort evidence only) with controlled
 pinned tools, benign development cases and failure injection. Include FUT-01
 (short-lived execution) and FUT-02 (loss/permission failure) from the original
 acceptance plan, plus reconciliation, memory bounds, stop and no-mutation cases.

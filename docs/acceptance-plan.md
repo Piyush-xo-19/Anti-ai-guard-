@@ -6,7 +6,7 @@ Version: 0.1 | Updated: 2026-10-28 | Status: test design only; all execution res
 
 ## 1. Purpose and test boundaries
 
-Define reproducible checks for the M2 read-only preflight prototype on Windows 10 and Windows 11. The maintainer selected both OS families. Proposed initial lab rows are Windows 10 22H2 x64 and Windows 11 24H2 x64; add other Windows 11 releases as separate rows with exact build/patch information. No row is validated yet.
+Define reproducible checks for the M2 read-only preflight prototype on Windows 11, the required desktop platform. Windows 10 was originally selected too and became best-effort on 2026-12-19; see the [platform decision](decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19). The proposed required lab row is Windows 11 24H2 x64; add other Windows 11 releases as separate rows with exact build/patch information. A Windows 10 22H2 x64 row is optional additional evidence. No row is validated yet.
 
 Run required cases separately on each lab OS as a standard user. Repeat permission-sensitive cases in a participant-approved elevated diagnostic session when available. Lack of an administrator test must be recorded as not run, not silently counted as a pass. ARM64, 32-bit agents, Linux, WSL guests and container coverage are deferred.
 
@@ -103,11 +103,11 @@ Corroborated and confirmed outcomes need documented predicates and trusted fixtu
 - Positive detection tests use a documented identity rule and trusted artifact ground truth; passing name-only candidate tests is not enough.
 - Policy A, benign-development, privacy, failure and no-mutation cases pass for the implemented scope.
 - Permission gaps and unsupported cases remain explicit even on otherwise successful scans.
-- Formatting/lint/unit checks and real Windows integration procedures/results are recorded in the implementation chunk. CI success alone does not establish both Windows desktop configurations.
+- Formatting/lint/unit checks and real Windows integration procedures/results are recorded in the implementation chunk. CI success alone does not establish the Windows 11 desktop configuration.
 - README documents working commands only after they exist; measured gaps are published without exposing participant inventories.
 - A reviewer can reproduce the report and distinguish tested functionality from deferred variants.
 
-If only one OS has been exercised, describe that configuration's result and leave the other pending. Do not mark both Windows 10/11 validated.
+Describe each exercised configuration's result separately. Windows 11 rows gate acceptance. Optional Windows 10 results are additional evidence only; never mark Windows 10 supported or validated.
 
 ## 6. Measurement method
 
@@ -119,7 +119,7 @@ Record scan duration, peak resource use where measurable and timeout behavior. S
 
 ## 7. M1 document review checklist
 
-- [x] Record maintainer-selected Windows 10 and Windows 11 prototype targets.
+- [x] Record maintainer-selected Windows 10 and Windows 11 prototype targets (revised 2026-12-19: Windows 11 required, Windows 10 best-effort).
 - [x] Separate OS targets, proposed lab configurations and validated support.
 - [x] Explain standard-user versus elevated inspection and propose a baseline.
 - [x] Map initial tool/variant coverage to acceptance IDs.

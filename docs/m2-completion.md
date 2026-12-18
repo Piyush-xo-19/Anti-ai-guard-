@@ -1,6 +1,6 @@
 # M2 completion checklist
 
-Updated: 2026-11-14 (Asia/Calcutta)
+Updated: 2026-12-19 (Asia/Calcutta)
 
 [Status](../PROJECT_STATUS.md) | [M2 plan](m2-plan.md) | [Coverage](coverage-matrix.md) | [Acceptance](acceptance-plan.md) | [Queued M3 plan](m3-plan.md)
 
@@ -8,14 +8,15 @@ The [delivery queue](delivery-plan.md) maps remaining work to concrete evidence,
 available agent actions and machine-dependent checks. It preserves this gate.
 
 The maintainer authorized bounded M3.1 permission trials while the remaining
-M2 cases stay open. Windows 10 remains required for full M2 acceptance and
-will be tested when its VM is ready.
-[M3.1 decision](decisions.md#m31-permission-trial-2026-11-15)
+M2 cases stay open. Since 2026-12-19, Windows 11 is the only required desktop
+platform and Windows 10 is best-effort; Windows 10 results are optional evidence.
+[M3.1 decision](decisions.md#m31-permission-trial-2026-11-15) |
+[Platform decision](decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19)
 
 **M2 is not complete.** The [artifact pilot](artifact-identity.md), schema v2
 reports and passing fixtures cover limited scenarios. The [Windows 11 restart
 comparison](test-cases/runs/2026-11-14-windows-11.md) passed, but the remaining boot
-transitions and Windows 10/11 desktop acceptance gates are open.
+transitions and Windows 11 desktop acceptance gates are open.
 
 ## Available environment and limits
 
@@ -25,9 +26,9 @@ The current lab is release 25H2, build 26200.9974; earlier runs used build
 Record the token mode at each actual trial.
 The registry ProductName alone must not determine the OS family.
 
-No Windows 10 desktop or VM is attached. Windows Server CI is fixture evidence,
-not a substitute. Windows 10 VM work is deferred by the maintainer as of
-2026-11-02. Do not create a VM, install assistants system-wide or elevate automatically.
+No Windows 10 desktop or VM is attached; Windows 10 is best-effort and not
+required (2026-12-19). Windows Server CI is fixture evidence, not a substitute
+for Windows 11 desktop trials. Do not create a VM, install assistants system-wide or elevate automatically.
 A reviewed four-artifact native set is compiled into the matcher; see
 [ground truth](validation/native-artifacts.md). A synthetic process named codex.exe remains a fixture, not a real tool.
 
@@ -41,12 +42,12 @@ launchers/runners and full acceptance rows are not validated by those records.
 
 | Step | Deliverable | Evidence required before closing | Current state |
 | --- | --- | --- | --- |
-| 1. Freeze the lab scope and ground truth | Reviewed required versus exploratory variants, OS/build/token matrix, pinned artifact manifest | Exact official acquisition URL, version, architecture, digest/provenance, rule predicates and expected classification per artifact | Four exact native pins frozen; package and broader lab rows remain separate; Windows 10 deferred by maintainer |
+| 1. Freeze the lab scope and ground truth | Reviewed required versus exploratory variants, OS/build/token matrix, pinned artifact manifest | Exact official acquisition URL, version, architecture, digest/provenance, rule predicates and expected classification per artifact | Four exact native pins frozen; package and broader lab rows remain separate; Windows 10 best-effort, not required |
 | 2. Finish strong identity in the M2.4 boundary | Reviewed trusted artifact predicates and bounded read-only matching bound to the observed process instance | Positive known-artifact, benign same-name, changed/replaced artifact, stale-cache and exit/race results; no basename/package-only promotion | Four-tool native pilot implemented with SHA-256 and guarded image binding; remaining variants and broader failure/desktop evidence pending |
-| 3. Settle boot-scoped correlation | Reviewed OS-backed boot identity approach, or an explicit maintainer decision about the outstanding requirement | Same-boot stability, restart distinction, denied/unavailable behavior and privacy checks; no clock/uptime estimates represented as trusted identity | Windows 11 same-boot, restart and resume comparisons pass. Fast Startup is unavailable here. Restore and Windows 10 evidence are pending. |
+| 3. Settle boot-scoped correlation | Reviewed OS-backed boot identity approach, or an explicit maintainer decision about the outstanding requirement | Same-boot stability, restart distinction, denied/unavailable behavior and privacy checks; no clock/uptime estimates represented as trusted identity | Windows 11 same-boot, restart and resume comparisons pass. Fast Startup is unavailable here. Restore evidence is pending. |
 | 4. Execute the Windows 11 desktop subset | Complete trials on the actual declared build/mode with pinned tools | Required acceptance subcases, before/after no-mutation checks, redacted reports and ground-truth references | Native and real npm/headless snapshot subcases pass; full variant/privacy/failure matrix remains open |
-| 5. Execute the Windows 10 desktop subset | Independent Windows 10 configuration and the same declared required subset | Its own exact build/mode/artifacts and required outcomes | Deferred by maintainer on 2026-11-02; not validated |
-| 6. Review M2.6 and publish the result | Reviewed evidence, working commands, support matrix and known limitations | All required gates satisfied for full M2 acceptance, with focused PRs and completed CI and review | Windows 11 closeout is open. Windows 10 results follow independently. |
+| 5. Optional Windows 10 best-effort subset | Not an M2 gate since 2026-12-19 | If a disposable machine is available: its own exact build/mode/artifacts, recorded as additional evidence only | Not run; Windows 10 is never labeled supported |
+| 6. Review M2.6 and publish the result | Reviewed evidence, working commands, support matrix and known limitations | All required Windows 11 gates satisfied for full M2 acceptance, with focused PRs and completed CI and review | Windows 11 closeout is open |
 
 These steps complete existing M2 obligations; they are not a new product milestone
 or permission to broaden scanning. Strong identity work must keep process/file
@@ -94,8 +95,8 @@ and identity requirements, not just change that constant to COMPLETE.
 Prepare/review the artifact manifest and identity predicates, investigate a
 supported boot identity source, and run controlled Windows 11 fixtures. Before
 real-tool trials, arrange pinned artifacts and a consenting disposable lab scope.
-A Windows 10 machine or VM is still required to finish the agreed two-OS gate.
-The bounded Windows 11 M3.1 permission trials run independently of these
+No Windows 10 machine is required; full M2 acceptance depends on the Windows 11
+gates. The bounded Windows 11 M3.1 permission trials run independently of these
 remaining M2 cases.
 
 ## Fixture evidence available on 2026-11-01
