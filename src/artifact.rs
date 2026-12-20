@@ -149,6 +149,16 @@ fn mapped(query: Query, process: Handle, file: Handle) -> Result<bool, GapReason
         _ => Err(GapReason::ArtifactIdentityUnavailable),
     }
 }
+/// Locked install locations such as the WindowsApps folder deny this token. Treat
+/// that like an unpinned artifact: the process stays a review candidate and the
+/// snapshot's coverage is unaffected. Every other failure stays a gap.
+fn unless_denied<T>(opened: Result<T, GapReason>) -> Result<Option<T>, GapReason> {
+    match opened {
+        Ok(value) => Ok(Some(value)),
+        Err(GapReason::AccessDenied) => Ok(None),
+        Err(reason) => Err(reason),
+    }
+}
 pub(crate) fn inspect(
     process: Handle,
     path: &Path,
@@ -175,7 +185,9 @@ pub(crate) fn inspect(
     if !cfg!(target_arch = "x86_64") {
         return Ok(None);
     }
-    let mut image = inventory::open_image(path)?;
+    let Some(mut image) = unless_denied(inventory::open_image(path))? else {
+        return Ok(None);
+    };
     let bytes = image
         .file
         .metadata()
@@ -274,6 +286,19 @@ mod tests {
             GapReason::BudgetExceeded
         );
         assert_eq!(remaining, 1024);
+    }
+    #[test]
+    fn a_denied_image_location_is_an_unconfirmed_candidate_not_a_gap() {
+        assert_eq!(unless_denied::<()>(Err(GapReason::AccessDenied)), Ok(None));
+        assert_eq!(unless_denied(Ok(7)), Ok(Some(7)));
+        for reason in [
+            GapReason::SharingConflict,
+            GapReason::ScopeBoundary,
+            GapReason::MissingRoot,
+            GapReason::CollectorFailed,
+        ] {
+            assert_eq!(unless_denied::<()>(Err(reason)), Err(reason));
+        }
     }
     #[test]
     fn an_unpinned_selector_never_opens_its_image_path() {

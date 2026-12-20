@@ -52,6 +52,11 @@ change](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl
 The positive/negative controls, exact-success checks and file guards fail closed
 on unsupported behavior. Access failures or unavailable identity checks stay
 candidates with explicit gaps; no unsupported mapping result counts as proof.
+One exception: when the image file or one of its folders denies this token, as
+the protected WindowsApps folder does for Microsoft Store apps, the process stays
+an unconfirmed candidate exactly like an unpinned artifact, without a collector
+gap. The process snapshot itself was complete; only the optional identity upgrade
+was unavailable. Sharing conflicts, reparse points and other failures remain gaps.
 Additional Windows 11 desktop builds still require trials; Windows 10 is
 best-effort and not required.
 
