@@ -232,6 +232,15 @@ GitHub, documentation and ordinary development tools stay permitted.
   inventory findings with no penalty. A running AI tool at admission requires
   closure before admission; one that starts during a verified session leads to
   evidence, participant notification, suspension and organizer review.
+- **v1 is a monitoring and alert system.** When a running AI tool is
+  detected during a verified session, the agent flags the participant
+  (Suspended is a status organizers see) and alerts both the participant and
+  the organizers. An organizer goes to the participant in person, reviews the
+  situation and asks them to close the tool. The agent never closes, blocks or
+  changes anything on the participant's laptop.
+- **Installed tools are information.** AI tools found installed but not
+  running at the preliminary check may serve other work. Organizers see them
+  as information (installed, not running), never as an alert or a flag.
 - **Local AI runtimes.** Ollama, LM Studio, llama.cpp servers, Jan, GPT4All and
   similar runtimes are prohibited while running during a session. There is no
   approved-AI-project exception. Interpreters, model files or a listening port

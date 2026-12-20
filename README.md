@@ -73,9 +73,9 @@ Participants may keep previously installed AI tools: coding assistants, AI chat 
 
 | Observation | Intended response |
 | --- | --- |
-| A recognized AI tool is installed but inactive | Inventory only; no installation-based penalty |
+| A recognized AI tool is installed but inactive | Inventory only; organizers see it as information, never an alert; no installation-based penalty |
 | A recognized AI tool is running before admission | Request closure and repeat the relevant checks |
-| Prohibited execution is confirmed during a verified session | Record evidence, notify the participant, and suspend verified status |
+| Prohibited execution is confirmed during a verified session | Record evidence, flag the participant (suspend verified status), and alert both the participant and organizers; an organizer reviews in person |
 | Evidence is ambiguous | Request review; no automatic disqualification |
 | A local AI runtime (for example Ollama or LM Studio) is installed, or a model file is present | Inventory separately; no automatic violation |
 | A local AI runtime is running during a verified session | Prohibited while running, like any other AI tool; no approved-project exception |
