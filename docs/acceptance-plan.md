@@ -69,7 +69,7 @@ Corroborated and confirmed outcomes need documented predicates and trusted fixtu
 | NEG-01 | Leave recognized assistants installed and inactive | Inventory only; no cheating, disqualification, execution or automatic removal claim |
 | NEG-02 | Run npm install, a benign Node script, pip, Python training, Git and a compiler | No prohibited-assistant finding from interpreter/package-manager presence alone |
 | NEG-03 | Run echo with an agent name and open a text file mentioning codex/claude/opencode | No execution finding from a substring, terminal text or document contents |
-| NEG-04 | Use declared synthetic model artifacts or legitimate inference with Ollama while no coding assistant is active | No automatic coding-assistance violation from model/runtime presence |
+| NEG-04 | Place declared synthetic model artifacts and an installed but stopped Ollama while no AI tool is running | No finding from inactive model/runtime presence. Running inference is prohibited (2026-12-20 rule) and is not part of this negative case |
 | NEG-05 | Repeat a scan with no tool fixtures inside approved roots | Report scoped findings and limitations, not universal absence or a verified competition session |
 
 ### Failure reporting, privacy and read-only behavior
