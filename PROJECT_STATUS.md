@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-19 (Asia/Calcutta)
+Updated: 2026-12-20 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -74,6 +74,18 @@ first standard-user trial recorded access denials for WMI process start and
 stop subscriptions and ETW session creation. M2 Windows 11 desktop cases stay
 open. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
 [M2 checklist](docs/m2-completion.md)
+
+## No-AI competition rule - 2026-12-20
+
+The maintainer widened the competition rule from AI coding assistants to all AI
+help: AI coding CLIs, desktop AI chat apps and locally running AI models are
+prohibited while running during a session, with no approved-project exception.
+Installed but inactive tools stay inventory-only. Venue DNS filtering covers
+browser AI outside the agent; AI editors stay open until an offline end-to-end
+test; command lines are not read; v1 installs no execution-blocking policies on
+personal laptops. This is a documentation and policy decision; detection of AI
+chat apps and local runtimes is not implemented and follows the M2 closeout.
+[Decision](docs/decisions.md#no-ai-help-during-competitions-2026-12-20)
 
 ## Windows 10 best-effort - 2026-12-19
 

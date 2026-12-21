@@ -44,7 +44,7 @@ The scanner must not request terminate, suspend, injection or process-memory wri
 | Executable identity | Limited process queries where allowed; scoped readable file metadata | Do not equate a basename with confirmed identity |
 | Installation metadata | PATH and explicit supported user/package installation roots | Bounded inspection; custom prefixes only if declared or discovered from approved metadata |
 | Process start time | Supported metadata when accessible | Missing start identity downgrades PID correlation |
-| Launch metadata | Optional scoped enrichment when justified | Transient local use; redact before persistence; no complete command-line dump |
+| Launch metadata | Command lines are not read in v1 (decided 2026-12-20) | Identity uses executable metadata, hashes, parent process and services |
 | Process launch events | Capability research for M3, not an M2 feature | Probe source readiness and privileges separately; no polling-only continuity claim |
 
 Microsoft documents process snapshots and access-controlled executable queries. Its ProcessStartTrace event exposes a process name, IDs and other fields, but its published schema does not contain a command-line field. Consequently, an event observation is not automatically a complete tool-identity finding. This last statement is a design inference from those API contracts. [Snapshot API](https://learn.microsoft.com/en-us/windows/win32/toolhelp/taking-a-snapshot-and-viewing-processes), [process rights](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights), [executable query](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew), [ProcessStartTrace](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstarttrace).
@@ -96,7 +96,7 @@ Evidence abbreviations: **P** = readable package metadata; **X** = executable id
 | C15 | Changed/unknown executable or forged metadata | Incomplete or conflicting P/X/H | Candidate/unknown; no fabricated confirmation | ID-03, ID-04 |
 | C16 | Other-user/protected/inaccessible process | Partial I/X; explicit error | Report visibility gap; do not claim a complete clean scan | FAIL-01 |
 | C17 | Assistant starts and exits between snapshots | May be entirely unobserved | Document not covered by M2; event tests belong to M3 | FUT-01 |
-| C18 | Inactive Ollama/model artifacts or legitimate inference | Only explicitly scoped indicators | No automatic prohibited-assistant finding | NEG-04 |
+| C18 | Inactive Ollama/model artifacts; running local inference | Only explicitly scoped indicators | Inactive artifacts: no finding. A running local runtime is prohibited under the 2026-12-20 rule; its detection is not implemented yet | NEG-04 |
 
 M2's required installed-CLI baseline is C01/C02/C04/C05/C07/C08/C10 within documented readable roots. C11/C12/C14 are measured exploratory variants; do not advertise them as supported until demonstrated. C03/C06/C09/C13 are active-at-snapshot observations, not continuous execution coverage.
 

@@ -1,6 +1,6 @@
 # Project decision log
 
-Updated: 2026-12-19 | Status: accepted choices and open proposals
+Updated: 2026-12-20 | Status: accepted choices and open proposals
 
 [Public status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Coverage contract](coverage-matrix.md) | [M2 plan](m2-plan.md)
 
@@ -11,7 +11,7 @@ This log makes project direction understandable without access to private notes.
 | Decision | Agreed direction | Consequence |
 | --- | --- | --- |
 | ADR-001: v1 execution environment | Ring 3/user mode; no custom kernel driver in v1 | Use supported OS observations; disclose limits rather than promise kernel-level prevention |
-| ADR-002: Policy A | Inactive installed coding assistants may remain; prohibited execution is restricted during verified events | Separate inventory, execution evidence, eligibility and organizer penalties |
+| ADR-002: Policy A | Inactive installed AI tools may remain; running any AI tool is prohibited during verified events (scope widened 2026-12-20) | Separate inventory, execution evidence, eligibility and organizer penalties |
 | Endpoint language | Rust | Rust supplies bounded installation/process candidates and diagnostic reports; strong identity and desktop acceptance remain open |
 | First prototype platforms | Native Windows 11 required; Windows 10 best-effort (revised 2026-12-19) | Windows 11 desktop evidence gates M2/M3; Windows 10 results are optional and never a support claim; Linux remains a later v1 target |
 | Open-source license | MIT | Public contributions follow the repository license |
@@ -40,8 +40,8 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3 |
 | V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
-| V1-D05 | IDE restriction | Whole-app versus feature restriction unresolved | Do not claim assistant-feature enforcement from an IDE process name |
-| V1-D06 | Runtime/storage approvals | Contextual declarations proposed | Define approval fields, reviewer authority and unapproved-device policy |
+| V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
+| V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
 | V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required | Choose retention, access, appeal preservation and queue limits |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
 | V1-D09 | Signature governance | Versioned identity rules proposed | Review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
@@ -217,3 +217,55 @@ Windows 10 VM had left full M2 acceptance without a path to closure.
 This supersedes the Windows 10 and two-desktop requirements in the earlier
 entries above (including 2026-11-01, 2026-11-06 and 2026-11-14) and in the
 accepted-decision table. Earlier dated records are preserved as history.
+
+## No AI help during competitions (2026-12-20)
+
+The maintainer clarified the purpose of the project: participants should enjoy
+coding the manual way, so a competition allows no AI help at all. The internet,
+GitHub, documentation and ordinary development tools stay permitted.
+
+- **Scope.** The restriction covers every AI assistant, not only coding
+  assistants: AI coding CLIs, desktop AI chat apps (for example the Claude or
+  ChatGPT desktop apps) and locally running AI models. This widens ADR-002;
+  Policy A's structure is unchanged.
+- **Installed versus running.** Installed but inactive AI tools remain
+  inventory findings with no penalty. A running AI tool at admission requires
+  closure before admission; one that starts during a verified session leads to
+  evidence, participant notification, suspension and organizer review.
+- **v1 is a monitoring and alert system.** When a running AI tool is
+  detected during a verified session, the agent flags the participant
+  (Suspended is a status organizers see) and alerts both the participant and
+  the organizers. An organizer goes to the participant in person, reviews the
+  situation and asks them to close the tool. The agent never closes, blocks or
+  changes anything on the participant's laptop.
+- **Installed tools are information.** AI tools found installed but not
+  running at the preliminary check may serve other work. Organizers see them
+  as information (installed, not running), never as an alert or a flag.
+- **Local AI runtimes.** Ollama, LM Studio, llama.cpp servers, Jan, GPT4All and
+  similar runtimes are prohibited while running during a session. There is no
+  approved-AI-project exception. Interpreters, model files or a listening port
+  alone still establish nothing.
+- **Browser AI.** Organizers block AI websites and cloud AI services through DNS
+  filtering on the venue network. This control is outside the agent. A phone
+  hotspot, encrypted DNS or a VPN can bypass it, so the event rules and
+  invigilation must cover those routes. The agent does not inspect browsers.
+- **AI code editors.** Using AI editors during a competition breaks the rule.
+  Whether to restrict the whole application or only its AI features stays open
+  (V1-D05) until a small offline end-to-end test of the project. Until then a
+  running AI editor is a review finding, never silently allowed.
+- **No command lines.** Command lines are not read in v1; identity uses
+  executable metadata, hashes, parent processes and services. This supersedes
+  the optional launch-metadata enrichment in the architecture and coverage
+  documents.
+- **No execution blocking on personal laptops.** v1 does not install OS
+  application-control policies (Windows App Control, AppLocker, AppArmor or
+  SELinux) on participant devices. Participants administer their own laptops
+  and can remove such policies, a faulty policy can break the device, and the
+  participant safeguards exclude blocking personal applications. Organizers
+  running the event on lab machines they manage may apply such policies through
+  their own IT tooling, outside the agent.
+
+Known limit: a program that runs a model inside its own process, such as a
+Python script, cannot be reliably detected. Detection of AI chat apps and local
+runtimes is not implemented yet; it follows the M2 closeout under the existing
+milestone order.

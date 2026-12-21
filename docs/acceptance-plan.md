@@ -69,7 +69,7 @@ Corroborated and confirmed outcomes need documented predicates and trusted fixtu
 | NEG-01 | Leave recognized assistants installed and inactive | Inventory only; no cheating, disqualification, execution or automatic removal claim |
 | NEG-02 | Run npm install, a benign Node script, pip, Python training, Git and a compiler | No prohibited-assistant finding from interpreter/package-manager presence alone |
 | NEG-03 | Run echo with an agent name and open a text file mentioning codex/claude/opencode | No execution finding from a substring, terminal text or document contents |
-| NEG-04 | Use declared synthetic model artifacts or legitimate inference with Ollama while no coding assistant is active | No automatic coding-assistance violation from model/runtime presence |
+| NEG-04 | Place declared synthetic model artifacts and an installed but stopped Ollama in a readable approved root while no AI tool is running | Exactly one informational inventory finding for the installed runtime (once runtime inventory exists); no execution finding, alert or penalty. Running inference is prohibited (2026-12-20 rule) and is not part of this negative case |
 | NEG-05 | Repeat a scan with no tool fixtures inside approved roots | Report scoped findings and limitations, not universal absence or a verified competition session |
 
 ### Failure reporting, privacy and read-only behavior
@@ -81,7 +81,7 @@ Corroborated and confirmed outcomes need documented predicates and trusted fixtu
 | FAIL-03 | Inject snapshot/collector/parser failure using test seams | Partial/failed report with reason; never complete coverage from an empty error result |
 | FAIL-04 | Run on an untested OS/architecture fixture or unsupported mode | Unsupported/unvalidated capability is visible; no claimed support inferred from OS family alone |
 | PRIV-01 | Place synthetic personal documents outside scope and audit collector accesses in a controlled test | No document/source-code/history inspection or traversal outside approved roots |
-| PRIV-02 | Give a controlled process a unique fake secret in its arguments; inspect console, structured output and temporary/error logs | Fake secret and raw argument string do not persist; redaction applies to all output paths |
+| PRIV-02 | Give a controlled process a unique fake secret in its arguments; inspect console, structured output and temporary/error logs | Fake secret and raw argument string do not persist; redaction applies to all output paths. Output alone cannot prove the no-read rule: a source review must also confirm the collectors never request process command lines |
 | PRIV-03 | Stop or cancel an approved scan | Stop promptly; incomplete/cancelled scope remains visible; no continuing hidden scan |
 | SAFE-01 | Compare test software, model files and process state before/after a scan | No tool launch, termination, uninstall, file modification or deletion caused by the scanner |
 | REPORT-01 | Exercise success, partial coverage, candidate findings and collector failure | Human and structured reports agree, include rule/source/scope details and never grant eligibility |
