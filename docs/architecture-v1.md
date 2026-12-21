@@ -268,7 +268,7 @@ Pin the policy/catalog versions for an active session. Proposed default: apply o
 
 ## 15. Local inference and removable storage
 
-Local inference may be legitimate project work. A runtime declaration records the approved runtime/category and organizer decision; it is contextual evidence, not a blanket exemption for coding assistants. Avoid allowing a whole interpreter merely because one project uses it.
+A running local AI runtime (Ollama, LM Studio, llama.cpp servers and similar) is prohibited during a session, with no approved-project exception (decided 2026-12-20; see [decisions](decisions.md#no-ai-help-during-competitions-2026-12-20)). Installed runtimes, model files and interpreters alone are not violations. Never treat a whole interpreter as an AI runtime.
 
 A listening port alone is insufficient to identify a service. Correlate observable endpoints with owning process identity where supported; record unknown ownership as a limitation. No prompt inspection, traffic decryption or inference-intent classification in v1.
 

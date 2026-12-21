@@ -2,13 +2,13 @@
 
 The [project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf) capture the 7 December milestone plan, architecture diagrams and transfer checklist. The experimental monitor has since merged in [PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56). See [project status](PROJECT_STATUS.md) for later changes and outstanding desktop tests.
 
-**An open-source monitoring system for programming competitions that restrict AI coding assistance.**
+**An open-source monitoring system for programming competitions that ban AI assistance.**
 
 ![Status: candidate preflight](https://img.shields.io/badge/status-candidate_preflight-amber)
 ![Planned platforms: Windows and Linux](https://img.shields.io/badge/planned_platforms-Windows_%7C_Linux-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Anti-AI Guard aims to let participants use documentation, the internet, terminals, package managers, and legitimate AI development tools while organizers enforce a published restriction on generative AI writing or debugging competition code.
+Anti-AI Guard exists so participants can enjoy coding the manual way. During a competition they may use documentation, the internet, GitHub, terminals, compilers and package managers, but no AI help of any kind: no AI coding assistants, no AI chat apps and no locally running AI models. See the [no-AI competition rule](docs/decisions.md#no-ai-help-during-competitions-2026-12-20).
 
 The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
 
@@ -59,7 +59,7 @@ Windows 11 delivery trial is deferred.
 
 ## Why this project exists
 
-Restricting AI coding assistance involves more than checking which applications are installed. Coding assistants can run as desktop applications, CLI tools, package-manager entry points, or background services. Meanwhile, a participant may legitimately need Python, Node.js, model files, or a local inference runtime for their competition project.
+Restricting AI coding assistance involves more than checking which applications are installed. Coding assistants can run as desktop applications, CLI tools, package-manager entry points, or background services. Meanwhile, participants legitimately need Python, Node.js, npm, pip and compilers, and may have AI tools installed for work outside the competition.
 
 Anti-AI Guard separates **installation**, **observed execution**, and **policy decisions**. It targets recognized tools and explainable evidence without treating an entire development environment as prohibited.
 
@@ -69,18 +69,19 @@ The earlier design discussion used the name **Anti-LLM Guard**. This repository 
 
 ### Policy A: installation is allowed; prohibited execution is restricted
 
-Participants may keep previously installed coding assistants. Installation alone is not a violation.
+Participants may keep previously installed AI tools: coding assistants, AI chat apps and local AI runtimes. Installation alone is not a violation; running them during a competition is.
 
 | Observation | Intended response |
 | --- | --- |
-| A recognized coding assistant is installed but inactive | Inventory only; no installation-based penalty |
-| A prohibited coding assistant is running before admission | Request closure and repeat the relevant checks |
-| Prohibited execution is confirmed during a verified session | Record evidence, notify the participant, and suspend verified status |
+| A recognized AI tool is installed but inactive | Inventory only; organizers see it as information, never an alert; no installation-based penalty |
+| A recognized AI tool is running before admission | Request closure and repeat the relevant checks |
+| Prohibited execution is confirmed during a verified session | Record evidence, flag the participant (suspend verified status), and alert both the participant and organizers; an organizer reviews in person |
 | Evidence is ambiguous | Request review; no automatic disqualification |
-| A local runtime or model file is present | Inventory separately; no automatic violation |
+| A local AI runtime (for example Ollama or LM Studio) is installed, or a model file is present | Inventory separately; no automatic violation |
+| A local AI runtime is running during a verified session | Prohibited while running, like any other AI tool; no approved-project exception |
 | Essential monitoring becomes unavailable | End verified status with a distinct monitoring-failure reason |
 
-Internet access, documentation, Git, npm, pip, compilers, and traditional autocomplete remain permitted. Legitimate AI project development and model inference remain permitted under the event's declared usage rules.
+Internet access, documentation, GitHub, Git, npm, pip, compilers, and traditional non-AI autocomplete remain permitted. Python, Node.js, interpreters, model files or a listening port alone never establish a violation.
 
 **The system will not automatically uninstall software, delete files, or terminate personal applications.** Competition penalties and disqualification remain organizer decisions under published rules.
 
@@ -146,7 +147,7 @@ Monitoring health and network connectivity are tracked separately from eligibili
 
 - Inventory supported installations of Codex CLI, Claude Code, OpenCode, Cursor, and subsequently documented coding tools.
 - Observe recognized native, package-manager-launched, and background execution paths where platform telemetry supports them.
-- Inventory local runtimes such as Ollama and LM Studio separately from coding assistants.
+- Inventory local AI runtimes such as Ollama and LM Studio and desktop AI chat apps separately from coding assistants, and treat their execution during a session as prohibited.
 - Inspect known, scoped model directories for artifact indicators without reading model contents.
 - Observe supported mass-storage attachment and removal, distinguishing storage from ordinary USB input devices.
 - Maintain health reporting, local audit records, and participant-facing explanations.
@@ -158,7 +159,7 @@ These are coverage goals, not a statement that all versions or installation meth
 - Explicit participant consent and a disclosed inspection scope.
 - No keystroke capture, terminal-history collection, source-code capture, or personal-document inspection in v1.
 - Targeted discovery rather than whole-disk content scanning.
-- Inspect necessary process launch metadata locally; avoid storing or uploading full command lines by default because they can contain private data.
+- Do not read process command lines; they can contain private paths, tokens and personal data. Identity uses executable metadata, hashes, parent processes and services.
 - Minimal evidence: timestamps, relevant identity, rule/policy versions, observation source, evidence class, execution status, and policy action.
 - Bounded retention, controlled organizer access, and a documented review process.
 - Participants can stop monitoring; doing so ends verification without preventing normal computer use.
@@ -169,7 +170,7 @@ Known signatures can miss renamed, modified, or custom agents. Generic Python or
 
 User-mode monitoring cannot guarantee integrity against hostile administrator/root access. Some metadata requires additional privileges. Polling can miss short-lived processes, so event telemetry, reconciliation, and measured coverage are needed. Incomplete inspection must be reported explicitly.
 
-Browser assistance, IDE extension controls, VM/WSL/container coverage, and activity on separate devices are not covered by the initial endpoint design. Detecting an IDE process does not establish which of its features was used.
+Browser assistance, IDE extension controls, VM/WSL/container coverage, and activity on separate devices are not covered by the initial endpoint design. Detecting an IDE process does not establish which of its features was used. Organizers are expected to block AI websites and cloud AI services through DNS filtering on the venue network; that control is outside the agent and can be bypassed by a phone hotspot, encrypted DNS or a VPN. A program that runs a model inside its own process (for example a Python script) cannot be reliably detected.
 
 ## Development roadmap
 
