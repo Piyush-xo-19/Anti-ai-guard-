@@ -89,7 +89,7 @@ fn verified_sessions_follow_the_published_transition_table() {
         (ambiguous(7), ActionRequired),
         (Signal::LeaseExpired, NotVerified),
         (Signal::ParticipantStopped, NotVerified),
-        (Signal::AgentRestarted, NotVerified),
+        (Signal::AgentRestarted, Suspended),
     ] {
         let mut session = verified();
         assert_eq!(

@@ -58,6 +58,17 @@ fn revisions(session: &AuditedSession) -> Vec<u64> {
     entries.map(|entry| entry.transition.revision).collect()
 }
 
+fn ambiguous(pid: u32) -> Signal {
+    Signal::AmbiguousExecution {
+        rule_id: "fixture.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid,
+            start_time: None,
+        },
+    }
+}
+
 /// Changes the file behind the program's back.
 fn edit(path: &Path, sql: &str) {
     Connection::open(path).unwrap().execute_batch(sql).unwrap();
@@ -73,15 +84,7 @@ fn every_kind_of_change_comes_back_unchanged_after_a_restart() {
     session.observe(Signal::ParticipantStopped).unwrap();
     session.observe(Signal::MonitoringUnavailable).unwrap();
     session.observe(Signal::AuditUnavailable).unwrap();
-    let ambiguous = Signal::AmbiguousExecution {
-        rule_id: "fixture.rule".into(),
-        instance: ProcessInstance {
-            boot_id: None,
-            pid: 8,
-            start_time: None,
-        },
-    };
-    session.observe(ambiguous).unwrap();
+    session.observe(ambiguous(8)).unwrap();
     decide(&mut session, OpenReview).unwrap();
     session.observe(prohibited(7)).unwrap();
     decide(&mut session, Reinstate).unwrap();
@@ -134,9 +137,21 @@ fn a_restart_never_resumes_verified_and_keeps_every_hold() {
     session = restart(&path, session);
     assert_eq!(session.session().status(), NotVerified);
 
+    // A suspension that could not be saved may be missing, so a new preflight and grant
+    // are not enough.
     verify(&mut session);
     session = restart(&path, session);
-    assert_eq!(session.session().status(), NotVerified);
+    assert_eq!(session.session().status(), Suspended);
+    let preflight = session.observe(Signal::PreflightPassed);
+    assert_eq!(preflight, Ok(Outcome::NotAllowed));
+    decide(&mut session, Reinstate).unwrap();
+
+    // The same if an ambiguous tool ended the verified session.
+    verify(&mut session);
+    session.observe(ambiguous(8)).unwrap();
+    session = restart(&path, session);
+    assert_eq!(session.session().status(), Suspended);
+    decide(&mut session, Reinstate).unwrap();
 
     session.observe(Signal::MonitoringUnavailable).unwrap();
     session = restart(&path, session);
@@ -295,7 +310,8 @@ fn a_full_log_ends_verification_and_keeps_what_was_saved() {
         assert!(fs::metadata(&path).unwrap().len() <= 1 << 20);
         let mut session = AuditedSession::open(&path, ID).unwrap();
         assert!(!session.failed());
-        assert_eq!(session.session().status(), NotVerified);
+        // The suspension was not saved, but the restart does not clear it.
+        assert_eq!(session.session().status(), Suspended);
         assert_eq!(revisions(&session), [3, 4]);
         // An organizer who saw the failure has to look again.
         assert_eq!(session.decide(3, OpenReview), Ok(Outcome::StaleRevision));
