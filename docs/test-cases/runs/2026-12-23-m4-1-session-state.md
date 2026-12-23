@@ -27,3 +27,17 @@
 | M4.1 session state | PASS | All 11 tests in `tests/session.rs` |
 | Full Rust suite | PASS | 175 tests and doctests passed, five intentionally ignored |
 | Format, strict Clippy and strict rustdoc | PASS | No findings |
+
+## Rerun after the review
+
+- Revision: `0deb642ea52f73aab288235bd6729bdbd15f370f`. Same host, toolchain and setup, on the same day.
+- Reason: a passed preflight or a stop closed the interval that an ambiguous tool had
+  opened, and past 1,024 pieces of evidence every repeat outdated the organizers'
+  decisions. The new cases M4.1-INTERVAL and M4.1-FLOOD fail on the previous revision
+  and pass on this one.
+
+| Check | Outcome | Evidence |
+| --- | --- | --- |
+| M4.1 session state | PASS | All 13 tests in `tests/session.rs` |
+| Full Rust suite | PASS | 177 tests and doctests passed, five intentionally ignored |
+| Format, strict Clippy and strict rustdoc | PASS | No findings |
