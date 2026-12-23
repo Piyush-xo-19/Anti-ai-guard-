@@ -46,30 +46,23 @@ pub enum OrganizerDecision {
     Reinstate,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reason {
-    PreflightPassed,
-    ProhibitedExecution,
-    AmbiguousIdentity,
-    MonitoringUnavailable,
-    AuditUnavailable,
-    LeaseExpired,
-    ParticipantStopped,
-    VerificationGranted,
-    ReviewOpened,
-    Reinstated,
+/// Applying every cause in order to a new controller rebuilds the same state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cause {
+    Signal(Signal),
+    Decision(OrganizerDecision),
 }
 
 /// `from` equals `to` when new evidence arrives without changing the status.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transition {
     pub revision: u64,
     pub from: SessionStatus,
     pub to: SessionStatus,
-    pub reason: Reason,
+    pub cause: Cause,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Applied(Transition),
     /// This exact evidence was already applied.
@@ -121,42 +114,35 @@ impl SessionController {
             }
             signal => signal,
         };
-        let (to, reason) = match signal {
-            Signal::PreflightPassed => {
-                if held || self.status == Verified {
-                    return Outcome::NotAllowed;
+        let to = match &signal {
+            Signal::PreflightPassed if held || self.status == Verified => {
+                return Outcome::NotAllowed;
+            }
+            Signal::LeaseExpired if self.status != Verified => return Outcome::NotAllowed,
+            Signal::PreflightPassed | Signal::LeaseExpired => NotVerified,
+            Signal::ParticipantStopped if held => self.status,
+            Signal::ParticipantStopped => NotVerified,
+            Signal::ProhibitedExecution { .. }
+            | Signal::AmbiguousExecution { .. }
+            | Signal::MonitoringUnavailable
+            | Signal::AuditUnavailable => {
+                if self.seen.contains(&signal) {
+                    return Outcome::Duplicate;
                 }
-                let outcome = self.transition(NotVerified, Reason::PreflightPassed);
-                self.preflight_ready = true;
-                return outcome;
-            }
-            Signal::LeaseExpired => {
-                if self.status != Verified {
-                    return Outcome::NotAllowed;
+                if self.seen.len() < MAX_SEEN {
+                    self.seen.push(signal.clone());
                 }
-                return self.transition(NotVerified, Reason::LeaseExpired);
+                match self.status {
+                    Suspended | UnderReview => self.status,
+                    Verified if !matches!(signal, Signal::AmbiguousExecution { .. }) => Suspended,
+                    Verified | NotVerified | ActionRequired => ActionRequired,
+                }
             }
-            Signal::ParticipantStopped => {
-                let to = if held { self.status } else { NotVerified };
-                return self.transition(to, Reason::ParticipantStopped);
-            }
-            Signal::AmbiguousExecution { .. } => (ActionRequired, Reason::AmbiguousIdentity),
-            Signal::ProhibitedExecution { .. } => (Suspended, Reason::ProhibitedExecution),
-            Signal::MonitoringUnavailable => (Suspended, Reason::MonitoringUnavailable),
-            Signal::AuditUnavailable => (Suspended, Reason::AuditUnavailable),
         };
-        if self.seen.contains(&signal) {
-            return Outcome::Duplicate;
-        }
-        if self.seen.len() < MAX_SEEN {
-            self.seen.push(signal);
-        }
-        let to = match self.status {
-            Suspended | UnderReview => self.status,
-            Verified => to,
-            NotVerified | ActionRequired => ActionRequired,
-        };
-        self.transition(to, reason)
+        let preflight_ready = signal == Signal::PreflightPassed;
+        let outcome = self.transition(to, Cause::Signal(signal));
+        self.preflight_ready = preflight_ready;
+        outcome
     }
 
     /// `revision` is the one the organizer was looking at. The caller must have
@@ -166,21 +152,16 @@ impl SessionController {
         if revision != self.revision {
             return Outcome::StaleRevision;
         }
-        match (decision, self.status) {
-            (OrganizerDecision::GrantVerification, NotVerified) if self.preflight_ready => {
-                self.transition(Verified, Reason::VerificationGranted)
-            }
-            (OrganizerDecision::OpenReview, ActionRequired | Suspended) => {
-                self.transition(UnderReview, Reason::ReviewOpened)
-            }
-            (OrganizerDecision::Reinstate, Suspended | UnderReview) => {
-                self.transition(NotVerified, Reason::Reinstated)
-            }
-            _ => Outcome::NotAllowed,
-        }
+        let to = match (decision, self.status) {
+            (OrganizerDecision::GrantVerification, NotVerified) if self.preflight_ready => Verified,
+            (OrganizerDecision::OpenReview, ActionRequired | Suspended) => UnderReview,
+            (OrganizerDecision::Reinstate, Suspended | UnderReview) => NotVerified,
+            _ => return Outcome::NotAllowed,
+        };
+        self.transition(to, Cause::Decision(decision))
     }
 
-    fn transition(&mut self, to: SessionStatus, reason: Reason) -> Outcome {
+    fn transition(&mut self, to: SessionStatus, cause: Cause) -> Outcome {
         let from = self.status;
         self.status = to;
         self.revision += 1;
@@ -193,7 +174,7 @@ impl SessionController {
             revision: self.revision,
             from,
             to,
-            reason,
+            cause,
         })
     }
 }

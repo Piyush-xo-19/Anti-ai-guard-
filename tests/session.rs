@@ -1,6 +1,6 @@
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::session::{
-    OrganizerDecision::*, Outcome, Reason, SessionController, SessionStatus::*, Signal, Transition,
+    Cause, OrganizerDecision::*, Outcome, SessionController, SessionStatus::*, Signal, Transition,
 };
 
 fn instance(pid: u32, start_time: Option<u64>) -> ProcessInstance {
@@ -53,7 +53,7 @@ fn verification_needs_a_passed_preflight_and_a_current_grant() {
             revision: 2,
             from: NotVerified,
             to: Verified,
-            reason: Reason::VerificationGranted,
+            cause: Cause::Decision(GrantVerification),
         })
     );
 }
@@ -82,34 +82,22 @@ fn a_problem_after_preflight_cancels_the_pending_grant() {
 
 #[test]
 fn verified_sessions_follow_the_published_transition_table() {
-    for (signal, status, reason) in [
-        (prohibited(7), Suspended, Reason::ProhibitedExecution),
-        (
-            Signal::MonitoringUnavailable,
-            Suspended,
-            Reason::MonitoringUnavailable,
-        ),
-        (
-            Signal::AuditUnavailable,
-            Suspended,
-            Reason::AuditUnavailable,
-        ),
-        (ambiguous(7), ActionRequired, Reason::AmbiguousIdentity),
-        (Signal::LeaseExpired, NotVerified, Reason::LeaseExpired),
-        (
-            Signal::ParticipantStopped,
-            NotVerified,
-            Reason::ParticipantStopped,
-        ),
+    for (signal, status) in [
+        (prohibited(7), Suspended),
+        (Signal::MonitoringUnavailable, Suspended),
+        (Signal::AuditUnavailable, Suspended),
+        (ambiguous(7), ActionRequired),
+        (Signal::LeaseExpired, NotVerified),
+        (Signal::ParticipantStopped, NotVerified),
     ] {
         let mut session = verified();
         assert_eq!(
-            session.observe(signal),
+            session.observe(signal.clone()),
             Outcome::Applied(Transition {
                 revision: 3,
                 from: Verified,
                 to: status,
-                reason,
+                cause: Cause::Signal(signal),
             })
         );
     }
