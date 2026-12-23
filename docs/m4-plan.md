@@ -83,7 +83,9 @@ Limits:
 - Damage in a part of the file that holds no saved change is not noticed. If a
   save was interrupted, SQLite undoes it the next time the log is opened, also in
   a log that is then refused. That needs write access and the `-journal` file, so
-  the two files must stay together. Until it succeeds, the log does not open.
+  the two files must stay together. If SQLite finds the journal but cannot undo
+  the save, the log does not open. Without the journal it cannot know of the
+  interrupted save, so a log that opens is no proof that it was undone.
 - The log is not tamper-proof. The laptop's owner can make a careful edit or
   remove the last changes, and only a copy already sent to the organizers would
   show it.
