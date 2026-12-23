@@ -244,8 +244,9 @@ fn a_flood_of_launches_cannot_outdate_a_decision_or_hide_a_status_change() {
         session.observe(prohibited(pid));
     }
     let looked_at = session.revision();
-    for pid in 1000..2200 {
-        assert_eq!(session.observe(prohibited(pid)), Outcome::Duplicate);
+    assert_eq!(session.observe(prohibited(1000)), Outcome::Duplicate);
+    for pid in 2100..2200 {
+        assert_eq!(session.observe(prohibited(pid)), Outcome::NotKept);
     }
     assert!(matches!(
         session.decide(looked_at, Reinstate),
