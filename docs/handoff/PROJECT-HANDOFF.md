@@ -392,7 +392,7 @@ Share the repository and this handoff, plus only the specific minimized artifact
 
 ## 15. Build and run
 
-Use a Windows development environment with the pinned Rust toolchain. The normal MSVC route requires the Visual Studio C++ linker and Windows SDK. The existing isolated local checks use Windows GNU. Contributors with their own standard toolchain can follow the normal commands.
+Use a Windows development environment with the pinned Rust toolchain. The normal MSVC route requires the Visual Studio C++ build tools and Windows SDK. Since 23 December 2026 every build also needs a C compiler, because SQLite is compiled from source; see the [prerequisites](../development.md#prerequisites). The existing isolated local checks use Windows GNU. Contributors with their own standard toolchain can follow the normal commands.
 
 ```powershell
 rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
