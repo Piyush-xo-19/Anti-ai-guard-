@@ -169,6 +169,8 @@ Limits:
   check, so that the two overlap.
 - If an organizer's decision cannot be saved, `sync::receive` returns an error. M5
   has to tell the participant.
+- `Signal::LeaseExpired` does not say which lease ended. M5 has to check that,
+  because a late timer from an old lease would end a newer verification.
 
 ## Still open
 
