@@ -124,24 +124,79 @@ trait Provider {
     ) -> Result<Metadata, GapReason>;
 }
 
-fn tool_id(name: &std::ffi::OsStr) -> Option<&'static str> {
-    let name = name.to_str()?;
-    if [
-        "codex.exe",
-        "codex-x86_64-pc-windows-msvc.exe",
-        "codex-aarch64-pc-windows-msvc.exe",
-    ]
-    .iter()
-    .any(|n| name.eq_ignore_ascii_case(n))
-    {
-        Some("codex-cli")
-    } else if name.eq_ignore_ascii_case("claude.exe") {
-        Some("claude-code")
-    } else if name.eq_ignore_ascii_case("opencode.exe") {
-        Some("opencode-unknown-generation")
-    } else {
-        None
-    }
+/// The rule behind a finding by program name. Change it together with `KNOWN_TOOLS`.
+pub(crate) const NAME_RULE_ID: &str = "process-basename-indicators-v2";
+/// Tool, category and program names, compared without regard to case. A name proves
+/// nothing, so it only asks an organizer to look. The sources, and the names that were
+/// left out on purpose, are in docs/process-snapshots.md.
+pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
+    (
+        "codex-cli",
+        ToolCategory::CodingAssistant,
+        &[
+            "codex.exe",
+            "codex-x86_64-pc-windows-msvc.exe",
+            "codex-aarch64-pc-windows-msvc.exe",
+        ],
+    ),
+    (
+        "claude-code",
+        ToolCategory::CodingAssistant,
+        &["claude.exe"],
+    ),
+    (
+        "opencode-unknown-generation",
+        ToolCategory::CodingAssistant,
+        &["opencode.exe"],
+    ),
+    ("chatgpt", ToolCategory::ChatAssistant, &["ChatGPT.exe"]),
+    (
+        "copilot",
+        ToolCategory::ChatAssistant,
+        &["Copilot.exe", "mscopilot.exe"],
+    ),
+    ("gemini", ToolCategory::ChatAssistant, &["Gemini.exe"]),
+    (
+        "perplexity",
+        ToolCategory::ChatAssistant,
+        &["Perplexity.exe"],
+    ),
+    (
+        "ollama",
+        ToolCategory::LocalInferenceRuntime,
+        &["ollama.exe", "ollama app.exe"],
+    ),
+    (
+        "lm-studio",
+        ToolCategory::LocalInferenceRuntime,
+        &["LM Studio.exe", "llmster.exe"],
+    ),
+    (
+        "llama-cpp",
+        ToolCategory::LocalInferenceRuntime,
+        &["llama-server.exe", "llama-cli.exe", "llama.exe"],
+    ),
+    (
+        "jan",
+        ToolCategory::LocalInferenceRuntime,
+        &["Jan-Desktop.exe", "jan.exe"],
+    ),
+    (
+        "koboldcpp",
+        ToolCategory::LocalInferenceRuntime,
+        &[
+            "koboldcpp.exe",
+            "koboldcpp-nocuda.exe",
+            "koboldcpp-oldpc.exe",
+            "koboldcpp-arm64.exe",
+        ],
+    ),
+];
+fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
+    KNOWN_TOOLS
+        .iter()
+        .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))
+        .map(|(id, category, _)| (*id, *category))
 }
 fn add_gap(result: &mut ProcessResult, reason: GapReason) {
     if !result.coverage.gaps.contains(&reason) {
@@ -244,7 +299,7 @@ fn collect_selected(
                 if !selected(row.pid) {
                     continue;
                 }
-                let Some(id) = tool_id(&row.basename) else {
+                let Some((id, category)) = known_tool(&row.basename) else {
                     continue;
                 };
                 if row.pid == 0 {
@@ -331,7 +386,7 @@ fn collect_selected(
                         identity: metadata.identity.unwrap_or_else(|| IdentityAssessment {
                             tool: Some(ToolIdentity {
                                 id: id.into(),
-                                category: ToolCategory::CodingAssistant,
+                                category,
                             }),
                             class: EvidenceClass::Candidate,
                             rule_match: None,

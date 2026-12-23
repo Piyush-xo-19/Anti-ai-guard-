@@ -119,12 +119,12 @@ pub struct PublicReport {
 }
 fn tool(id: Option<&str>) -> &'static str {
     match id {
-        Some("codex-cli") => "codex-cli",
-        Some("claude-code") => "claude-code",
         Some("opencode-v1") => "opencode-v1",
         Some("opencode-v2") => "opencode-v2",
-        Some("opencode-unknown-generation") => "opencode-unknown-generation",
-        _ => "unknown",
+        _ => crate::processes::KNOWN_TOOLS
+            .iter()
+            .find(|(known, ..)| id == Some(*known))
+            .map_or("unknown", |(known, ..)| known),
     }
 }
 fn scan_id(value: &str) -> &str {
@@ -257,7 +257,7 @@ pub fn project(result: &ScanResult) -> PublicReport {
                         Some("native-file-name-indicators-v2")
                     }
                     (EvidenceClass::Candidate, ObservationSource::ProcessSnapshot) => {
-                        Some("process-basename-indicators-v1")
+                        Some(crate::processes::NAME_RULE_ID)
                     }
                     _ => None,
                 },
@@ -297,7 +297,7 @@ pub fn project(result: &ScanResult) -> PublicReport {
         eligibility: "NotIssued",
         report_truncated: truncated,
         operational_gaps: operational_gaps(result, truncated),
-        indicator_catalog_version: "windows-name-and-package-indicators-v2",
+        indicator_catalog_version: "windows-name-and-package-indicators-v3",
         scopes: snapshot
             .scopes
             .iter()

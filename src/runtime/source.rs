@@ -175,6 +175,8 @@ mod windows {
             self.loss = Arc::default();
             self.receipt = 0;
             let script = include_str!("wmi-source.ps1");
+            let names = crate::processes::KNOWN_TOOLS.iter();
+            let names: Vec<_> = names.flat_map(|(.., names)| *names).copied().collect();
             #[link(name = "kernel32")]
             unsafe extern "system" {
                 fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
@@ -197,6 +199,7 @@ mod windows {
                     "-Command",
                     script,
                 ])
+                .env("GUARD_WMI_NAMES", names.join("|"))
                 .env(
                     "GUARD_WMI_SECONDS",
                     remaining

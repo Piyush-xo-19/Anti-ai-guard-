@@ -10,6 +10,8 @@ function Close-GuardWatchers($items) {
 if ($MyInvocation.InvocationName -eq '.') { return }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Management
+if (-not $env:GUARD_WMI_NAMES) { exit 2 }
+$names = ($env:GUARD_WMI_NAMES.Split('|') | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
 $seconds = 0
 if (-not [int]::TryParse($env:GUARD_WMI_SECONDS, [ref]$seconds) -or $seconds -lt 1 -or $seconds -gt 3600) { exit 2 }
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -36,7 +38,7 @@ function Read-One($watcher, $tag) {
 try {
     $scope.Connect()
     foreach ($class in @('Win32_ProcessStartTrace', 'Win32_ProcessStopTrace')) {
-        $query = "SELECT ProcessID, SessionID, TIME_CREATED FROM $class WHERE SessionID = $session AND (ProcessName = 'codex.exe' OR ProcessName = 'codex-x86_64-pc-windows-msvc.exe' OR ProcessName = 'codex-aarch64-pc-windows-msvc.exe' OR ProcessName = 'claude.exe' OR ProcessName = 'opencode.exe')"
+        $query = "SELECT ProcessID, SessionID, TIME_CREATED FROM $class WHERE SessionID = $session AND ($names)"
         $options = [System.Management.EventWatcherOptions]::new()
         $options.BlockSize = 1
         $options.Timeout = [TimeSpan]::FromMilliseconds(100)

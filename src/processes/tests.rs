@@ -253,12 +253,61 @@ fn current_session_candidates_do_not_flag_interpreters_or_other_sessions() {
         "npm.exe",
         "npx.exe",
         "python.exe",
-        "ollama.exe",
         "git.exe",
         "echo codex.exe",
         "notcodex.exe",
+        // GPT4All, but also any chat program that a participant wrote.
+        "chat.exe",
+        // LM Studio's command line, but also a service on many Intel laptops.
+        "lms.exe",
     ] {
-        assert_eq!(tool_id(std::ffi::OsStr::new(name)), None);
+        assert_eq!(known_tool(OsStr::new(name)), None);
+    }
+}
+
+#[test]
+fn known_names_belong_to_one_tool_and_fit_the_live_event_query() {
+    let mut seen = std::collections::BTreeSet::new();
+    for name in KNOWN_TOOLS.iter().flat_map(|(.., names)| *names) {
+        assert!(name.ends_with(".exe"), "{name}");
+        let plain = |c: char| c.is_ascii_alphanumeric() || "-_. ".contains(c);
+        assert!(name.chars().all(plain), "{name}");
+        assert!(seen.insert(name.to_ascii_lowercase()), "{name}");
+    }
+}
+
+#[test]
+fn running_chat_apps_and_local_ai_are_named_candidates_for_review() {
+    let programs = [
+        ("chatgpt.exe", "chatgpt", ToolCategory::ChatAssistant),
+        (
+            "OLLAMA APP.EXE",
+            "ollama",
+            ToolCategory::LocalInferenceRuntime,
+        ),
+    ];
+    let mut fake = Fake::new();
+    fake.image = None;
+    fake.rows = programs
+        .iter()
+        .zip(3..)
+        .map(|((name, ..), pid)| Row {
+            pid,
+            basename: name.into(),
+        })
+        .collect();
+    let result = run(&mut fake);
+    assert_eq!(result.findings.len(), programs.len());
+    for (finding, (_, id, category)) in result.findings.iter().zip(programs) {
+        let identity = &finding.observation.identity;
+        let tool = identity.tool.as_ref().unwrap();
+        assert_eq!((tool.id.as_str(), tool.category), (id, category));
+        assert_eq!(identity.class, EvidenceClass::Candidate);
+        assert_eq!(identity.rule_match, None);
+        assert_eq!(
+            crate::policy::suggest_action(&finding.observation).action,
+            crate::policy::SuggestedAction::RequestReview
+        );
     }
 }
 
