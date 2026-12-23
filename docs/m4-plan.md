@@ -98,9 +98,7 @@ else is information.
 A session is cleared when it returns to Not Verified. A tool that is still
 running after that alerts again.
 
-One alert per tool matters because a single app can start many processes. The
-Claude desktop app ran eight during the
-[NEG-02 trial](test-cases/runs/2026-12-23-neg-02-node-npm.md).
+One alert per tool matters because a single app can start many processes.
 
 The organizers get the saved change itself, marked as an alert or not. The
 participant's wording is in `src/alert.rs`. It says what was seen and what to do
