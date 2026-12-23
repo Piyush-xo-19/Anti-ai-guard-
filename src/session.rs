@@ -36,9 +36,7 @@ pub enum Signal {
     AuditUnavailable,
     LeaseExpired,
     ParticipantStopped,
-    /// The agent started again. Nothing was watched while it was stopped, and a change
-    /// that could not be saved is gone. A suspension may be among those, so a restart
-    /// during a session counts as monitoring loss.
+    /// The agent started again. Nothing was watched while it was stopped.
     AgentRestarted,
 }
 
@@ -86,7 +84,7 @@ pub struct SessionController {
     revision: u64,
     preflight_ready: bool,
     /// An ambiguous tool ended a verified session. Until an organizer decides again, a
-    /// confirmed tool, a restart or a monitoring loss still counts as during the session.
+    /// confirmed tool or a monitoring loss still counts as during the session.
     was_verified: bool,
     seen: Vec<Signal>,
 }
@@ -134,9 +132,7 @@ impl SessionController {
             Signal::PreflightPassed | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
             Signal::ParticipantStopped => NotVerified,
-            Signal::AgentRestarted if !held && (self.status == Verified || self.was_verified) => {
-                Suspended
-            }
+            Signal::AgentRestarted if self.status == Verified => NotVerified,
             Signal::AgentRestarted => self.status,
             Signal::ProhibitedExecution { .. }
             | Signal::AmbiguousExecution { .. }
