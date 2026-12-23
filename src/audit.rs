@@ -11,10 +11,14 @@ use crate::session::{
     Cause, OrganizerDecision, Outcome, SessionController, SessionStatus, Signal, Transition,
 };
 use rusqlite::{params, Connection, ErrorCode, OpenFlags, Row};
+use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u32 = 1 << 20;
+/// A very long ID would fill its page. A full log would then have no room to save what
+/// the organizers confirm.
+const MAX_ID_BYTES: usize = 128;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -36,7 +40,7 @@ const SCHEMA: &str = "
 /// Holds no path or raw database message, so it is safe to show in a report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuditError {
-    /// The size limit was reached, or the disk is full.
+    /// The log or the session ID is over its size limit, or the disk is full.
     Full,
     /// Damaged, inconsistent, or written for another session or version.
     Corrupt,
@@ -76,8 +80,12 @@ pub struct AuditedSession {
 }
 
 impl AuditedSession {
-    /// Starts a new session. Refuses a file that already holds anything.
+    /// Starts a new session. Refuses a file that already holds anything, and an ID
+    /// longer than 128 bytes.
     pub fn create(path: &Path, id: &str) -> Result<Self, AuditError> {
+        if id.len() > MAX_ID_BYTES {
+            return Err(AuditError::Full);
+        }
         let mut db = connect(path, OpenFlags::SQLITE_OPEN_CREATE)?;
         if db.pragma_query_value(None, "schema_version", |row| row.get::<_, u32>(0))? != 0 {
             return Err(AuditError::Unavailable);
@@ -95,8 +103,9 @@ impl AuditedSession {
     }
 
     /// Continues a session after the agent stopped, for whatever reason. The
-    /// restart is saved first, so a session never comes back as Verified. A missing
-    /// file is an error, not a clean new session.
+    /// restart is saved first, so a session never comes back as Verified. A log without
+    /// room for that has `failed`, and opens only to send what it holds. A missing file
+    /// is an error, not a clean new session.
     pub fn open(path: &Path, id: &str) -> Result<Self, AuditError> {
         let db = connect(path, OpenFlags::empty())?;
         if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
@@ -135,6 +144,12 @@ impl AuditedSession {
     /// Read-only. Changes go through `observe` and `decide` so they are saved.
     pub fn session(&self) -> &SessionController {
         &self.session
+    }
+
+    /// A change could not be saved. Nothing more is accepted until the log is
+    /// reopened.
+    pub fn failed(&self) -> bool {
+        self.failed
     }
 
     pub fn observe(&mut self, signal: Signal) -> Result<Outcome, AuditError> {
@@ -208,10 +223,12 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, AuditError> {
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     let page_bytes: u32 = db.pragma_query_value(None, "page_size", |row| row.get(0))?;
     let limit = MAX_BYTES / page_bytes;
-    // SQLite answers with a higher limit if the file is already larger.
+    // SQLite answers with a higher limit if the database is already larger. It does not
+    // count bytes after the last page, so the file is checked too.
     let applied: u32 =
         db.pragma_update_and_check(None, "max_page_count", limit, |row| row.get(0))?;
-    if limit != applied {
+    let file = fs::metadata(path).map_err(|_| AuditError::Unavailable)?;
+    if limit != applied || file.len() > MAX_BYTES.into() {
         return Err(AuditError::Corrupt);
     }
     Ok(db)

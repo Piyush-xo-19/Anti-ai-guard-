@@ -210,6 +210,7 @@ fn assert_refused(path: &Path, damage: &str) {
 fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
     for sql in [
         "DELETE FROM event WHERE revision = 2",
+        "UPDATE event SET revision = 4 WHERE revision = 3",
         "UPDATE event SET status = 'Verified' WHERE revision = 3",
         "UPDATE event SET cause = 'Other' WHERE revision = 3",
         "UPDATE event SET tool_id = NULL",
@@ -231,8 +232,12 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
     let (_folder, path) = new_log();
     drop(suspended(&path));
     let whole = fs::read(&path).unwrap();
+    // SQLite does not notice bytes after its last page.
+    let mut padded = whole.clone();
+    padded.resize((1 << 20) + 1, 0);
     for (damage, bytes) in [
         ("truncated", &whole[..whole.len() / 2]),
+        ("padded", &padded[..]),
         ("garbage", b"not a database"),
         ("empty", b""),
     ] {
@@ -276,6 +281,7 @@ fn a_full_log_ends_verification_and_keeps_what_was_saved() {
         verify(&mut session);
         let too_big = session.observe(with_long_rule(7, 2 << 20));
         assert_eq!(too_big, Err(AuditError::Full));
+        assert!(session.failed());
         assert_eq!(session.session().status(), Suspended);
         // Nothing was saved, so there is no new revision.
         assert_eq!(session.session().revision(), 3);
@@ -287,6 +293,7 @@ fn a_full_log_ends_verification_and_keeps_what_was_saved() {
 
         assert!(fs::metadata(&path).unwrap().len() <= 1 << 20);
         let mut session = AuditedSession::open(&path, ID).unwrap();
+        assert!(!session.failed());
         assert_eq!(session.session().status(), NotVerified);
         assert_eq!(revisions(&session), [3, 4]);
         // An organizer who saw the failure has to look again.
@@ -297,7 +304,14 @@ fn a_full_log_ends_verification_and_keeps_what_was_saved() {
 #[test]
 fn a_log_without_room_for_the_restart_can_still_be_sent() {
     let (_folder, path) = new_log();
-    let mut session = suspended(&path);
+    // A longer ID could leave no room to save what the organizers confirm.
+    let too_long = AuditedSession::create(&path, &"x".repeat(129)).err();
+    assert_eq!(too_long, Some(AuditError::Full));
+    assert!(!path.exists());
+    let id = "x".repeat(128);
+    let mut session = AuditedSession::create(&path, &id).unwrap();
+    verify(&mut session);
+    session.observe(prohibited(7)).unwrap();
     // Each of these fills a page.
     let mut pid = 8;
     while session.observe(with_long_rule(pid, 3900)).is_ok() {
@@ -308,20 +322,21 @@ fn a_log_without_room_for_the_restart_can_still_be_sent() {
     while session.session().revision() != last {
         last = session.session().revision();
         drop(session);
-        session = AuditedSession::open(&path, ID).unwrap();
+        session = AuditedSession::open(&path, &id).unwrap();
     }
+    assert!(session.failed());
     assert_eq!(session.session().status(), Suspended);
     assert_eq!(revisions(&session), (1..=last).collect::<Vec<_>>());
     let later = session.observe(Signal::ParticipantStopped);
     assert_eq!(later, Err(AuditError::Unavailable));
     session.acknowledge(last).unwrap();
     drop(session);
-    let session = AuditedSession::open(&path, ID).unwrap();
+    let session = AuditedSession::open(&path, &id).unwrap();
     assert_eq!(session.pending(), []);
 }
 
 #[test]
-fn a_decision_that_cannot_be_saved_does_not_take_effect() {
+fn a_decision_or_restart_that_cannot_be_saved_does_not_take_effect() {
     let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON event
         WHEN NEW.cause IN ('GrantVerification', 'Reinstate')
         BEGIN SELECT RAISE(ABORT, 'refused'); END";
@@ -342,6 +357,12 @@ fn a_decision_that_cannot_be_saved_does_not_take_effect() {
     let reinstate = decide(&mut session, Reinstate);
     assert_eq!(reinstate, Err(AuditError::Unavailable));
     assert_eq!(session.session().status(), Suspended);
+
+    let (_folder, path) = new_log();
+    drop(suspended(&path));
+    edit(&path, &refuse.replace("Reinstate", "AgentRestarted"));
+    let restarted = AuditedSession::open(&path, ID).err();
+    assert_eq!(restarted, Some(AuditError::Unavailable));
 }
 
 #[test]
