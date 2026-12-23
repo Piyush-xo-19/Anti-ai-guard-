@@ -36,6 +36,8 @@ pub enum Signal {
     AuditUnavailable,
     LeaseExpired,
     ParticipantStopped,
+    /// The agent started again. Nothing was watched while it was stopped.
+    AgentRestarted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +78,7 @@ pub enum Outcome {
 }
 
 /// The single owner of one session's local status.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SessionController {
     status: SessionStatus,
     revision: u64,
@@ -130,6 +132,8 @@ impl SessionController {
             Signal::PreflightPassed | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
             Signal::ParticipantStopped => NotVerified,
+            Signal::AgentRestarted if self.status == Verified => NotVerified,
+            Signal::AgentRestarted => self.status,
             Signal::ProhibitedExecution { .. }
             | Signal::AmbiguousExecution { .. }
             | Signal::MonitoringUnavailable
@@ -155,6 +159,15 @@ impl SessionController {
         let outcome = self.transition(to, Cause::Signal(signal));
         self.preflight_ready = preflight_ready;
         outcome
+    }
+
+    /// A change could not be saved, which ends verification. The revision stays at the last
+    /// saved change. Otherwise the next saved change would get the same one, and a decision
+    /// about this state would count for that change.
+    pub(crate) fn audit_failed(&mut self) {
+        let revision = self.revision;
+        self.observe(Signal::AuditUnavailable);
+        self.revision = revision;
     }
 
     /// `revision` is the one the organizer was looking at. The caller must have

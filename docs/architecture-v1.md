@@ -37,7 +37,7 @@ The following rules apply throughout the design:
 
 The API layer is part of the proposed backend application, not another microservice. Detection, health and synchronization are modules inside the agent, not separate network services.
 
-Local persistence uses an embedded transactional store; SQLite is a candidate, not a selected dependency. Backend language, UI framework, hosting and database product remain open. No message broker is required for the initial design.
+Local persistence uses an embedded transactional store: SQLite, [selected on 2026-12-23](decisions.md#sqlite-for-the-local-audit-log-2026-12-23). Backend language, UI framework, hosting and database product remain open. No message broker is required for the initial design.
 
 ```mermaid
 flowchart LR
@@ -156,7 +156,7 @@ flowchart LR
 
 Confirmed prohibited execution during an effective verified interval invalidates local verification immediately. Successful persistence precedes declaring the resulting audit action complete. If persistence fails, verification still ends and the UI reports that evidence logging failed; the backend lease expires if no durable update can be delivered.
 
-Keep a suspension latch and a monotonically increasing session revision. Closing an agent, receiving an old heartbeat, restarting the UI or replaying a prior admission reply cannot clear the latch. Reinstatement requires an authorized organizer decision and fresh preflight.
+Keep a suspension latch and a monotonically increasing session revision. Closing an agent, receiving an old heartbeat, restarting the UI or replaying a prior admission reply cannot clear a saved latch. One that could not be saved is lost at a restart, which the maintainer [accepted](decisions.md#a-restart-alerts-but-does-not-suspend-2026-12-24). Reinstatement requires an authorized organizer decision and fresh preflight.
 
 Deduplicate repeated observations for the same process instance and rule without suppressing distinct launches. Reconciliation snapshots detect missed persistent activity; they do not prove absence of short-lived activity between samples.
 

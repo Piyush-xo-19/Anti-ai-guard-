@@ -1,8 +1,8 @@
 # M4 plan: session and audit
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 is implemented as a library module with synthetic tests. Nothing in
-the CLI uses it, and reports still say eligibility is NotIssued.
+State: M4.1 and M4.2 are implemented as library modules with synthetic tests.
+Nothing in the CLI uses them, and reports still say eligibility is NotIssued.
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
 
@@ -18,9 +18,9 @@ enrollment, leases and the organizer screen belong to M5.
 | Chunk | Deliverable | Acceptance |
 | --- | --- | --- |
 | M4.1 | Pure session state machine | **Implemented.** Published transitions, suspension that only an organizer decision clears, stale decisions rejected, repeats suppressed without hiding new launches |
-| M4.2 | Bounded local audit log and outbox | A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
+| M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
 | M4.3 | Alerts for participant and organizers | A flag alerts both; installed tools are information only; repeats do not alert again |
-| M4.4 | Synchronization contract | Versioned, bounded messages with ordered, repeat-safe delivery, tested without a server |
+| M4.4 | Synchronization contract | Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
 | M4.5 | Connect the monitor to the session | Reviewed session evidence reaches the controller; candidates can only request review; monitoring loss is visible |
 
 ## M4.1 rules
@@ -49,9 +49,50 @@ match the decision to the session; that is M5 work.
 The existing `DiagnosticClosure` rule approval is not session evidence. M4.5
 needs a separate reviewed approval before a detection can suspend anyone.
 
-## Decisions needed before M4.2
+## M4.2 rules
 
-- Storage: an append-only file, or an embedded database such as SQLite, which
-  adds a dependency.
-- How long records are kept, the size limit, and deletion after the event
-  (V1-D07).
+Each session has one SQLite file. A saved change is one row, which is both the
+audit record and the outbox entry, so they are always saved together.
+
+| Situation | Result |
+| --- | --- |
+| A change is saved | It takes effect, then waits in the outbox until the organizers confirm it |
+| A change cannot be saved: size limit, full disk or file error | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
+| The log is reopened but has no room for the restart | It says that it has failed and accepts nothing more, but what it holds can still go to the organizers |
+| The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
+| The log is missing | An error, never a clean new session |
+| The log cannot be read, its changes do not fit together, it is larger than the limit, or it belongs to another session or version | Refused, and its saved changes are left as they are for a person to look at |
+| A second agent opens a log in use | Refused |
+| The organizers confirm a revision | Everything up to it leaves the outbox. An unknown or repeated revision is ignored |
+
+A row holds the revision, time, status and cause. For tool evidence it also
+holds the rule ID, boot token, PID and process start time. It holds no path,
+file name, user name or command line. The boot token stays on the device, so
+M4.4 must leave it out of its messages.
+
+Limits:
+
+- A log stops at 1 MiB. In a local trial 13,412 changes with short synthetic
+  values fit. A log that reaches the limit cannot support verification.
+- A session ID has at most 128 bytes. With a very long one, a full log could no
+  longer save what the organizers confirmed.
+- Damage in a part of the file that holds no saved change is not noticed. If a
+  save was interrupted, SQLite undoes it the next time the log is opened, also in
+  a log that is then refused. That needs write access and the `-journal` file, so
+  the two files must stay together. If SQLite finds the journal but cannot undo
+  the save, the log does not open. Without the journal it cannot know of the
+  interrupted save, so a log that opens is no proof that it was undone.
+- The log is not tamper-proof. The laptop's owner can make a careful edit or
+  remove the last changes, and only a copy already sent to the organizers would
+  show it.
+- A change that could not be saved is lost at the next restart. The session then
+  comes back unverified, but without that evidence. If the lost change was a
+  suspension, a new preflight and grant are enough to continue. The maintainer
+  [accepted this](decisions.md#a-restart-alerts-but-does-not-suspend-2026-12-24),
+  so that a crash does not suspend anyone.
+- The log shows when the agent started again, not exactly when it stopped. The
+  gap can begin at any time after the previous change.
+
+Still open (V1-D07): how long a log is kept, who may read it, and when it is
+deleted after the event. Deleting a session's record means deleting its file and
+the `-journal` file beside it. Nothing deletes them today.

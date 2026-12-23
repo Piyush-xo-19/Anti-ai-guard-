@@ -42,8 +42,8 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
-| V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required | Choose retention, access, appeal preservation and queue limits |
-| V1-D08 | Packaging/stack | Rust endpoint agreed; other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
+| V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23) | Choose retention, access, appeal preservation and deletion after the event |
+| V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
 | V1-D09 | Signature governance | Versioned identity rules proposed | Review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
 ## M1-to-M2 review gate
@@ -227,6 +227,42 @@ available laptop. This supersedes the earlier rule to finish
 M2 acceptance first. It closes no M2 or M3 gate, and those milestones stay
 incomplete. M4 work uses ordinary code and synthetic tests, delivered in the
 [M4 plan](m4-plan.md) chunks.
+
+## SQLite for the local audit log (2026-12-23)
+
+The maintainer chose an embedded SQLite database over an append-only file. It
+provides atomic saves, recovery after a crash, a size limit and a file lock that
+the project would otherwise have to write and test itself.
+
+- **Dependency.** `rusqlite` 0.44 with the `bundled` feature, which compiles
+  SQLite 3.55.0 from source. Every build then uses the same SQLite, whatever is
+  installed on the laptop.
+- **Cost.** Eleven packages are added to `Cargo.lock`: six go into the library
+  and five are only used while building. All are MIT or Apache-2.0, and SQLite
+  is public domain. The OSV database listed no known advisories for these
+  versions on 2026-12-23.
+- **Building.** A C compiler is now required; see
+  [development](development.md#prerequisites).
+- **Stored fields.** `src/audit.rs` lists every column. Shared types still do not
+  derive serialization.
+- **Limits.** One file per session, up to 1 MiB. Retention and deletion stay open
+  under V1-D07. The rules are in the [M4 plan](m4-plan.md#m42-rules).
+
+## A restart alerts but does not suspend (2026-12-24)
+
+A saved suspension survives a restart. One that could not be saved, for example
+because the disk is full, does not: the log then only shows a verified session
+and a restart, exactly as after a crash.
+
+- **Decision.** A restart during a verified session ends the verification. It is
+  an alert for the participant and the organizers from M4.3 on, and does not
+  suspend the session. A new preflight and an organizer's grant are enough to
+  continue.
+- **Why.** Suspending after every restart would also flag participants whose
+  laptop crashed or restarted.
+- **Accepted risk.** After a failed save and a restart, the lost suspension can
+  be passed over by an ordinary grant. Organizers should look at the laptop
+  before they grant verification again after such an alert.
 
 ## No AI help during competitions (2026-12-20)
 

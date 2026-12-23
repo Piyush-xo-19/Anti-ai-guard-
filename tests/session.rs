@@ -89,6 +89,7 @@ fn verified_sessions_follow_the_published_transition_table() {
         (ambiguous(7), ActionRequired),
         (Signal::LeaseExpired, NotVerified),
         (Signal::ParticipantStopped, NotVerified),
+        (Signal::AgentRestarted, NotVerified),
     ] {
         let mut session = verified();
         assert_eq!(
@@ -123,6 +124,7 @@ fn no_signal_clears_a_suspension_or_a_review() {
             Signal::PreflightPassed,
             Signal::LeaseExpired,
             Signal::ParticipantStopped,
+            Signal::AgentRestarted,
             Signal::MonitoringUnavailable,
             ambiguous(8),
             prohibited(9),

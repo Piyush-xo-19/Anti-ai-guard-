@@ -23,6 +23,7 @@ M2.2 adds library types and a pure diagnostic evaluator. It takes preclassified 
 - Rust 1.99.1, pinned in `rust-toolchain.toml`, with rustfmt and Clippy.
 - On the normal Windows MSVC toolchain, the linker and Windows SDK supplied by the Visual Studio C++ build tools.
 - Alternatively, an appropriately installed Windows GNU toolchain. The initial local checks used `x86_64-pc-windows-gnu`; the hosted Windows workflow passed separately, and local MSVC validation was not performed.
+- A C compiler, because the audit log compiles SQLite from source. The Visual Studio C++ build tools include one, and Rust on Linux already needs one for linking. The Windows GNU Rust toolchain has none: its bundled `gcc.exe` only links.
 
 Follow the official [Rust installation guide](https://doc.rust-lang.org/book/ch01-01-installation.html) and [Windows toolchain guidance](https://rust-lang.github.io/rustup/installation/windows.html). Do not disable certificate checks or change Windows security policy to install build dependencies.
 
@@ -94,7 +95,18 @@ $env:RUSTC = Join-Path $toolchainBin 'rustc.exe'
 $env:RUSTDOC = Join-Path $toolchainBin 'rustdoc.exe'
 ```
 
-Run it from the repository root, then use the Cargo check commands above. These settings apply to the current terminal session. Contributors with a normal Rust installation do not need this setup. The compiled executable can run directly without invoking rustup.
+The GNU toolchain also needs a C compiler for SQLite. Zig 0.15.2 works, with its folder on `PATH`:
+
+```powershell
+$env:CC = 'zig cc'
+$env:AR = 'zig ar'
+$env:CRATE_CC_NO_DEFAULTS = '1'
+$env:CFLAGS = '-target x86_64-windows-gnu -O1 -fno-sanitize=undefined'
+```
+
+`CRATE_CC_NO_DEFAULTS` is needed because Zig rejects the target name that Cargo builds pass by default.
+
+Run both from the repository root, then use the Cargo check commands above. These settings apply to the current terminal session. Contributors with a normal Rust installation do not need this setup. The compiled executable can run directly without invoking rustup.
 
 ## Verification performed for M2.1
 
