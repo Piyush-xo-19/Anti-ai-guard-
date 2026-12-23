@@ -1,0 +1,126 @@
+//! The text messages between one agent and the organizers. Nothing here sends or
+//! receives: the caller needs an authenticated connection to them.
+//!
+//! The contract is docs/sync-contract-v1.md. Nothing in the CLI uses it yet.
+
+use crate::audit::{cause_name, evidence, installed, status_name, AuditError, AuditedSession};
+use crate::session::{OrganizerDecision, Outcome};
+use serde::{Deserialize, Serialize};
+
+const VERSION: u32 = 1;
+/// The rest waits for the next message. IDs come from the built-in catalog, so a
+/// message with this many changes stays small.
+const MAX_CHANGES: usize = 100;
+const MAX_REPLY_BYTES: usize = 4096;
+
+#[derive(Serialize)]
+struct Message<'a> {
+    version: u32,
+    session_id: &'a str,
+    revision: u64,
+    log_failed: bool,
+    status: &'static str,
+    changes: Vec<Change<'a>>,
+}
+
+/// All that leaves the device about a change. The boot token, PID and process start
+/// time stay in the local log, where the revision finds them.
+#[derive(Serialize)]
+struct Change<'a> {
+    revision: u64,
+    at_ms: u64,
+    status: &'static str,
+    cause: &'static str,
+    alert: bool,
+    tool_id: Option<&'a str>,
+    rule_id: Option<&'a str>,
+    installed: Option<&'a [String]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reply {
+    version: u32,
+    session_id: String,
+    acknowledged: Option<u64>,
+    decision: Option<Decision>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Decision {
+    revision: u64,
+    action: Action,
+}
+
+#[derive(Deserialize)]
+enum Action {
+    GrantVerification,
+    OpenReview,
+    Reinstate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncError {
+    /// Too long, malformed, or for another version or session. It changed nothing.
+    Rejected,
+    Audit(AuditError),
+}
+
+impl From<AuditError> for SyncError {
+    fn from(error: AuditError) -> Self {
+        Self::Audit(error)
+    }
+}
+
+/// The current status and the oldest unconfirmed changes. With no changes it is a
+/// heartbeat. Changes repeat in every message until the organizers confirm them.
+pub fn message(session: &AuditedSession) -> String {
+    let changes = session.pending().iter().take(MAX_CHANGES).map(|entry| {
+        let change = &entry.transition;
+        let evidence = evidence(&change.cause);
+        Change {
+            revision: change.revision,
+            at_ms: entry.at_ms,
+            status: status_name(change.to),
+            cause: cause_name(&change.cause),
+            alert: change.alert,
+            tool_id: evidence.map(|(tool_id, _, _)| tool_id),
+            rule_id: evidence.map(|(_, rule_id, _)| rule_id),
+            installed: installed(&change.cause),
+        }
+    });
+    serde_json::to_string(&Message {
+        version: VERSION,
+        session_id: session.id(),
+        revision: session.saved_revision(),
+        log_failed: session.failed(),
+        status: status_name(session.session().status()),
+        changes: changes.collect(),
+    })
+    .expect("fixed message fields serialize")
+}
+
+/// Applies a reply and returns what became of the decision in it, if there was one.
+/// The caller must have authenticated the organizers.
+pub fn receive(session: &mut AuditedSession, reply: &str) -> Result<Option<Outcome>, SyncError> {
+    if reply.len() > MAX_REPLY_BYTES {
+        return Err(SyncError::Rejected);
+    }
+    let reply: Reply = serde_json::from_str(reply).map_err(|_| SyncError::Rejected)?;
+    if reply.version != VERSION || reply.session_id != session.id() {
+        return Err(SyncError::Rejected);
+    }
+    if let Some(revision) = reply.acknowledged {
+        session.acknowledge(revision)?;
+    }
+    let Some(Decision { revision, action }) = reply.decision else {
+        return Ok(None);
+    };
+    let decision = match action {
+        Action::GrantVerification => OrganizerDecision::GrantVerification,
+        Action::OpenReview => OrganizerDecision::OpenReview,
+        Action::Reinstate => OrganizerDecision::Reinstate,
+    };
+    Ok(Some(session.decide(revision, decision)?))
+}

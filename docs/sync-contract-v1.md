@@ -1,0 +1,106 @@
+# Sync contract, version 1
+
+Updated: 2026-12-23 (Asia/Calcutta)
+State: implemented on the agent's side in `src/sync.rs` and tested without a
+server. No network code exists yet; the organizer side is M5.
+
+[M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
+
+The agent sends a message, and the organizers answer with a reply. Both are JSON
+text. Any change to a field or a name needs a new version number.
+
+## Message from the agent
+
+One message is both the heartbeat and the delivery of changes. `changes` is empty
+when the organizers have confirmed everything.
+
+```json
+{
+  "version": 1,
+  "session_id": "example-session",
+  "revision": 3,
+  "log_failed": false,
+  "status": "Suspended",
+  "changes": [
+    {
+      "revision": 3,
+      "at_ms": 1798025400000,
+      "status": "Suspended",
+      "cause": "ProhibitedExecution",
+      "alert": true,
+      "tool_id": "claude-code",
+      "rule_id": "example.rule",
+      "installed": null
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `session_id` | Given at enrollment. It must be a random value, not a name |
+| `revision` | The last change saved on the laptop |
+| `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
+| `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
+| `changes` | The oldest unconfirmed changes, in order, at most 100. The rest follow in later messages |
+| `changes[].at_ms` | The laptop's clock, in UTC milliseconds. For people to read, not for ordering |
+| `changes[].status` | The status after this change |
+| `changes[].cause` | PreflightPassed, ProhibitedExecution, AmbiguousExecution, MonitoringUnavailable, AuditUnavailable, LeaseExpired, ParticipantStopped, AgentRestarted, GrantVerification, OpenReview or Reinstate |
+| `changes[].alert` | True: tell the organizers now. False: information |
+| `changes[].tool_id`, `rule_id` | Set for the two execution causes, otherwise null |
+| `changes[].installed` | AI tools that are installed but not running. Set for PreflightPassed, otherwise null |
+
+The boot token, PID and process start time stay on the laptop. An organizer who
+needs them can find the change in the local log by its revision. A message never
+holds a path, file name, user name or command line.
+
+## Reply from the organizers
+
+```json
+{
+  "version": 1,
+  "session_id": "example-session",
+  "acknowledged": 3,
+  "decision": {
+    "revision": 3,
+    "action": "OpenReview"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `acknowledged` | Every change up to this revision is stored. Optional |
+| `decision` | GrantVerification, OpenReview or Reinstate, with the revision the organizer was looking at. Optional |
+
+The agent refuses a whole reply that is longer than 4 KiB, malformed, has an
+unknown field, or names another version or session.
+
+## Rules for the organizer side
+
+1. Accept messages only from the enrolled agent, over an encrypted connection.
+   Refuse anything longer than 64 KiB.
+2. Store a change when its revision is one more than the last stored one. If the
+   revision jumps, changes are missing: store it and show the gap. If the revision
+   is already stored, ignore an equal change. A different one means that the
+   laptop's log was changed: show that too.
+3. Confirm a revision only after storing it. The agent repeats unconfirmed changes
+   and never sends confirmed ones again.
+4. Messages can arrive late. Take the status from the one with the highest
+   `revision`. For equal revisions, `log_failed: true` is the newer one. If the
+   revision stays below the last stored one, part of the laptop's log is gone:
+   show that, and do not trust the status.
+5. Repeat a decision until a change with it arrives or the revision moves on. A
+   repeated decision is harmless, because the agent rejects an old revision.
+6. Silence is not good news. A status must expire when messages stop.
+7. A message is a claim from the participant's own laptop, not proof.
+
+An agent also refuses a decision that does not fit the status, such as a grant
+when the last change is not a passed preflight. It does not report the refusal, so
+an organizer screen should offer only decisions that fit.
+
+## Not in this contract
+
+Enrollment, credentials, encryption, retry timing and expiry belong to M5. A
+message does not name the tool catalog version yet; M4.5 has to add it with the
+reviewed session evidence.
