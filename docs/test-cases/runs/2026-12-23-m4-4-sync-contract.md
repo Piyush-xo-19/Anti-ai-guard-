@@ -2,6 +2,8 @@
 
 - Date: 2026-12-23 (Asia/Calcutta)
 - Revision: `4e9f4fd2be542c0230fca956a6ee105767bc77c1`. The run used these same sources just before they were committed.
+  The checkout therefore held those uncommitted changes. Each later run named here
+  used the sources of the named commit, with no other changes to tracked files.
 - Host: Windows 11 build 26300, x64, standard user
 - Toolchain: Rust 1.99.1, `x86_64-pc-windows-gnu`; SQLite 3.55.0 compiled with Zig 0.15.2
 - Setup: synthetic changes in real database files, and a stand-in for the organizers.
