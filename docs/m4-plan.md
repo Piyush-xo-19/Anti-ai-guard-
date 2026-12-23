@@ -40,7 +40,7 @@ A session keeps up to 1,024 pieces of evidence until it returns to Not Verified.
 Past that, evidence that would neither change the status nor raise an alert is
 dropped, and the caller is told so. A flood of launches cannot outdate an
 organizer's decision or hide a second tool. A tool that still runs after a
-decision is found again.
+reinstatement is found again.
 
 Every applied change raises the revision. An organizer decision names the
 revision it was based on, so a replayed decision, or one made before newer
