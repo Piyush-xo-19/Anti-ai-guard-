@@ -13,8 +13,15 @@ use support::new_log;
 
 const ID: &str = "fixture-session";
 
+fn preflight() -> Signal {
+    Signal::PreflightPassed {
+        installed: vec!["fixture.installed".into()],
+    }
+}
+
 fn prohibited(pid: u32) -> Signal {
     Signal::ProhibitedExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: ProcessInstance {
             boot_id: Some("synthetic-boot".into()),
@@ -33,7 +40,7 @@ fn with_long_rule(pid: u32, length: usize) -> Signal {
 }
 
 fn verify(session: &mut AuditedSession) {
-    session.observe(Signal::PreflightPassed).unwrap();
+    session.observe(preflight()).unwrap();
     decide(session, GrantVerification).unwrap();
     assert_eq!(session.session().status(), Verified);
 }
@@ -74,6 +81,7 @@ fn every_kind_of_change_comes_back_unchanged_after_a_restart() {
     session.observe(Signal::MonitoringUnavailable).unwrap();
     session.observe(Signal::AuditUnavailable).unwrap();
     let ambiguous = Signal::AmbiguousExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: ProcessInstance {
             boot_id: None,
@@ -130,7 +138,7 @@ fn restart(path: &Path, session: AuditedSession) -> AuditedSession {
 fn a_restart_never_resumes_verified_and_keeps_every_hold() {
     let (_folder, path) = new_log();
     let mut session = AuditedSession::create(&path, ID).unwrap();
-    session.observe(Signal::PreflightPassed).unwrap();
+    session.observe(preflight()).unwrap();
     session = restart(&path, session);
     assert_eq!(session.session().status(), NotVerified);
 
@@ -205,7 +213,8 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
         "UPDATE event SET revision = 4 WHERE revision = 3",
         "UPDATE event SET status = 'Verified' WHERE revision = 3",
         "UPDATE event SET cause = 'Other' WHERE revision = 3",
-        "UPDATE event SET rule_id = NULL",
+        "UPDATE event SET tool_id = NULL",
+        "UPDATE event SET installed = 'not a list'",
         "UPDATE session SET acknowledged = 99",
         "UPDATE session SET id = 'other'",
         "INSERT INTO session VALUES ('other', 0)",
@@ -286,7 +295,7 @@ fn a_full_log_ends_verification_and_keeps_what_was_saved() {
         assert_eq!(session.session().status(), Suspended);
         // Nothing was saved, so there is no new revision.
         assert_eq!(session.session().revision(), 3);
-        let later = session.observe(Signal::PreflightPassed);
+        let later = session.observe(preflight());
         assert_eq!(later, Err(AuditError::Unavailable));
         assert_eq!(revisions(&session), [1, 2, 3]);
         session.acknowledge(2).unwrap();
@@ -346,7 +355,7 @@ fn a_decision_or_restart_that_cannot_be_saved_does_not_take_effect() {
     drop(AuditedSession::create(&path, ID).unwrap());
     edit(&path, refuse);
     let mut session = AuditedSession::open(&path, ID).unwrap();
-    session.observe(Signal::PreflightPassed).unwrap();
+    session.observe(preflight()).unwrap();
     let grant = decide(&mut session, GrantVerification);
     assert_eq!(grant, Err(AuditError::Unavailable));
     assert_eq!(session.session().status(), ActionRequired);

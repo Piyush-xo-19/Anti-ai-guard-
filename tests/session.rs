@@ -11,8 +11,13 @@ fn instance(pid: u32, start_time: Option<u64>) -> ProcessInstance {
     }
 }
 
+fn preflight() -> Signal {
+    Signal::PreflightPassed { installed: vec![] }
+}
+
 fn prohibited(pid: u32) -> Signal {
     Signal::ProhibitedExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: instance(pid, Some(100)),
     }
@@ -20,6 +25,7 @@ fn prohibited(pid: u32) -> Signal {
 
 fn ambiguous(pid: u32) -> Signal {
     Signal::AmbiguousExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: instance(pid, Some(100)),
     }
@@ -27,7 +33,7 @@ fn ambiguous(pid: u32) -> Signal {
 
 fn verified() -> SessionController {
     let mut session = SessionController::default();
-    session.observe(Signal::PreflightPassed);
+    session.observe(preflight());
     session.decide(session.revision(), GrantVerification);
     assert_eq!(session.status(), Verified);
     session
@@ -44,7 +50,7 @@ fn suspended() -> SessionController {
 fn verification_needs_a_passed_preflight_and_a_current_grant() {
     let mut session = SessionController::default();
     assert_eq!(session.decide(0, GrantVerification), Outcome::NotAllowed);
-    session.observe(Signal::PreflightPassed);
+    session.observe(preflight());
     assert_eq!(session.status(), NotVerified);
     assert_eq!(session.decide(0, GrantVerification), Outcome::StaleRevision);
     assert_eq!(
@@ -54,6 +60,7 @@ fn verification_needs_a_passed_preflight_and_a_current_grant() {
             from: NotVerified,
             to: Verified,
             cause: Cause::Decision(GrantVerification),
+            alert: false,
         })
     );
 }
@@ -67,14 +74,14 @@ fn a_problem_after_preflight_cancels_the_pending_grant() {
         Signal::AuditUnavailable,
     ] {
         let mut session = SessionController::default();
-        session.observe(Signal::PreflightPassed);
+        session.observe(preflight());
         session.observe(signal);
         assert_eq!(session.status(), ActionRequired);
         assert_eq!(
             session.decide(session.revision(), GrantVerification),
             Outcome::NotAllowed
         );
-        session.observe(Signal::PreflightPassed);
+        session.observe(preflight());
         session.decide(session.revision(), GrantVerification);
         assert_eq!(session.status(), Verified);
     }
@@ -99,6 +106,7 @@ fn verified_sessions_follow_the_published_transition_table() {
                 from: Verified,
                 to: status,
                 cause: Cause::Signal(signal),
+                alert: true,
             })
         );
     }
@@ -108,6 +116,7 @@ fn verified_sessions_follow_the_published_transition_table() {
 fn a_launch_without_stable_identity_is_never_a_confirmed_violation() {
     let mut session = verified();
     session.observe(Signal::ProhibitedExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: instance(7, None),
     });
@@ -121,7 +130,7 @@ fn no_signal_clears_a_suspension_or_a_review() {
     for mut session in [suspended(), review] {
         let held = session.status();
         for signal in [
-            Signal::PreflightPassed,
+            preflight(),
             Signal::LeaseExpired,
             Signal::ParticipantStopped,
             Signal::AgentRestarted,
@@ -173,6 +182,7 @@ fn repeats_are_suppressed_but_distinct_launches_are_not() {
         Outcome::Applied(_)
     ));
     let reused_pid = Signal::ProhibitedExecution {
+        tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: instance(7, Some(200)),
     };
@@ -210,7 +220,7 @@ fn findings_of_one_check_give_the_same_status_in_any_order() {
 
 #[test]
 fn only_an_organizer_ends_the_interval_that_an_ambiguous_tool_opened() {
-    for not_verified in [Signal::PreflightPassed, Signal::ParticipantStopped] {
+    for not_verified in [preflight(), Signal::ParticipantStopped] {
         let mut session = verified();
         session.observe(ambiguous(7));
         session.observe(not_verified);
@@ -257,8 +267,69 @@ fn a_flood_of_launches_cannot_outdate_a_decision_or_hide_a_status_change() {
 fn a_tool_still_running_after_reinstatement_suspends_again() {
     let mut session = suspended();
     session.decide(session.revision(), Reinstate);
-    session.observe(Signal::PreflightPassed);
+    session.observe(preflight());
     session.decide(session.revision(), GrantVerification);
     session.observe(prohibited(7));
     assert_eq!(session.status(), Suspended);
+}
+
+fn alerts(session: &mut SessionController, signal: Signal) -> bool {
+    match session.observe(signal) {
+        Outcome::Applied(change) => change.alert,
+        other => panic!("expected a change, got {other:?}"),
+    }
+}
+
+fn other_tool() -> Signal {
+    Signal::ProhibitedExecution {
+        tool_id: "fixture.other".into(),
+        rule_id: "fixture.rule".into(),
+        instance: instance(10, Some(100)),
+    }
+}
+
+#[test]
+fn a_flood_of_one_tool_cannot_hide_another() {
+    let mut session = suspended();
+    for pid in 1000..2100 {
+        session.observe(prohibited(pid));
+    }
+    assert!(alerts(&mut session, other_tool()));
+    assert!(alerts(&mut session, Signal::MonitoringUnavailable));
+    assert_eq!(session.observe(other_tool()), Outcome::Duplicate);
+}
+
+#[test]
+fn each_tool_alerts_once_until_the_session_is_cleared() {
+    let mut session = verified();
+    assert!(alerts(&mut session, ambiguous(6)));
+    assert!(alerts(&mut session, prohibited(7)), "now confirmed");
+    // One app can start many processes. They are saved, but they are not news.
+    assert!(!alerts(&mut session, prohibited(8)));
+    assert!(!alerts(&mut session, ambiguous(9)));
+    assert!(alerts(&mut session, other_tool()));
+
+    assert_eq!(session.status(), Suspended);
+    session.decide(session.revision(), Reinstate);
+    assert!(alerts(&mut session, prohibited(7)), "still running");
+}
+
+#[test]
+fn installed_tools_are_information_only() {
+    let mut session = SessionController::default();
+    let passed = Signal::PreflightPassed {
+        installed: vec!["fixture.installed".into()],
+    };
+    assert!(!alerts(&mut session, passed));
+    session.decide(session.revision(), GrantVerification);
+    assert_eq!(session.status(), Verified);
+}
+
+#[test]
+fn a_stop_or_restart_alerts_only_when_it_ends_a_verified_session() {
+    for signal in [Signal::ParticipantStopped, Signal::AgentRestarted] {
+        assert!(alerts(&mut verified(), signal.clone()));
+        assert!(!alerts(&mut suspended(), signal.clone()));
+        assert!(!alerts(&mut SessionController::default(), signal));
+    }
 }

@@ -9,12 +9,13 @@ The [M3.2 case index](m3-2.md) covers the synthetic runtime contracts.
 The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
-The [M4 case index](m4.md) covers the session state and the audit log.
+The [M4 case index](m4.md) covers the session state, the audit log and the alerts.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-23 | [M4.3 alert rules](runs/2026-12-23-m4-3-alerts.md) | Alert rules and participant wording PASS with synthetic changes; nothing is shown or sent yet |
 | 2026-12-23 | [M4.2 audit log](runs/2026-12-23-m4-2-audit-log.md) | Nine tests on real database files PASS, including a killed writer; full disk and power cut not run |
 | 2026-12-23 | [M4.1 session state](runs/2026-12-23-m4-1-session-state.md) | 13 synthetic session tests PASS after the review fixes; not connected to any detection |
 | 2026-12-23 | [NEG-02 full-session Node/npm rerun](runs/2026-12-23-neg-02-node-npm.md) | Two of two attempts PASS with complete coverage; other NEG-02 tools not run |

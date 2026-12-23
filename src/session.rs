@@ -5,8 +5,9 @@
 
 use crate::model::ProcessInstance;
 
-/// shortcut: past this count, evidence is kept only if it changes the status, so a
-/// flood cannot outdate an organizer's decision. Raise it if a real session gets near.
+/// shortcut: past this count, evidence is kept only if it changes the status or raises
+/// an alert, so a flood cannot outdate an organizer's decision. Raise it if a real
+/// session gets near.
 const MAX_SEEN: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,13 +23,19 @@ pub enum SessionStatus {
 /// Something the agent observed. No signal can clear a suspension or a review.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Signal {
-    PreflightPassed,
+    PreflightPassed {
+        /// AI tools that are installed but not running. The organizers see them as
+        /// information; they never change the status.
+        installed: Vec<String>,
+    },
     /// Reviewed session evidence. A diagnostic closure rule alone does not qualify.
     ProhibitedExecution {
+        tool_id: String,
         rule_id: String,
         instance: ProcessInstance,
     },
     AmbiguousExecution {
+        tool_id: String,
         rule_id: String,
         instance: ProcessInstance,
     },
@@ -62,6 +69,9 @@ pub struct Transition {
     pub from: SessionStatus,
     pub to: SessionStatus,
     pub cause: Cause,
+    /// The participant and the organizers must both be told now. Everything else is
+    /// information, including more processes of a tool that was already reported.
+    pub alert: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,8 +79,8 @@ pub enum Outcome {
     Applied(Transition),
     /// This exact evidence was already applied.
     Duplicate,
-    /// The session already has as much evidence as it keeps, and this would not change
-    /// the status.
+    /// The session already has as much evidence as it keeps, and this would neither
+    /// change the status nor raise an alert.
     NotKept,
     /// The organizer decided on an older revision and must look again.
     StaleRevision,
@@ -116,20 +126,34 @@ impl SessionController {
         let held = matches!(self.status, Suspended | UnderReview);
         // Without a stable identity a launch cannot be confirmed, only reviewed.
         let signal = match signal {
-            Signal::ProhibitedExecution { rule_id, instance }
-                if !instance.has_stable_identity() =>
-            {
-                Signal::AmbiguousExecution { rule_id, instance }
-            }
+            Signal::ProhibitedExecution {
+                tool_id,
+                rule_id,
+                instance,
+            } if !instance.has_stable_identity() => Signal::AmbiguousExecution {
+                tool_id,
+                rule_id,
+                instance,
+            },
             signal => signal,
         };
+        let alert = match &signal {
+            Signal::PreflightPassed { .. } => false,
+            // These need attention only when they end a verified session.
+            Signal::LeaseExpired | Signal::ParticipantStopped | Signal::AgentRestarted => {
+                self.status == Verified
+            }
+            Signal::MonitoringUnavailable | Signal::AuditUnavailable => true,
+            Signal::ProhibitedExecution { tool_id, .. } => !self.reported(tool_id, true),
+            Signal::AmbiguousExecution { tool_id, .. } => !self.reported(tool_id, false),
+        };
         let to = match &signal {
-            Signal::PreflightPassed if held || self.status == Verified => {
+            Signal::PreflightPassed { .. } if held || self.status == Verified => {
                 return Outcome::NotAllowed;
             }
             // Only a verified session has a lease.
             Signal::LeaseExpired if self.status != Verified => return Outcome::NotAllowed,
-            Signal::PreflightPassed | Signal::LeaseExpired => NotVerified,
+            Signal::PreflightPassed { .. } | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
             Signal::ParticipantStopped => NotVerified,
             Signal::AgentRestarted if self.status == Verified => NotVerified,
@@ -148,15 +172,15 @@ impl SessionController {
                     _ if verified => Suspended,
                     _ => ActionRequired,
                 };
-                if self.seen.len() >= MAX_SEEN && to == self.status {
+                if self.seen.len() >= MAX_SEEN && to == self.status && !alert {
                     return Outcome::NotKept;
                 }
                 self.seen.push(signal.clone());
                 to
             }
         };
-        let preflight_ready = signal == Signal::PreflightPassed;
-        let outcome = self.transition(to, Cause::Signal(signal));
+        let preflight_ready = matches!(signal, Signal::PreflightPassed { .. });
+        let outcome = self.transition(to, Cause::Signal(signal), alert);
         self.preflight_ready = preflight_ready;
         outcome
     }
@@ -183,10 +207,20 @@ impl SessionController {
             (OrganizerDecision::Reinstate, Suspended | UnderReview) => NotVerified,
             _ => return Outcome::NotAllowed,
         };
-        self.transition(to, Cause::Decision(decision))
+        self.transition(to, Cause::Decision(decision), false)
     }
 
-    fn transition(&mut self, to: SessionStatus, cause: Cause) -> Outcome {
+    /// Whether this tool was already reported with evidence at least as strong. One
+    /// app can start many processes, and they should not raise an alert each.
+    fn reported(&self, tool: &str, confirmed: bool) -> bool {
+        self.seen.iter().any(|earlier| match earlier {
+            Signal::ProhibitedExecution { tool_id, .. } => tool_id == tool,
+            Signal::AmbiguousExecution { tool_id, .. } => tool_id == tool && !confirmed,
+            _ => false,
+        })
+    }
+
+    fn transition(&mut self, to: SessionStatus, cause: Cause, alert: bool) -> Outcome {
         let from = self.status;
         self.status = to;
         self.revision += 1;
@@ -203,6 +237,7 @@ impl SessionController {
             from,
             to,
             cause,
+            alert,
         })
     }
 }

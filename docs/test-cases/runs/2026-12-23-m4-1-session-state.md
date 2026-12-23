@@ -2,6 +2,8 @@
 
 - Date: 2026-12-23 (Asia/Calcutta)
 - Revision: `06c7aaca826f5974db81a8d7b60f3e8d40d9d7ff`. The run used these same sources just before they were committed.
+  The checkout therefore held those uncommitted changes. Each later run named here
+  used the sources of the named commit, with no other changes to tracked files.
 - Host: Windows 11 build 26300, x64, standard user
 - Toolchain: Rust 1.99.1, `x86_64-pc-windows-gnu`
 - Setup: synthetic signals, decisions and process instances only

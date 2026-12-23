@@ -1,4 +1,5 @@
 //! Consented, bounded diagnostic preflight. No competition verification.
+pub mod alert;
 #[cfg(windows)]
 mod artifact;
 pub mod audit;
