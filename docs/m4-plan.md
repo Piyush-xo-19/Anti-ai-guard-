@@ -37,11 +37,11 @@ enrollment, leases and the organizer screen belong to M5.
 | Later evidence while Suspended or Under Review | Status stays; new evidence is still recorded |
 | Organizer reinstates | Not Verified; a new preflight and grant are required |
 
-A session keeps up to 1,024 pieces of evidence until it returns to Not Verified.
-Past that, evidence that would neither change the status nor raise an alert is
-dropped, and the caller is told so. A flood of launches cannot outdate an
-organizer's decision or hide a second tool. A tool that still runs after a
-reinstatement is found again.
+A session remembers its evidence until it returns to Not Verified. After 1,024
+pieces it keeps only evidence that changes the status or raises an alert, which
+is at most two pieces per tool. The rest is dropped, and the caller is told so. A
+flood of launches cannot outdate an organizer's decision or hide a second tool. A
+tool that still runs after a reinstatement is found again.
 
 Every applied change raises the revision. An organizer decision names the
 revision it was based on, so a replayed decision, or one made before newer

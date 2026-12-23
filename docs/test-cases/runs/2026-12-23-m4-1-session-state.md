@@ -44,3 +44,6 @@
 
 `636ef63f1059a6b56a9904c28b0e16701356ecc2` then gave dropped evidence its own outcome. The
 same checks passed again with the same numbers.
+
+`1b70b8e548d97f46473fe134055395a04e5f3e02` corrected two sentences about these cases
+and added one check to M4.1-FLOOD. Everything passed again with the same numbers.
