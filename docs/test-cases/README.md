@@ -15,7 +15,7 @@ The [M4 case index](m4.md) covers the session state.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
-| 2026-12-23 | [M4.1 session state](runs/2026-12-23-m4-1-session-state.md) | Ten synthetic session tests PASS; not connected to any detection |
+| 2026-12-23 | [M4.1 session state](runs/2026-12-23-m4-1-session-state.md) | 13 synthetic session tests PASS after two fixes; not connected to any detection |
 | 2026-12-23 | [NEG-02 full-session Node/npm rerun](runs/2026-12-23-neg-02-node-npm.md) | Two of two attempts PASS with complete coverage; other NEG-02 tools not run |
 | 2026-12-20 | [Protected app image](runs/2026-12-20-protected-image.md) | Denied app image no longer makes the session scan Partial |
 | 2026-12-12 | [Repository audit and regressions](runs/2026-12-12-project-audit.md) | Windows fixtures, monitor boundary checks, process identity and synthetic evidence validation |
