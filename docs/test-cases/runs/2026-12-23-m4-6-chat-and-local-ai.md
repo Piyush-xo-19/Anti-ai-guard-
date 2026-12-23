@@ -2,7 +2,8 @@
 
 - Date: 2026-12-23 (Asia/Calcutta)
 - Revision: `9ac4bc97fb27d7d90b0f4d48db892bfc3a1aa730`. The local run used the same
-  sources just before they were committed
+  sources just before they were committed, so the checkout held those uncommitted
+  changes. CI used clean checkouts
 - Local host: Windows 11 build 26300, x64, standard user
 - CI hosts: Windows Server 2022 and 2025, x64, administrator, and Linux
 - Toolchain: Rust 1.99.1. Locally `x86_64-pc-windows-gnu`, with SQLite 3.55.0 compiled
