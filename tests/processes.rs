@@ -69,6 +69,7 @@ fn real_processes_named_like_a_chat_app_and_local_ai_need_review() {
 #[test]
 fn live_events_include_a_known_program_where_windows_allows_them() {
     let _trial = PROCESS_TRIAL.lock().unwrap();
+    let earlier = start_copy(false, "ollama", "ollama app.exe");
     let mut source = WmiSource::new(true).unwrap();
     if let Err(error) = source.start(Duration::from_secs(60)) {
         // Windows gives these events to administrators only, and CI runs as one.
@@ -76,10 +77,11 @@ fn live_events_include_a_known_program_where_windows_allows_them() {
         assert!(std::env::var_os("CI").is_none(), "CI must check this");
         return;
     }
+    // A partial scan is enough here: it still lists the copy.
+    let _ = source.snapshot(&AtomicBool::new(false));
     // Windows shortens a name of this length when the program stops.
     let fixture = start_copy(false, "koboldcpp", "koboldcpp-nocuda.exe");
-    let pid = fixture.child.id();
-    let mut arrives = |kind| {
+    let mut arrives = |kind, pid| {
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
             let event = source.poll(Duration::from_millis(100)).unwrap();
@@ -89,9 +91,15 @@ fn live_events_include_a_known_program_where_windows_allows_them() {
         }
         false
     };
-    assert!(arrives(ProcessEventKind::Started), "no start event");
+    let (pid, earlier_pid) = (fixture.child.id(), earlier.child.id());
+    assert!(arrives(ProcessEventKind::Started, pid), "no start event");
     drop(fixture);
-    assert!(arrives(ProcessEventKind::Stopped), "no stop event");
+    assert!(arrives(ProcessEventKind::Stopped, pid), "no stop event");
+    drop(earlier);
+    assert!(
+        arrives(ProcessEventKind::Stopped, earlier_pid),
+        "no stop event of a program that ran before"
+    );
     source.stop().unwrap();
 }
 

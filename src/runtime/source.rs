@@ -72,6 +72,7 @@ fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError
 #[cfg(windows)]
 mod windows {
     use super::*;
+    use std::collections::HashSet;
     use std::io::{BufRead, BufReader, Read};
     use std::os::windows::ffi::OsStringExt;
     use std::os::windows::process::CommandExt;
@@ -87,6 +88,8 @@ mod windows {
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
         receipt: u64,
+        /// Known programs of this session. A stop does not say which session it is from.
+        running: HashSet<u32>,
         latest_scan: Option<crate::scan::ScanResult>,
     }
 
@@ -101,6 +104,7 @@ mod windows {
                 input: None,
                 loss: Arc::default(),
                 receipt: 0,
+                running: HashSet::new(),
                 latest_scan: None,
             })
         }
@@ -174,6 +178,7 @@ mod windows {
             self.stop()?;
             self.loss = Arc::default();
             self.receipt = 0;
+            self.running.clear();
             let script = include_str!("wmi-source.ps1");
             let names = crate::processes::KNOWN_TOOLS.iter();
             let names: Vec<_> = names.flat_map(|(.., names)| *names).copied().collect();
@@ -239,7 +244,18 @@ mod windows {
             let Some(line) = self.line(wait)? else {
                 return Ok(None);
             };
-            parse_line(&line, &mut self.receipt).map(Some)
+            let event = parse_line(&line, &mut self.receipt)?;
+            let pid = event.instance.pid;
+            // shortcut: a stop that is read before its own start is dropped too. Order them
+            // by time before a stop decides anything.
+            let ours = match event.kind {
+                ProcessEventKind::Started => {
+                    self.running.insert(pid);
+                    true
+                }
+                ProcessEventKind::Stopped => self.running.remove(&pid),
+            };
+            Ok(ours.then_some(event))
         }
 
         fn snapshot(
@@ -260,6 +276,16 @@ mod windows {
             .map_err(|_| SourceError::Failed)?;
             let snapshot = result.diagnostic.snapshot.clone();
             self.latest_scan = Some(result);
+            let instances: Vec<_> = snapshot
+                .observations
+                .into_iter()
+                .filter_map(|observation| match observation.kind {
+                    crate::model::ObservationKind::Process { instance, .. } => Some(instance),
+                    _ => None,
+                })
+                .collect();
+            self.running
+                .extend(instances.iter().map(|instance| instance.pid));
             if snapshot.execution != crate::model::ScanExecution::Finished {
                 return Err(
                     if snapshot.coverage.iter().any(|coverage| {
@@ -273,14 +299,7 @@ mod windows {
                     },
                 );
             }
-            Ok(snapshot
-                .observations
-                .into_iter()
-                .filter_map(|observation| match observation.kind {
-                    crate::model::ObservationKind::Process { instance, .. } => Some(instance),
-                    _ => None,
-                })
-                .collect())
+            Ok(instances)
         }
 
         fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
@@ -376,6 +395,19 @@ mod windows {
             let (send, _rx) = mpsc::sync_channel(1);
             read_helper(BufReader::new(Broken), send, &loss);
             assert_eq!(loss.get(), Some(&Loss::TransportFailed));
+        }
+
+        #[test]
+        fn a_stop_counts_only_for_a_program_seen_in_this_session() {
+            let mut source = WmiSource::new(true).unwrap();
+            let (send, input) = mpsc::sync_channel(1);
+            source.input = Some(input);
+            // The first and the last stop belong to another session.
+            let counted = ["STOP", "START", "STOP", "STOP"].map(|kind| {
+                send.send(format!("{kind} 42 116444736000000001")).unwrap();
+                source.poll(Duration::ZERO).unwrap().is_some()
+            });
+            assert_eq!(counted, [false, true, true, false]);
         }
 
         #[test]
