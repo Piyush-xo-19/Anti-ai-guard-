@@ -89,6 +89,9 @@ pub struct SessionController {
     status: SessionStatus,
     revision: u64,
     preflight_ready: bool,
+    /// An ambiguous tool ended a verified session. If it is confirmed afterwards, or
+    /// monitoring is lost too, that still counts as during the session.
+    was_verified: bool,
     seen: Vec<Signal>,
 }
 
@@ -98,6 +101,7 @@ impl Default for SessionController {
             status: SessionStatus::NotVerified,
             revision: 0,
             preflight_ready: false,
+            was_verified: false,
             seen: Vec::new(),
         }
     }
@@ -159,10 +163,12 @@ impl SessionController {
                 if self.seen.len() < MAX_SEEN {
                     self.seen.push(signal.clone());
                 }
-                match self.status {
-                    Suspended | UnderReview => self.status,
-                    Verified if !matches!(signal, Signal::AmbiguousExecution { .. }) => Suspended,
-                    Verified | NotVerified | ActionRequired => ActionRequired,
+                let verified = self.status == Verified || self.was_verified;
+                match signal {
+                    _ if held => self.status,
+                    Signal::AmbiguousExecution { .. } => ActionRequired,
+                    _ if verified => Suspended,
+                    _ => ActionRequired,
                 }
             }
         };
@@ -203,6 +209,8 @@ impl SessionController {
         self.status = to;
         self.revision += 1;
         self.preflight_ready = false;
+        self.was_verified = to == SessionStatus::ActionRequired
+            && (from == SessionStatus::Verified || self.was_verified);
         if to == SessionStatus::NotVerified {
             // A new attempt must report a tool that is still running.
             self.seen.clear();
