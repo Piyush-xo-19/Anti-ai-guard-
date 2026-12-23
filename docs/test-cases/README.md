@@ -16,6 +16,7 @@ sync contract and the connection to the monitor.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-23 | [M4.5 monitor and session](runs/2026-12-23-m4-5-monitor-session.md) | Findings and monitoring loss reach a session PASS with a stand-in for the Windows source; no real source or tool was used |
 | 2026-12-23 | [M4.4 sync contract](runs/2026-12-23-m4-4-sync-contract.md) | Message contract PASS against a stand-in for the organizers; no network or server exists yet |
 | 2026-12-23 | [M4.3 alert rules](runs/2026-12-23-m4-3-alerts.md) | Alert rules and participant wording PASS with synthetic changes; nothing is shown or sent yet |
 | 2026-12-23 | [M4.2 audit log](runs/2026-12-23-m4-2-audit-log.md) | Nine tests on real database files PASS, including a killed writer; full disk and power cut not run |
