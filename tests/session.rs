@@ -204,13 +204,49 @@ fn findings_of_one_check_give_the_same_status_in_any_order() {
             assert_eq!(before.status(), ActionRequired, "{order:?}");
         }
     }
+}
 
-    // A repeated preflight starts over, so this is before verification again.
+#[test]
+fn only_an_organizer_ends_the_interval_that_an_ambiguous_tool_opened() {
+    for not_verified in [Signal::PreflightPassed, Signal::ParticipantStopped] {
+        let mut session = verified();
+        session.observe(ambiguous(7));
+        session.observe(not_verified);
+        assert_eq!(session.status(), NotVerified);
+        session.observe(prohibited(7));
+        assert_eq!(session.status(), Suspended);
+    }
+
     let mut session = verified();
     session.observe(ambiguous(7));
-    session.observe(Signal::PreflightPassed);
+    session.decide(session.revision(), OpenReview);
+    session.decide(session.revision(), Reinstate);
     session.observe(prohibited(8));
     assert_eq!(session.status(), ActionRequired);
+}
+
+#[test]
+fn a_flood_of_launches_cannot_outdate_a_decision_or_hide_a_status_change() {
+    let mut session = suspended();
+    for pid in 1000..2100 {
+        session.observe(prohibited(pid));
+    }
+    let looked_at = session.revision();
+    for pid in 1000..2200 {
+        assert_eq!(session.observe(prohibited(pid)), Outcome::Duplicate);
+    }
+    assert!(matches!(
+        session.decide(looked_at, Reinstate),
+        Outcome::Applied(_)
+    ));
+
+    let mut session = verified();
+    for pid in 1000..2100 {
+        session.observe(ambiguous(pid));
+    }
+    assert_eq!(session.status(), ActionRequired);
+    session.observe(prohibited(7));
+    assert_eq!(session.status(), Suspended);
 }
 
 #[test]
