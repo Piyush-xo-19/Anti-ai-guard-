@@ -97,7 +97,7 @@ pub fn message(session: &AuditedSession) -> String {
         catalog_version: crate::catalog::get()
             .ok()
             .map(|catalog| catalog.catalog_version.as_str()),
-        revision: session.saved_revision(),
+        revision: session.session().revision(),
         log_failed: session.failed(),
         status: status_name(session.session().status()),
         changes: changes.collect(),
