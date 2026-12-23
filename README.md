@@ -209,7 +209,7 @@ We will build this project incrementally:
 
 Use short-lived branches and pull requests as collaboration grows. Commit messages should explain the change, for example `docs: define process evidence rules` or `feat: add read-only package inventory`. Working features will be documented only after they exist and are validated.
 
-The implemented foundation can be built and run after installing the pinned Rust toolchain:
+The implemented foundation can be built and run after installing the pinned Rust toolchain and a C compiler:
 
 ```powershell
 cargo fetch --locked
