@@ -79,9 +79,12 @@ pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
 /// The organizers get the same change through the outbox.
 pub fn observe(session: &mut AuditedSession, signal: Signal) -> Option<String> {
     let from = session.session().status();
+    let already_failed = session.failed();
     match session.observe(signal) {
         Ok(Outcome::Applied(change)) => change.alert.then(|| participant_text(&change)),
         Ok(_) => None,
+        // Nothing is saved after the first failure, and the call that hit it reported it.
+        Err(_) if already_failed => None,
         // Nothing was saved, so there is no change to show. The organizers see the
         // failure in the next message.
         Err(_) => Some(participant_text(&Transition {

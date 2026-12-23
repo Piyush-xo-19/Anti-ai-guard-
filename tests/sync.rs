@@ -85,6 +85,9 @@ fn the_documented_messages_are_the_real_ones() {
     let at_ms = sent["changes"][0]["at_ms"].take();
     assert!(at_ms.as_u64() > Some(0));
     sent["changes"][0]["at_ms"] = documented["changes"][0]["at_ms"].clone();
+    let catalog = parse(include_str!("../catalog/windows-artifacts.json"));
+    assert_eq!(sent["catalog_version"].take(), catalog["catalog_version"]);
+    sent["catalog_version"] = documented["catalog_version"].clone();
     assert_eq!(&sent, documented);
 
     let outcome = receive(&mut session, &reply.to_string()).unwrap();

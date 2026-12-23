@@ -1,8 +1,9 @@
 # M4 plan: session and audit
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 to M4.4 are implemented as library modules with synthetic tests.
+State: M4.1 to M4.5 are implemented as library modules with synthetic tests.
 Nothing in the CLI uses them, and reports still say eligibility is NotIssued.
+M4 is not finished: see [what is still open](#still-open).
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
 
@@ -21,7 +22,7 @@ enrollment, leases and the organizer screen belong to M5.
 | M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
 | M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
 | M4.4 | Synchronization contract | **Implemented** on the agent's side; nothing sends the messages yet. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
-| M4.5 | Connect the monitor to the session | Reviewed session evidence reaches the controller; candidates can only request review; monitoring loss is visible |
+| M4.5 | Connect the monitor to the session | **Implemented** and tested with a stand-in for the Windows source. Reviewed session evidence reaches the controller, but no built-in rule is approved as such yet; candidates can only request review; monitoring loss is visible |
 
 ## M4.1 rules
 
@@ -32,7 +33,7 @@ enrollment, leases and the organizer screen belong to M5.
 | The same before verification | Action Required, and the preflight must be repeated |
 | Ambiguous tool, or a launch without a stable process identity | Action Required, never Suspended |
 | An ambiguous tool ended a Verified session, and a tool is confirmed, or monitoring or the audit is lost, before an organizer decides again | Suspended, the same as in the other order. A new preflight does not change this |
-| Lease expired, or the participant stopped monitoring, while Verified | Not Verified. Only a Verified session has a lease, so a lease expiry in any other status is ignored |
+| Lease expired, the participant stopped monitoring, or the planned monitoring time is over, while Verified | Not Verified. Only a Verified session has a lease, so a lease expiry in any other status is ignored |
 | Later evidence while Suspended or Under Review | Status stays; new evidence is still recorded |
 | Organizer reinstates | Not Verified; a new preflight and grant are required |
 
@@ -46,8 +47,8 @@ revision it was based on, so a replayed decision, or one made before newer
 evidence arrived, is rejected. The caller must authenticate the organizer and
 match the decision to the session; that is M5 work.
 
-The existing `DiagnosticClosure` rule approval is not session evidence. M4.5
-needs a separate reviewed approval before a detection can suspend anyone.
+The existing `DiagnosticClosure` rule approval is not session evidence. A rule
+needs the separate `SessionEvidence` approval before it can suspend anyone.
 
 ## M4.2 rules
 
@@ -97,7 +98,7 @@ else is information.
 | A tool confirmed after it was only ambiguous | Yes |
 | More processes of a tool that was already reported | No. They are saved as evidence |
 | Monitoring loss or audit loss | Yes, once until the session is cleared |
-| Lease expired, participant stopped, or agent restarted | Only when it ends a Verified session |
+| Lease expired, participant stopped, planned time over, or agent restarted | Only when it ends a Verified session |
 | Preflight passed, with the list of installed tools | No |
 | Organizer decisions | No |
 
@@ -111,8 +112,8 @@ participant's wording is in `src/alert.rs`. It says what was seen and what to do
 next, and never that anyone cheated.
 
 If a change cannot be saved, the caller gets an error instead of a change. The
-organizers see it as `log_failed` in the next message. M4.5 must tell the
-participant.
+organizers see it as `log_failed` in the next message, and `watch::observe` tells
+the participant once.
 
 ## M4.4 rules
 
@@ -129,3 +130,55 @@ side must do with it. In short:
   decision made about that state is refused, also after a restart.
 
 Enrollment, credentials, encryption, retry timing and expiry are M5 work.
+
+## M4.5 rules
+
+The monitor hands over what it finds while it runs. `src/watch.rs` turns that into
+session changes, and alerts into text for the participant.
+
+| Found by a scan or the monitor | What the session gets |
+| --- | --- |
+| A running tool, confirmed by a rule that is approved as session evidence | A prohibited tool |
+| A running tool known only by its name, matched by any other rule, without a stable process identity, or closed again during the scan | An ambiguous tool, so an organizer has to look |
+| An installed tool that is not running | Information on a passed check |
+| A scan with a gap, or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers |
+| The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
+
+A check before the session passes only when the process scan is complete and no AI
+tool runs. A gap in the list of installed tools blocks nothing, because that list
+is information.
+
+Every scan reports again what still holds. If an organizer clears a session while
+the tool is still running, the next scan flags it again.
+
+No built-in rule is approved as session evidence, so today a detection can only
+ask an organizer to look. The approval is a field of each rule in
+`catalog/windows-artifacts.json`, and a test keeps it unused until the maintainer
+decides.
+
+Limits:
+
+- A scan sees what is running at that moment. Live events are not matched to
+  tools, so a tool that starts and closes between two scans is missed.
+- The scan knows Codex, Claude Code and OpenCode by the names of their programs.
+  Chat apps and local AI runtimes are not detected yet.
+- One monitor run lasts at most an hour, and the verification ends with it.
+- Nothing is watched before the monitor starts. M5 has to start it before the
+  check, so that the two overlap.
+- If an organizer's decision cannot be saved, `sync::receive` returns an error. M5
+  has to tell the participant.
+
+## Still open
+
+- **Can a session stay verified on a normal account?** Not with the current Windows
+  source. It needs rights that a standard user does not have, and it cannot tell
+  whether it lost events, which counts as monitoring loss. The maintainer has to
+  decide whether regular scans alone are enough, or which source and rights an
+  event needs (V1-D02).
+- **Which rules may suspend someone?** The four exact-file rules in the catalog are
+  the candidates (V1-D09).
+- **How long is a log kept, and who may read it?** (V1-D07)
+- **How does a participant see an alert?** As text in a terminal or as a Windows
+  notification. This decides part of the M5 interface.
+- The connection has not run against real processes. That is one of the postponed
+  desktop checks.

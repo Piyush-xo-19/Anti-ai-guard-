@@ -110,7 +110,8 @@ pub fn run_with(
 
 /// Also hands over what a session has to know, while the monitor runs. Every scan
 /// repeats what still holds, so a session that is cleared too early is flagged again;
-/// the session ignores exact repeats. The last signal is always that monitoring ended.
+/// the session ignores exact repeats. The last signal always says that nothing is
+/// watched any more, and why, so that no session stays verified without a monitor.
 pub fn run_observed(
     config: Config,
     source: &mut impl EventSource,
@@ -312,6 +313,8 @@ pub fn run_observed(
     summary.cancelled = cancelled.load(Ordering::Relaxed);
     observe(if summary.cancelled {
         Signal::ParticipantStopped
+    } else if clock.now() >= deadline {
+        Signal::MonitoringEnded
     } else {
         Signal::MonitoringUnavailable
     });

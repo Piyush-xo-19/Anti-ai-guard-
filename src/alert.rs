@@ -21,6 +21,7 @@ pub fn participant_text(change: &Transition) -> String {
             "The organizers could not be reached for too long.".into()
         }
         Cause::Signal(Signal::ParticipantStopped) => "You stopped monitoring.".into(),
+        Cause::Signal(Signal::MonitoringEnded) => "The planned monitoring time is over.".into(),
         Cause::Signal(Signal::AgentRestarted) => "Monitoring was restarted.".into(),
         Cause::Decision(OrganizerDecision::GrantVerification) => {
             "An organizer verified your session.".into()

@@ -39,7 +39,7 @@ The report carries policy version `policy-a-diagnostic-v1`. There is no verified
 | Candidate identity, unknown candidate tool, missing/unreviewed rule or incomplete rule reference | `RequestReview` |
 | Coding assistant that exited during enrichment | `RecheckProcess`; do not request closure of a stale process |
 | Coding assistant missing stable boot/start identity | `RequestReview`; disclose the correlation gap |
-| Alive coding assistant with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure | `RequestClosureAndRescan` |
+| Alive coding assistant with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
 | Unrequested/undeclared observation scope or inconsistent source | `RequestReview`; coverage remains incomplete |
 
 Even the closure suggestion is a request, not execution prevention or a violation/penalty decision. Missing coverage is independent: a supported active finding can coexist with an incomplete scan. Installed inventory never upgrades a separate candidate process into supported execution.

@@ -75,6 +75,7 @@ fn every_kind_of_change_comes_back_unchanged_after_a_restart() {
     session.observe(Signal::LeaseExpired).unwrap();
     verify(&mut session);
     session.observe(Signal::ParticipantStopped).unwrap();
+    session.observe(Signal::MonitoringEnded).unwrap();
     session.observe(Signal::MonitoringUnavailable).unwrap();
     session.observe(Signal::AuditUnavailable).unwrap();
     let ambiguous = Signal::AmbiguousExecution {
@@ -113,6 +114,7 @@ fn every_kind_of_change_comes_back_unchanged_after_a_restart() {
         names,
         "PreflightPassed NotVerified, GrantVerification Verified, LeaseExpired NotVerified, \
          PreflightPassed NotVerified, GrantVerification Verified, ParticipantStopped NotVerified, \
+         MonitoringEnded NotVerified, \
          MonitoringUnavailable ActionRequired, AuditUnavailable ActionRequired, \
          AmbiguousExecution ActionRequired, OpenReview UnderReview, \
          ProhibitedExecution UnderReview, Reinstate NotVerified, AgentRestarted NotVerified"

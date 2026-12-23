@@ -9,8 +9,8 @@ The [M3.2 case index](m3-2.md) covers the synthetic runtime contracts.
 The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
-The [M4 case index](m4.md) covers the session state, the audit log, the alerts and
-the sync contract.
+The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
+sync contract and the connection to the monitor.
 
 ## Latest runs
 

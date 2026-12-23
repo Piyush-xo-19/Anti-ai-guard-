@@ -37,14 +37,14 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | ID | Area | Current decision / proposal | What remains |
 | --- | --- | --- | --- |
 | V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
-| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3 |
+| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; decide whether regular scans without live events are enough for a [verified session](m4-plan.md#still-open) |
 | V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
 | V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23) | Choose retention, access, appeal preservation and deletion after the event |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
-| V1-D09 | Signature governance | Versioned identity rules proposed | Review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
+| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval that no rule has yet (2026-12-23) | Decide which rules may suspend; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
 ## M1-to-M2 review gate
 
