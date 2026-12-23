@@ -61,7 +61,7 @@ audit record and the outbox entry, so they are always saved together.
 | The log is reopened but has no room for the restart | It says that it has failed and accepts nothing more, but what it holds can still go to the organizers |
 | The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
 | The log is missing | An error, never a clean new session |
-| The log is damaged, has a gap, is larger than the limit, or belongs to another session or version | Refused, and left as it is for a person to look at |
+| The log cannot be read, its changes do not fit together, it is larger than the limit, or it belongs to another session or version | Refused, and its saved changes are left as they are for a person to look at |
 | A second agent opens a log in use | Refused |
 | The organizers confirm a revision | Everything up to it leaves the outbox. An unknown or repeated revision is ignored |
 
@@ -76,6 +76,9 @@ Limits:
   values fit. A log that reaches the limit cannot support verification.
 - A session ID has at most 128 bytes. With a very long one, a full log could no
   longer save what the organizers confirmed.
+- Damage in a part of the file that holds no saved change is not noticed. If a
+  save was interrupted, SQLite first undoes it, also in a log that is then
+  refused.
 - The log is not tamper-proof. The laptop's owner can make a careful edit or
   remove the last changes, and only a copy already sent to the organizers would
   show it.
