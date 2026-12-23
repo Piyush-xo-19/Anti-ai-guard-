@@ -221,9 +221,9 @@ accepted-decision table. Earlier dated records are preserved as history.
 ## M4 starts before M2 and M3 close (2026-12-23)
 
 The maintainer authorized M4 code while M2 and M3 acceptance is still open. The
-remaining M2 desktop checks (Fast Startup, privacy and failure cases) wait until
-after the maintainer's exams, because they involve restarts and administrator
-commands on the only available laptop. This supersedes the earlier rule to finish
+remaining M2 desktop checks (Fast Startup, privacy and failure cases) are
+postponed, because they involve restarts and administrator commands on the only
+available laptop. This supersedes the earlier rule to finish
 M2 acceptance first. It closes no M2 or M3 gate, and those milestones stay
 incomplete. M4 work uses ordinary code and synthetic tests, delivered in the
 [M4 plan](m4-plan.md) chunks.
