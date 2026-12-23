@@ -41,3 +41,6 @@
 | M4.1 session state | PASS | All 13 tests in `tests/session.rs` |
 | Full Rust suite | PASS | 177 tests and doctests passed, five intentionally ignored |
 | Format, strict Clippy and strict rustdoc | PASS | No findings |
+
+`636ef63f1059a6b56a9904c28b0e16701356ecc2` then gave dropped evidence its own outcome. The
+same checks passed again with the same numbers.
