@@ -189,7 +189,7 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M1 — Coverage and design** | Windows 11 target matrix (Windows 10 best-effort), proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
 | **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, reconciliation, recovery and runtime reports implemented. Desktop source validation remains open. |
-| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log and alert rules implemented as a library, not connected to the CLI. Synchronization is planned. |
+| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules and the agent's side of the [sync contract](docs/sync-contract-v1.md) implemented as a library. Nothing is connected to the CLI or sent yet. |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | Proposed scope |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | Planned |
 

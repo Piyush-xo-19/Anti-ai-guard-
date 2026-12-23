@@ -220,6 +220,8 @@ Retention periods, byte limits, deletion after an event, and appeal-related pres
 
 ## 11. Synchronization protocol
 
+The agent's side of the messages is implemented since 2026-12-23: see the [sync contract, version 1](sync-contract-v1.md). Transport, credentials and the backend steps below are still proposals.
+
 1. Read durable outbox batches in session sequence order.
 2. Authenticate using a device/session-scoped credential over encrypted transport.
 3. The backend validates schema, ownership, event identity, policy references and payload bounds.

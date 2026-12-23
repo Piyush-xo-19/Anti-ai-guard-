@@ -1,0 +1,21 @@
+# M4.4 sync contract run
+
+- Date: 2026-12-23 (Asia/Calcutta)
+- Revision: `4e9f4fd2be542c0230fca956a6ee105767bc77c1`. The run used these same sources just before they were committed.
+- Host: Windows 11 build 26300, x64, standard user
+- Toolchain: Rust 1.99.1, `x86_64-pc-windows-gnu`; SQLite 3.55.0 compiled with Zig 0.15.2
+- Setup: synthetic changes in real database files, and a stand-in for the organizers.
+  No network
+- Procedure: [M4 cases](../m4.md#m44-sync-contract)
+
+| Check | Outcome | Evidence |
+| --- | --- | --- |
+| M4.4 sync contract | PASS | All five tests in `tests/sync.rs` |
+| Full Rust suite | PASS | 192 tests and doctests passed, six intentionally ignored |
+| Format, strict Clippy and strict rustdoc | PASS | No findings |
+| A real server, connection, credentials or expiry | NOT APPLICABLE | M5 |
+
+In an earlier run all test programs ran at the same time. Two tests in
+`tests/processes.rs` then failed, because another program that was scanning
+processes still held their files. That file needs to run on its own, as it does
+under `cargo test`. It passed five of five runs alone, and in the run above.

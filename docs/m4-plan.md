@@ -1,7 +1,7 @@
 # M4 plan: session and audit
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 to M4.3 are implemented as library modules with synthetic tests.
+State: M4.1 to M4.4 are implemented as library modules with synthetic tests.
 Nothing in the CLI uses them, and reports still say eligibility is NotIssued.
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
@@ -20,7 +20,7 @@ enrollment, leases and the organizer screen belong to M5.
 | M4.1 | Pure session state machine | **Implemented.** Published transitions, suspension that only an organizer decision clears, stale decisions rejected, repeats suppressed without hiding new launches |
 | M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
 | M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
-| M4.4 | Synchronization contract | Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
+| M4.4 | Synchronization contract | **Implemented** on the agent's side; nothing sends the messages yet. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
 | M4.5 | Connect the monitor to the session | Reviewed session evidence reaches the controller; candidates can only request review; monitoring loss is visible |
 
 ## M4.1 rules
@@ -61,8 +61,8 @@ audit record and the outbox entry, so they are always saved together.
 A row holds the revision, time, status and cause. For tool evidence it also
 holds the tool ID, rule ID, boot token, PID and process start time. A passed
 preflight lists the AI tools that are installed but not running. No row holds a
-path, file name, user name or command line. The boot token stays on the device,
-so M4.4 must leave it out of its messages.
+path, file name, user name or command line. The boot token, PID and start time
+stay on the device; the M4.4 messages leave them out.
 
 Limits:
 
@@ -104,6 +104,22 @@ The organizers get the saved change itself, marked as an alert or not. The
 participant's wording is in `src/alert.rs`. It says what was seen and what to do
 next, and never that anyone cheated.
 
-If a change cannot be saved, the caller gets an error instead of a change. M4.5
-must then tell the participant, and the M4.4 status message must tell the
-organizers, because the outbox cannot.
+If a change cannot be saved, the caller gets an error instead of a change. The
+organizers see it as `log_failed` in the next message. M4.5 must tell the
+participant.
+
+## M4.4 rules
+
+The [sync contract](sync-contract-v1.md) lists every field and what the organizer
+side must do with it. In short:
+
+- One message carries the current status and up to 100 unconfirmed changes, oldest
+  first. Without changes it is a heartbeat.
+- The agent repeats a change until the organizers confirm it. The revision gives
+  the order and makes a repeat harmless.
+- A reply can confirm changes and carry one organizer decision. A reply that breaks
+  the contract changes nothing.
+- When the log fails, the message says so and names the last saved revision. A
+  decision made about that state is refused, also after a restart.
+
+Enrollment, credentials, encryption, retry timing and expiry are M5 work.
