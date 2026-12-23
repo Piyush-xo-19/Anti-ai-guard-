@@ -1,6 +1,7 @@
 //! Consented, bounded diagnostic preflight. No competition verification.
 #[cfg(windows)]
 mod artifact;
+pub mod audit;
 #[cfg(any(windows, test))]
 mod boot;
 pub mod cancellation;

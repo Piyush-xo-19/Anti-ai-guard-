@@ -1,0 +1,309 @@
+//! The saved record of one session. A change takes effect only once it is saved.
+//!
+//! Each saved change is both the audit record and the outbox entry for the
+//! organizers, so the two cannot disagree. One file holds one session.
+//!
+//! The file sits on the participant's own computer. It survives a crash, but it is
+//! not tamper-proof. Nothing in the CLI uses this module yet.
+
+use crate::model::ProcessInstance;
+use crate::session::{
+    Cause, OrganizerDecision, Outcome, SessionController, SessionStatus, Signal, Transition,
+};
+use rusqlite::{params, Connection, ErrorCode, OpenFlags, Row};
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// 1 MiB, in SQLite's 4 KiB pages.
+const MAX_PAGES: u32 = 256;
+
+/// Everything stored is listed here. No path, file name, user or command line.
+const SCHEMA: &str = "
+    CREATE TABLE session (id TEXT NOT NULL, acknowledged INTEGER NOT NULL) STRICT;
+    CREATE TABLE event (
+        revision INTEGER PRIMARY KEY,
+        at_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        cause TEXT NOT NULL,
+        rule_id TEXT,
+        boot_id TEXT,
+        pid INTEGER,
+        start_time INTEGER
+    ) STRICT;
+    PRAGMA user_version = 1;";
+
+/// Holds no path or raw database message, so it is safe to show in a report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditError {
+    /// The size limit was reached, or the disk is full.
+    Full,
+    /// Damaged, inconsistent, or written for another session or version.
+    Corrupt,
+    /// Missing, taken, in use by another agent, not writable, or already failed.
+    Unavailable,
+}
+
+impl From<rusqlite::Error> for AuditError {
+    fn from(error: rusqlite::Error) -> Self {
+        match error.sqlite_error_code() {
+            Some(ErrorCode::DiskFull) => Self::Full,
+            // No code means a saved value is missing or has the wrong type.
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) | None => Self::Corrupt,
+            Some(_) => Self::Unavailable,
+        }
+    }
+}
+
+/// A saved change the organizers have not confirmed yet. The session ID and the
+/// revision identify it, so sending it twice is harmless. This is the local form:
+/// the boot token in it must not leave the device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// Wall clock, for human review only. The revision gives the order.
+    pub at_ms: u64,
+    pub transition: Transition,
+}
+
+/// The only owner of a session's status and of its file.
+pub struct AuditedSession {
+    db: Connection,
+    session: SessionController,
+    outbox: Vec<Entry>,
+    failed: bool,
+}
+
+impl AuditedSession {
+    /// Starts a new session. Refuses a file that already holds anything.
+    pub fn create(path: &Path, id: &str) -> Result<Self, AuditError> {
+        let mut db = connect(path, OpenFlags::SQLITE_OPEN_CREATE)?;
+        if db.pragma_query_value(None, "schema_version", |row| row.get::<_, u32>(0))? != 0 {
+            return Err(AuditError::Unavailable);
+        }
+        let setup = db.transaction()?;
+        setup.execute_batch(SCHEMA)?;
+        setup.execute("INSERT INTO session VALUES (?1, 0)", [id])?;
+        setup.commit()?;
+        Ok(Self {
+            db,
+            session: SessionController::default(),
+            outbox: Vec::new(),
+            failed: false,
+        })
+    }
+
+    /// Continues a session after the agent stopped, for whatever reason. The
+    /// restart is saved first, so a session never comes back as Verified. A missing
+    /// file is an error, not a clean new session.
+    pub fn open(path: &Path, id: &str) -> Result<Self, AuditError> {
+        let db = connect(path, OpenFlags::empty())?;
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
+            return Err(AuditError::Corrupt);
+        }
+        let (saved_id, acknowledged) =
+            db.query_row("SELECT id, acknowledged FROM session", [], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
+            })?;
+        let (session, mut outbox) = replay(&db)?;
+        if saved_id != id || acknowledged > session.revision() {
+            return Err(AuditError::Corrupt);
+        }
+        outbox.retain(|entry| entry.transition.revision > acknowledged);
+        let mut opened = Self {
+            db,
+            session,
+            outbox,
+            failed: false,
+        };
+        opened.observe(Signal::AgentRestarted)?;
+        Ok(opened)
+    }
+
+    /// Read-only. Changes go through `observe` and `decide` so they are saved.
+    pub fn session(&self) -> &SessionController {
+        &self.session
+    }
+
+    pub fn observe(&mut self, signal: Signal) -> Result<Outcome, AuditError> {
+        self.apply(|session| session.observe(signal))
+    }
+
+    pub fn decide(
+        &mut self,
+        revision: u64,
+        decision: OrganizerDecision,
+    ) -> Result<Outcome, AuditError> {
+        self.apply(|session| session.decide(revision, decision))
+    }
+
+    fn apply(
+        &mut self,
+        change: impl FnOnce(&mut SessionController) -> Outcome,
+    ) -> Result<Outcome, AuditError> {
+        if self.failed {
+            return Err(AuditError::Unavailable);
+        }
+        let mut next = self.session.clone();
+        let outcome = change(&mut next);
+        if let Outcome::Applied(transition) = &outcome {
+            let entry = Entry {
+                at_ms: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+                transition: transition.clone(),
+            };
+            if let Err(error) = save(&self.db, &entry) {
+                // The change is dropped, but verification still ends. Reopening
+                // the file is the only way back.
+                self.failed = true;
+                self.session.observe(Signal::AuditUnavailable);
+                return Err(error.into());
+            }
+            self.outbox.push(entry);
+        }
+        self.session = next;
+        Ok(outcome)
+    }
+
+    /// Saved changes the organizers have not confirmed, oldest first. Still
+    /// readable after a failed save.
+    pub fn pending(&self) -> &[Entry] {
+        &self.outbox
+    }
+
+    /// The organizers saved everything up to `revision`. A repeated or unknown
+    /// revision is ignored, so a wrong reply cannot hide later changes.
+    pub fn acknowledge(&mut self, revision: u64) -> Result<(), AuditError> {
+        if let Some(last) = self
+            .outbox
+            .iter()
+            .position(|entry| entry.transition.revision == revision)
+        {
+            self.db
+                .execute("UPDATE session SET acknowledged = ?1", [revision as i64])?;
+            self.outbox.drain(..=last);
+        }
+        Ok(())
+    }
+}
+
+fn connect(path: &Path, create: OpenFlags) -> rusqlite::Result<Connection> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | create)?;
+    // A second agent must not share the file, so there is nothing to wait for.
+    db.busy_timeout(Duration::ZERO)?;
+    db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    db.pragma_update(None, "max_page_count", MAX_PAGES)?;
+    Ok(db)
+}
+
+/// Rebuilds the session by applying every saved change in order. If the result does
+/// not match what was saved, the log is refused. This finds damage and gaps, not a
+/// careful edit or changes removed from the end.
+fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError> {
+    let mut session = SessionController::default();
+    let mut entries = Vec::new();
+    let mut query = db.prepare(
+        "SELECT revision, at_ms, status, cause, rule_id, boot_id, pid, start_time
+         FROM event ORDER BY revision",
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let outcome = match read_cause(row)? {
+            Cause::Signal(signal) => session.observe(signal),
+            Cause::Decision(decision) => session.decide(session.revision(), decision),
+        };
+        match outcome {
+            Outcome::Applied(transition)
+                if transition.revision == row.get::<_, i64>(0)? as u64
+                    && status_name(transition.to) == row.get::<_, String>(2)? =>
+            {
+                entries.push(Entry {
+                    at_ms: row.get::<_, i64>(1)? as u64,
+                    transition,
+                });
+            }
+            _ => return Err(AuditError::Corrupt),
+        }
+    }
+    Ok((session, entries))
+}
+
+fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
+    let transition = &entry.transition;
+    let (cause, evidence) = match &transition.cause {
+        Cause::Signal(signal) => match signal {
+            Signal::PreflightPassed => ("PreflightPassed", None),
+            Signal::ProhibitedExecution { rule_id, instance } => {
+                ("ProhibitedExecution", Some((rule_id, instance)))
+            }
+            Signal::AmbiguousExecution { rule_id, instance } => {
+                ("AmbiguousExecution", Some((rule_id, instance)))
+            }
+            Signal::MonitoringUnavailable => ("MonitoringUnavailable", None),
+            Signal::AuditUnavailable => ("AuditUnavailable", None),
+            Signal::LeaseExpired => ("LeaseExpired", None),
+            Signal::ParticipantStopped => ("ParticipantStopped", None),
+            Signal::AgentRestarted => ("AgentRestarted", None),
+        },
+        Cause::Decision(OrganizerDecision::GrantVerification) => ("GrantVerification", None),
+        Cause::Decision(OrganizerDecision::OpenReview) => ("OpenReview", None),
+        Cause::Decision(OrganizerDecision::Reinstate) => ("Reinstate", None),
+    };
+    let (rule_id, instance) = evidence.unzip();
+    db.execute(
+        "INSERT INTO event VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            transition.revision as i64,
+            entry.at_ms as i64,
+            status_name(transition.to),
+            cause,
+            rule_id,
+            instance.and_then(|instance| instance.boot_id.as_deref()),
+            instance.map(|instance| instance.pid),
+            // SQLite integers are signed. Reading casts back to the same value.
+            instance.and_then(|instance| instance.start_time.map(|time| time as i64)),
+        ],
+    )?;
+    Ok(())
+}
+
+fn read_cause(row: &Row) -> Result<Cause, AuditError> {
+    let evidence = || -> rusqlite::Result<(String, ProcessInstance)> {
+        let instance = ProcessInstance {
+            boot_id: row.get(5)?,
+            pid: row.get(6)?,
+            start_time: row.get::<_, Option<i64>>(7)?.map(|time| time as u64),
+        };
+        Ok((row.get(4)?, instance))
+    };
+    Ok(match row.get::<_, String>(3)?.as_str() {
+        "PreflightPassed" => Cause::Signal(Signal::PreflightPassed),
+        "ProhibitedExecution" => {
+            let (rule_id, instance) = evidence()?;
+            Cause::Signal(Signal::ProhibitedExecution { rule_id, instance })
+        }
+        "AmbiguousExecution" => {
+            let (rule_id, instance) = evidence()?;
+            Cause::Signal(Signal::AmbiguousExecution { rule_id, instance })
+        }
+        "MonitoringUnavailable" => Cause::Signal(Signal::MonitoringUnavailable),
+        "AuditUnavailable" => Cause::Signal(Signal::AuditUnavailable),
+        "LeaseExpired" => Cause::Signal(Signal::LeaseExpired),
+        "ParticipantStopped" => Cause::Signal(Signal::ParticipantStopped),
+        "AgentRestarted" => Cause::Signal(Signal::AgentRestarted),
+        "GrantVerification" => Cause::Decision(OrganizerDecision::GrantVerification),
+        "OpenReview" => Cause::Decision(OrganizerDecision::OpenReview),
+        "Reinstate" => Cause::Decision(OrganizerDecision::Reinstate),
+        _ => return Err(AuditError::Corrupt),
+    })
+}
+
+fn status_name(status: SessionStatus) -> &'static str {
+    match status {
+        SessionStatus::NotVerified => "NotVerified",
+        SessionStatus::Verified => "Verified",
+        SessionStatus::ActionRequired => "ActionRequired",
+        SessionStatus::Suspended => "Suspended",
+        SessionStatus::UnderReview => "UnderReview",
+    }
+}

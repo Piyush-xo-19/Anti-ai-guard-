@@ -36,6 +36,8 @@ pub enum Signal {
     AuditUnavailable,
     LeaseExpired,
     ParticipantStopped,
+    /// The agent started again. Nothing was watched while it was stopped.
+    AgentRestarted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +75,7 @@ pub enum Outcome {
 }
 
 /// The single owner of one session's local status.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SessionController {
     status: SessionStatus,
     revision: u64,
@@ -122,6 +124,8 @@ impl SessionController {
             Signal::PreflightPassed | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
             Signal::ParticipantStopped => NotVerified,
+            Signal::AgentRestarted if self.status == Verified => NotVerified,
+            Signal::AgentRestarted => self.status,
             Signal::ProhibitedExecution { .. }
             | Signal::AmbiguousExecution { .. }
             | Signal::MonitoringUnavailable
