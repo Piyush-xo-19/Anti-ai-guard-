@@ -97,7 +97,7 @@ fn verified_sessions_follow_the_published_transition_table() {
         (Signal::LeaseExpired, NotVerified),
         (Signal::ParticipantStopped, NotVerified),
         (Signal::MonitoringEnded, NotVerified),
-        (Signal::AgentRestarted, Suspended),
+        (Signal::AgentRestarted, NotVerified),
     ] {
         let mut session = verified();
         assert_eq!(
@@ -338,9 +338,4 @@ fn a_stop_or_restart_alerts_only_when_it_ends_a_verified_session() {
         assert!(!alerts(&mut suspended(), signal.clone()));
         assert!(!alerts(&mut SessionController::default(), signal));
     }
-    // An ambiguous tool ended the verified session. The restart suspends it, once.
-    let mut session = verified();
-    session.observe(ambiguous(7));
-    assert!(alerts(&mut session, Signal::AgentRestarted));
-    assert!(!alerts(&mut session, Signal::AgentRestarted));
 }

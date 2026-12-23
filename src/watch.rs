@@ -91,7 +91,7 @@ pub fn observe(session: &mut AuditedSession, signal: Signal) -> Option<String> {
 }
 
 /// Continues a session after the agent stopped, and returns the alert the participant
-/// must see, if there is one: the restart suspended the session, or the log has no
+/// must see, if there is one: the restart ended a verified session, or the log has no
 /// room left.
 pub fn reopen(path: &Path, id: &str) -> Result<(AuditedSession, Option<String>), AuditError> {
     let session = AuditedSession::open(path, id)?;

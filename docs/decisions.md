@@ -261,6 +261,22 @@ M2 closes. This closes no M2 or M3 gate.
 - **Not included.** Installed chat apps and runtimes that are not running are not listed.
   AI editors stay open (V1-D05). No real app was tested.
 
+## A restart alerts but does not suspend (2026-12-24)
+
+A saved suspension survives a restart. One that could not be saved, for example
+because the disk is full, does not: the log then only shows a verified session
+and a restart, exactly as after a crash.
+
+- **Decision.** A restart during a verified session ends the verification. It is
+  an alert for the participant and the organizers from M4.3 on, and does not
+  suspend the session. A new preflight and an organizer's grant are enough to
+  continue.
+- **Why.** Suspending after every restart would also flag participants whose
+  laptop crashed or restarted.
+- **Accepted risk.** After a failed save and a restart, the lost suspension can
+  be passed over by an ordinary grant. Organizers should look at the laptop
+  before they grant verification again after such an alert.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy
