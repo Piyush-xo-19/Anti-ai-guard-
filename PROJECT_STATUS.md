@@ -27,7 +27,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
 | M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
-| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI | Durable audit log and outbox, alerts, sync contract and monitor integration |
+| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine and M4.2 audit log](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI | Alerts, sync contract and monitor integration; retention policy (V1-D07) |
 | M5: organizer workflow | Proposed; not started | Enrollment, leases/heartbeats, review and interfaces |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
 
