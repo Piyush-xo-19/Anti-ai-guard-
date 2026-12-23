@@ -190,6 +190,32 @@ fn confirming_an_ambiguous_process_is_new_evidence() {
 }
 
 #[test]
+fn findings_of_one_check_give_the_same_status_in_any_order() {
+    for serious in [
+        prohibited(7),
+        Signal::MonitoringUnavailable,
+        Signal::AuditUnavailable,
+    ] {
+        for order in [[ambiguous(7), serious.clone()], [serious, ambiguous(7)]] {
+            let (mut during, mut before) = (verified(), SessionController::default());
+            for signal in order.clone() {
+                during.observe(signal.clone());
+                before.observe(signal);
+            }
+            assert_eq!(during.status(), Suspended, "{order:?}");
+            assert_eq!(before.status(), ActionRequired, "{order:?}");
+        }
+    }
+
+    // A repeated preflight starts over, so this is before verification again.
+    let mut session = verified();
+    session.observe(ambiguous(7));
+    session.observe(Signal::PreflightPassed);
+    session.observe(prohibited(8));
+    assert_eq!(session.status(), ActionRequired);
+}
+
+#[test]
 fn a_tool_still_running_after_reinstatement_suspends_again() {
     let mut session = suspended();
     session.decide(session.revision(), Reinstate);

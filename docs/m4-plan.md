@@ -31,6 +31,7 @@ enrollment, leases and the organizer screen belong to M5.
 | Prohibited tool, monitoring loss or audit loss while Verified | Suspended |
 | The same before verification | Action Required, and the preflight must be repeated |
 | Ambiguous tool, or a launch without a stable process identity | Action Required, never Suspended |
+| An ambiguous tool ends a Verified session, and then a tool is confirmed or monitoring or the audit is lost | Suspended, the same as in the other order |
 | Lease expired, or the participant stopped monitoring, while Verified | Not Verified |
 | Any later signal while Suspended or Under Review | Status stays; new evidence is still recorded |
 | Organizer reinstates | Not Verified; a new preflight and grant are required |
