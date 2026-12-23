@@ -43,9 +43,7 @@ pub enum Signal {
     AuditUnavailable,
     LeaseExpired,
     ParticipantStopped,
-    /// The agent started again. Nothing was watched while it was stopped, and a change
-    /// that could not be saved is gone. A suspension may be among those, so a restart
-    /// during a session counts as monitoring loss.
+    /// The agent started again. Nothing was watched while it was stopped.
     AgentRestarted,
 }
 
@@ -96,7 +94,7 @@ pub struct SessionController {
     revision: u64,
     preflight_ready: bool,
     /// An ambiguous tool ended a verified session. Until an organizer decides again, a
-    /// confirmed tool, a restart or a monitoring loss still counts as during the session.
+    /// confirmed tool or a monitoring loss still counts as during the session.
     was_verified: bool,
     seen: Vec<Signal>,
 }
@@ -126,7 +124,6 @@ impl SessionController {
     pub fn observe(&mut self, signal: Signal) -> Outcome {
         use SessionStatus::*;
         let held = matches!(self.status, Suspended | UnderReview);
-        let restart_suspends = !held && (self.status == Verified || self.was_verified);
         // Without a stable identity a launch cannot be confirmed, only reviewed.
         let signal = match signal {
             Signal::ProhibitedExecution {
@@ -143,8 +140,9 @@ impl SessionController {
         let alert = match &signal {
             Signal::PreflightPassed { .. } => false,
             // These need attention only when they end a verified session.
-            Signal::LeaseExpired | Signal::ParticipantStopped => self.status == Verified,
-            Signal::AgentRestarted => restart_suspends,
+            Signal::LeaseExpired | Signal::ParticipantStopped | Signal::AgentRestarted => {
+                self.status == Verified
+            }
             Signal::MonitoringUnavailable | Signal::AuditUnavailable => true,
             Signal::ProhibitedExecution { tool_id, .. } => !self.reported(tool_id, true),
             Signal::AmbiguousExecution { tool_id, .. } => !self.reported(tool_id, false),
@@ -158,7 +156,7 @@ impl SessionController {
             Signal::PreflightPassed { .. } | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
             Signal::ParticipantStopped => NotVerified,
-            Signal::AgentRestarted if restart_suspends => Suspended,
+            Signal::AgentRestarted if self.status == Verified => NotVerified,
             Signal::AgentRestarted => self.status,
             Signal::ProhibitedExecution { .. }
             | Signal::AmbiguousExecution { .. }
