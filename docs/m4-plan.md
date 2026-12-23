@@ -62,7 +62,7 @@ audit record and the outbox entry, so they are always saved together.
 | A change is saved | It takes effect, then waits in the outbox until the organizers confirm it |
 | A change cannot be saved: size limit, full disk or file error | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
 | The log is reopened but has no room for the restart | It says that it has failed and accepts nothing more, but what it holds can still go to the organizers |
-| The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
+| The agent restarts | The restart is saved as a change. A Verified session becomes Suspended, because a suspension that could not be saved may be missing; so does one that an ambiguous tool ended and no organizer has decided on since. Every other status stays. An earlier preflight no longer counts |
 | The log is missing | An error, never a clean new session |
 | The log cannot be read, its changes do not fit together, it is larger than the limit, or it belongs to another session or version | Refused, and its saved changes are left as they are for a person to look at |
 | A second agent opens a log in use | Refused |
@@ -81,13 +81,17 @@ Limits:
 - A session ID has at most 128 bytes. With a very long one, a full log could no
   longer save what the organizers confirmed.
 - Damage in a part of the file that holds no saved change is not noticed. If a
-  save was interrupted, SQLite first undoes it, also in a log that is then
-  refused.
+  save was interrupted, SQLite undoes it the next time the log is opened, also in
+  a log that is then refused. That needs write access and the `-journal` file, so
+  the two files must stay together. Until it succeeds, the log does not open.
 - The log is not tamper-proof. The laptop's owner can make a careful edit or
   remove the last changes, and only a copy already sent to the organizers would
   show it.
-- A change that could not be saved is lost at the next restart. The session then
-  comes back unverified, but without that evidence.
+- A change that could not be saved is lost at the next restart. A session that was
+  Verified then comes back Suspended, but without that evidence.
+- A crash or a computer restart during a Verified session therefore also needs an
+  organizer to reinstate it. The log cannot tell those cases apart. A normal stop
+  is saved and does not suspend anyone.
 - The log shows when the agent started again, not exactly when it stopped. The
   gap can begin at any time after the previous change.
 
@@ -106,7 +110,8 @@ else is information.
 | A tool confirmed after it was only ambiguous | Yes |
 | More processes of a tool that was already reported | No. They are saved as evidence |
 | Monitoring loss or audit loss | Yes, once until the session is cleared |
-| Lease expired, participant stopped, planned time over, or agent restarted | Only when it ends a Verified session |
+| Lease expired, participant stopped, or planned time over | Only when it ends a Verified session |
+| Agent restarted | Only when it suspends the session |
 | Preflight passed, with the list of installed tools | No |
 | Organizer decisions | No |
 
@@ -122,7 +127,7 @@ next, and never that anyone cheated.
 If a change cannot be saved, the caller gets an error instead of a change. The
 organizers see it as `log_failed` in the next message, and `watch::observe` tells
 the participant once. After a restart, `watch::reopen` does that, and it also passes
-on the alert for a verified session that the restart ended.
+on the alert for a session that the restart suspended.
 
 ## M4.4 rules
 
