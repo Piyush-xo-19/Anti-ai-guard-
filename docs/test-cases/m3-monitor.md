@@ -11,7 +11,8 @@ cargo test --locked --offline --test processes live_events
 | --- | --- |
 | M3.3-CONSENT | WmiSource::new(false) refuses before a helper can start. |
 | M3.3-DENIED | Fake start AccessDenied produces Unavailable, no baseline and no automatic retry. A real host run is recorded separately. |
-| M3.3-LIVE | `live_events_include_a_known_program_where_windows_allows_them` runs a harmless copy of the test program under a known name. The real source must report its start and its stop with the right PID. A standard account is denied, and the test then checks only that. In CI a denial fails the test. |
+| M3.3-LIVE | `live_events_include_a_known_program_where_windows_allows_them` runs harmless copies of the test program under known names, one from before the monitor starts and one from after. The real source must report the stop of both, and the start of the second, with the right PID. A standard account is denied, and the test then checks only that. In CI a denial fails the test. |
+| M3.3-SCOPE | A stop of a program that was never seen in this session, then its start, its stop and one more stop | Only the start and the first stop after it count |
 | M3.5-LIFECYCLE | Injected clock demonstrates source startup, baseline, periodic rescan, deadline and owned cleanup. |
 | M3.5-CANCEL | Cancellation before startup performs no source work. Stop during backoff prevents another attachment. |
 | M3.5-RESCAN | Later snapshots preserve original baseline provenance and remain bounded and atomic. |

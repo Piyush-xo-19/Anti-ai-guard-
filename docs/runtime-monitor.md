@@ -28,9 +28,9 @@ It requests no command lines, documents, SIDs or executable paths.
 
 Stops are different. On Windows Server 2025, a stop carried session 0 instead of the
 program's own session, and only the first 14 characters of its name. The helper therefore
-accepts session 0 for stops and compares the shortened names. A stop of such a program in
-another session, for example of a second signed-in user, arrives as well. It consists of a
-PID and a time, adds to the event and evidence counts, and decides nothing.
+accepts session 0 for stops and compares the shortened names. Such a stop can come from
+another session, for example from a second signed-in user. It holds a PID and a time, and
+the monitor drops it unless it saw that program running or starting in its own session.
 
 Subscription acceptance follows successful access to both event enumerators.
 It remains separate from successful fixture delivery. The source reports unknown
