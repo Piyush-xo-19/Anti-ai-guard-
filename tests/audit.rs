@@ -1,22 +1,17 @@
 //! Every test uses its own real database file in Cargo's `target/tmp`.
+mod support;
+
 use anti_ai_guard::audit::{AuditError, AuditedSession};
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::session::{Cause, OrganizerDecision::*, Outcome, SessionStatus::*, Signal};
 use rusqlite::Connection;
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
+use support::new_log;
 
 const ID: &str = "fixture-session";
-
-fn new_path(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("audit-{name}.db"));
-    // Left over from an earlier run of the same test.
-    let _ = fs::remove_file(&path);
-    let _ = fs::remove_file(path.with_extension("db-journal"));
-    path
-}
 
 fn preflight() -> Signal {
     Signal::PreflightPassed {
@@ -34,6 +29,14 @@ fn prohibited(pid: u32) -> Signal {
             start_time: Some(u64::MAX),
         },
     }
+}
+
+fn with_long_rule(pid: u32, length: usize) -> Signal {
+    let mut signal = prohibited(pid);
+    if let Signal::ProhibitedExecution { rule_id, .. } = &mut signal {
+        *rule_id = "x".repeat(length);
+    }
+    signal
 }
 
 fn verify(session: &mut AuditedSession) {
@@ -69,7 +72,7 @@ fn edit(path: &Path, sql: &str) {
 
 #[test]
 fn every_kind_of_change_comes_back_unchanged_after_a_restart() {
-    let path = new_path("every-kind");
+    let (_folder, path) = new_log();
     let mut session = AuditedSession::create(&path, ID).unwrap();
     verify(&mut session);
     session.observe(Signal::LeaseExpired).unwrap();
@@ -133,7 +136,7 @@ fn restart(path: &Path, session: AuditedSession) -> AuditedSession {
 
 #[test]
 fn a_restart_never_resumes_verified_and_keeps_every_hold() {
-    let path = new_path("restart");
+    let (_folder, path) = new_log();
     let mut session = AuditedSession::create(&path, ID).unwrap();
     session.observe(preflight()).unwrap();
     session = restart(&path, session);
@@ -173,7 +176,7 @@ fn killed_child() {
 
 #[test]
 fn killing_the_agent_loses_nothing_it_reported_as_saved() {
-    let path = new_path("killed");
+    let (_folder, path) = new_log();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "killed_child", "--nocapture"])
         .env("GUARD_AUDIT_CHILD", &path)
@@ -213,17 +216,19 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
         "UPDATE event SET installed = 'not a list'",
         "UPDATE session SET acknowledged = 99",
         "UPDATE session SET id = 'other'",
+        "INSERT INTO session VALUES ('other', 0)",
+        "CREATE TABLE too_large AS SELECT zeroblob(2 << 20)",
         "PRAGMA user_version = 2",
         "DROP TABLE event",
         "DROP TABLE session",
     ] {
-        let path = new_path("edited");
+        let (_folder, path) = new_log();
         drop(suspended(&path));
         edit(&path, sql);
         assert_refused(&path, sql);
     }
 
-    let path = new_path("damaged");
+    let (_folder, path) = new_log();
     drop(suspended(&path));
     let whole = fs::read(&path).unwrap();
     for (damage, bytes) in [
@@ -238,7 +243,7 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
 
 #[test]
 fn a_missing_log_is_not_replaced_by_a_clean_one() {
-    let path = new_path("missing");
+    let (_folder, path) = new_log();
     let error = AuditedSession::open(&path, ID).err();
     assert_eq!(error, Some(AuditError::Unavailable));
     assert!(!path.exists());
@@ -246,7 +251,7 @@ fn a_missing_log_is_not_replaced_by_a_clean_one() {
 
 #[test]
 fn a_log_has_one_owner_and_is_never_overwritten() {
-    let path = new_path("owner");
+    let (_folder, path) = new_log();
     let session = suspended(&path);
     let refused = Some(AuditError::Unavailable);
     assert_eq!(AuditedSession::open(&path, ID).err(), refused);
@@ -255,32 +260,64 @@ fn a_log_has_one_owner_and_is_never_overwritten() {
     let session = AuditedSession::open(&path, ID).unwrap();
     assert_eq!(revisions(&session), [1, 2, 3, 4]);
 
-    let path = new_path("other-program");
+    let (_folder, path) = new_log();
     edit(&path, "CREATE TABLE theirs (x)");
     assert_eq!(AuditedSession::create(&path, ID).err(), refused);
 }
 
 #[test]
 fn a_full_log_ends_verification_and_keeps_what_was_saved() {
-    let path = new_path("full");
-    let mut session = AuditedSession::create(&path, ID).unwrap();
-    verify(&mut session);
-    let mut too_big = prohibited(7);
-    if let Signal::ProhibitedExecution { rule_id, .. } = &mut too_big {
-        *rule_id = "x".repeat(2 << 20);
-    }
-    assert_eq!(session.observe(too_big), Err(AuditError::Full));
-    assert_eq!(session.session().status(), Suspended);
-    let later = session.observe(preflight());
-    assert_eq!(later, Err(AuditError::Unavailable));
-    assert_eq!(revisions(&session), [1, 2]);
-    session.acknowledge(1).unwrap();
-    drop(session);
+    // The limit counts bytes, so larger pages do not allow a larger log.
+    for page_size in [4096, 65536] {
+        let (_folder, path) = new_log();
+        drop(AuditedSession::create(&path, ID).unwrap());
+        edit(&path, &format!("PRAGMA page_size = {page_size}; VACUUM"));
+        let mut session = AuditedSession::open(&path, ID).unwrap();
+        verify(&mut session);
+        let too_big = session.observe(with_long_rule(7, 2 << 20));
+        assert_eq!(too_big, Err(AuditError::Full));
+        assert_eq!(session.session().status(), Suspended);
+        // Nothing was saved, so there is no new revision.
+        assert_eq!(session.session().revision(), 3);
+        let later = session.observe(preflight());
+        assert_eq!(later, Err(AuditError::Unavailable));
+        assert_eq!(revisions(&session), [1, 2, 3]);
+        session.acknowledge(2).unwrap();
+        drop(session);
 
-    assert!(fs::metadata(&path).unwrap().len() <= 1 << 20);
+        assert!(fs::metadata(&path).unwrap().len() <= 1 << 20);
+        let mut session = AuditedSession::open(&path, ID).unwrap();
+        assert_eq!(session.session().status(), NotVerified);
+        assert_eq!(revisions(&session), [3, 4]);
+        // An organizer who saw the failure has to look again.
+        assert_eq!(session.decide(3, OpenReview), Ok(Outcome::StaleRevision));
+    }
+}
+
+#[test]
+fn a_log_without_room_for_the_restart_can_still_be_sent() {
+    let (_folder, path) = new_log();
+    let mut session = suspended(&path);
+    // Each of these fills a page.
+    let mut pid = 8;
+    while session.observe(with_long_rule(pid, 3900)).is_ok() {
+        pid += 1;
+    }
+    // Restarts are saved too, so a few of them use up the last page.
+    let mut last = 0;
+    while session.session().revision() != last {
+        last = session.session().revision();
+        drop(session);
+        session = AuditedSession::open(&path, ID).unwrap();
+    }
+    assert_eq!(session.session().status(), Suspended);
+    assert_eq!(revisions(&session), (1..=last).collect::<Vec<_>>());
+    let later = session.observe(Signal::ParticipantStopped);
+    assert_eq!(later, Err(AuditError::Unavailable));
+    session.acknowledge(last).unwrap();
+    drop(session);
     let session = AuditedSession::open(&path, ID).unwrap();
-    assert_eq!(session.session().status(), NotVerified);
-    assert_eq!(revisions(&session), [2, 3]);
+    assert_eq!(session.pending(), []);
 }
 
 #[test]
@@ -289,7 +326,7 @@ fn a_decision_that_cannot_be_saved_does_not_take_effect() {
         WHEN NEW.cause IN ('GrantVerification', 'Reinstate')
         BEGIN SELECT RAISE(ABORT, 'refused'); END";
 
-    let path = new_path("unsaved-grant");
+    let (_folder, path) = new_log();
     drop(AuditedSession::create(&path, ID).unwrap());
     edit(&path, refuse);
     let mut session = AuditedSession::open(&path, ID).unwrap();
@@ -298,7 +335,7 @@ fn a_decision_that_cannot_be_saved_does_not_take_effect() {
     assert_eq!(grant, Err(AuditError::Unavailable));
     assert_eq!(session.session().status(), ActionRequired);
 
-    let path = new_path("unsaved-reinstate");
+    let (_folder, path) = new_log();
     drop(suspended(&path));
     edit(&path, refuse);
     let mut session = AuditedSession::open(&path, ID).unwrap();
@@ -309,7 +346,7 @@ fn a_decision_that_cannot_be_saved_does_not_take_effect() {
 
 #[test]
 fn only_confirmed_changes_leave_the_outbox() {
-    let path = new_path("outbox");
+    let (_folder, path) = new_log();
     let mut session = suspended(&path);
     session.acknowledge(2).unwrap();
     assert_eq!(revisions(&session), [3]);

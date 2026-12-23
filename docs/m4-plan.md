@@ -59,7 +59,8 @@ audit record and the outbox entry, so they are always saved together.
 | Situation | Result |
 | --- | --- |
 | A change is saved | It takes effect, then waits in the outbox until the organizers confirm it |
-| A change cannot be saved: size limit, full disk or file error | It does not take effect. Verification ends, and nothing more is accepted until the log is reopened |
+| A change cannot be saved: size limit, full disk or file error | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
+| The log is reopened but has no room for the restart | It accepts nothing more, but what it holds can still go to the organizers |
 | The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
 | The log is missing | An error, never a clean new session |
 | The log is damaged, has a gap, or belongs to another session or version | Refused, and left as it is for a person to look at |

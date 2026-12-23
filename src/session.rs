@@ -185,6 +185,15 @@ impl SessionController {
         outcome
     }
 
+    /// A change could not be saved, which ends verification. The revision stays at the last
+    /// saved change. Otherwise the next saved change would get the same one, and a decision
+    /// about this state would count for that change.
+    pub(crate) fn audit_failed(&mut self) {
+        let revision = self.revision;
+        self.observe(Signal::AuditUnavailable);
+        self.revision = revision;
+    }
+
     /// `revision` is the one the organizer was looking at. The caller must have
     /// authenticated the organizer and matched the decision to this session.
     pub fn decide(&mut self, revision: u64, decision: OrganizerDecision) -> Outcome {
