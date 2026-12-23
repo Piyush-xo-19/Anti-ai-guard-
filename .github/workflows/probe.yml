@@ -1,0 +1,25 @@
+# Temporary: shows what Windows puts in process events. Removed before review.
+name: Probe
+on: push
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    outputs:
+      lines: ${{ steps.measure.outputs.lines }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: measure
+        shell: powershell
+        run: ./.github/workflows/probe.ps1
+  show:
+    needs: probe
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        line: ${{ fromJSON(needs.probe.outputs.lines) }}
+    name: ${{ matrix.line }}
+    steps:
+      - run: "true"
