@@ -38,10 +38,11 @@ enrollment, leases and the organizer screen belong to M5.
 | Organizer reinstates | Not Verified; a new preflight and grant are required |
 
 A session remembers its evidence until it returns to Not Verified. After 1,024
-pieces it keeps only evidence that changes the status or raises an alert, which
-is at most two pieces per tool. The rest is dropped, and the caller is told so. A
-flood of launches cannot outdate an organizer's decision or hide a second tool. A
-tool that still runs after a reinstatement is found again.
+pieces it keeps only evidence that changes the status or raises an alert: at most
+two more per tool, one for monitoring loss and one for audit loss. The rest is
+dropped, and the caller is told so. A flood of launches cannot outdate an
+organizer's decision or hide a second tool. A tool that still runs after a
+reinstatement is found again.
 
 Every applied change raises the revision. An organizer decision names the
 revision it was based on, so a replayed decision, or one made before newer
