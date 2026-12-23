@@ -250,6 +250,7 @@ fn a_flood_of_launches_cannot_outdate_a_decision_or_hide_a_status_change() {
     assert_eq!(session.status(), ActionRequired);
     session.observe(prohibited(7));
     assert_eq!(session.status(), Suspended);
+    assert_eq!(session.observe(prohibited(7)), Outcome::Duplicate);
 }
 
 #[test]
