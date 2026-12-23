@@ -76,7 +76,7 @@ fn live_events_include_a_known_program_where_windows_allows_them() {
         assert!(std::env::var_os("CI").is_none(), "CI must check this");
         return;
     }
-    // The long name shows whether Windows shortens names in its events.
+    // Windows shortens a name of this length when the program stops.
     let fixture = start_copy(false, "koboldcpp", "koboldcpp-nocuda.exe");
     let pid = fixture.child.id();
     let mut arrives = |kind| {

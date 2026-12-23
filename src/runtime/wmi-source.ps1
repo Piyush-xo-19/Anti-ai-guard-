@@ -11,9 +11,7 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Management
 if (-not $env:GUARD_WMI_NAMES) { exit 2 }
-# Windows shortens the name of a stopped program to 14 characters.
-$names = $env:GUARD_WMI_NAMES.Split('|') | ForEach-Object { $_; if ($_.Length -gt 14) { $_.Substring(0, 14) } }
-$names = ($names | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
+$names = $env:GUARD_WMI_NAMES.Split('|')
 $seconds = 0
 if (-not [int]::TryParse($env:GUARD_WMI_SECONDS, [ref]$seconds) -or $seconds -lt 1 -or $seconds -gt 3600) { exit 2 }
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -27,7 +25,8 @@ function Read-One($watcher, $tag) {
     try {
         $item = $watcher.WaitForNextEvent()
         try {
-            if ([uint32]$item['SessionID'] -ne $session) { throw 'Source scope mismatch' }
+            $from = [uint32]$item['SessionID']
+            if ($from -ne $session -and ($tag -eq 'START' -or $from -ne 0)) { throw 'Source scope mismatch' }
             $pidValue = [uint32]$item['ProcessID']
             $stamp = [uint64]$item['TIME_CREATED']
             return "$tag $pidValue $stamp"
@@ -39,14 +38,21 @@ function Read-One($watcher, $tag) {
 }
 try {
     $scope.Connect()
-    foreach ($class in @('Win32_ProcessStartTrace', 'Win32_ProcessStopTrace')) {
-        $query = "SELECT ProcessID, SessionID, TIME_CREATED FROM $class WHERE SessionID = $session AND ($names)"
+    foreach ($tag in 'START', 'STOP') {
+        $known = $names
+        $source = "Win32_ProcessStartTrace WHERE SessionID = $session"
+        if ($tag -eq 'STOP') {
+            # Windows reports a stop with session 0 and only 14 characters of the name.
+            $known = $names | ForEach-Object { $_.Substring(0, [Math]::Min(14, $_.Length)) }
+            $source = "Win32_ProcessStopTrace WHERE (SessionID = $session OR SessionID = 0)"
+        }
+        $known = ($known | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
+        $query = "SELECT ProcessID, SessionID, TIME_CREATED FROM $source AND ($known)"
         $options = [System.Management.EventWatcherOptions]::new()
         $options.BlockSize = 1
         $options.Timeout = [TimeSpan]::FromMilliseconds(100)
         $watcher = [System.Management.ManagementEventWatcher]::new($scope, [System.Management.EventQuery]::new($query), $options)
         $watchers.Add($watcher)
-        $tag = if ($class -eq 'Win32_ProcessStartTrace') { 'START' } else { 'STOP' }
         $initial = Read-One $watcher $tag
         if ($initial) { $startup.Add($initial) }
     }
