@@ -430,10 +430,7 @@ fn the_participant_is_told_what_a_restart_ended() {
     let (session, alert) = reopen(&path, ID).unwrap();
     assert_eq!(
         alert.as_deref(),
-        Some(
-            "Monitoring was restarted. You are not verified. Run the check again, or ask an \
-             organizer for help."
-        )
+        Some("Monitoring was restarted. Your session is flagged. An organizer will come to you.")
     );
     drop(session);
     // The next restart ends nothing.
@@ -458,8 +455,8 @@ fn the_participant_is_told_what_a_restart_ended() {
     assert_eq!(
         alert.as_deref(),
         Some(
-            "The session record cannot be saved. You are not verified. Run the check again, \
-             or ask an organizer for help."
+            "The session record cannot be saved. Your session is flagged. An organizer will \
+             come to you."
         )
     );
     assert_eq!(observe(&mut session, Signal::MonitoringUnavailable), None);
