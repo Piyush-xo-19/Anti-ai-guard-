@@ -3,7 +3,7 @@ mod support;
 
 use anti_ai_guard::audit::{AuditError, AuditedSession};
 use anti_ai_guard::model::ProcessInstance;
-use anti_ai_guard::session::{OrganizerDecision, Outcome, SessionStatus, Signal};
+use anti_ai_guard::session::{Outcome, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive, SyncError};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -24,15 +24,25 @@ fn prohibited(pid: u32, rule_id: &str) -> Signal {
     }
 }
 
+/// A reply that carries only a decision.
+fn decision(revision: u64, action: &str) -> String {
+    json!({
+        "version": 1,
+        "session_id": ID,
+        "decision": {"revision": revision, "action": action},
+    })
+    .to_string()
+}
+
 /// Verified at revision 2, with both changes still unconfirmed.
 fn verified(path: &Path) -> AuditedSession {
     let mut session = AuditedSession::create(path, ID).unwrap();
+    let installed = vec!["codex-cli".into()];
     session
-        .observe(Signal::PreflightPassed { installed: vec![] })
+        .observe(Signal::PreflightPassed { installed })
         .unwrap();
-    session
-        .decide(1, OrganizerDecision::GrantVerification)
-        .unwrap();
+    receive(&mut session, &decision(1, "GrantVerification")).unwrap();
+    assert_eq!(session.session().status(), SessionStatus::Verified);
     session
 }
 
@@ -74,6 +84,9 @@ fn the_documented_messages_are_the_real_ones() {
     };
     let (_folder, path) = new_log();
     let mut session = verified(&path);
+    let sent = parse(&message(&session));
+    assert_eq!(sent["changes"][0]["installed"], json!(["codex-cli"]));
+    assert_eq!(sent["changes"][0]["alert"], false);
     session.acknowledge(2).unwrap();
     session.observe(prohibited(7, "example.rule")).unwrap();
 
@@ -90,6 +103,8 @@ fn the_documented_messages_are_the_real_ones() {
     let sent = parse(&message(&session));
     assert_eq!(sent["changes"].as_array().unwrap().len(), 1);
     assert_eq!(sent["changes"][0]["cause"], "OpenReview");
+    receive(&mut session, &decision(4, "Reinstate")).unwrap();
+    assert_eq!(session.session().status(), SessionStatus::NotVerified);
 }
 
 #[test]
@@ -181,6 +196,10 @@ fn a_reply_outside_the_contract_changes_nothing() {
         with("acknowledged", json!(-3)),
         with("decision", json!({"revision": 3, "action": "Clear"})),
         with("decision", json!({"action": "OpenReview"})),
+        with(
+            "decision",
+            json!({"revision": 3, "action": "OpenReview", "unknown": true}),
+        ),
         good.to_string() + &" ".repeat(4096),
         String::new(),
     ] {
@@ -213,12 +232,7 @@ fn a_failed_log_is_reported_with_the_last_saved_revision() {
 
     // Reopening saves the restart as revision 3. A decision about the failed state
     // must not match it.
-    let decision = json!({
-        "version": 1,
-        "session_id": ID,
-        "decision": {"revision": 2, "action": "OpenReview"},
-    })
-    .to_string();
+    let decision = decision(2, "OpenReview");
     let refused = Err(SyncError::Audit(AuditError::Unavailable));
     assert_eq!(receive(&mut session, &decision), refused);
     drop(session);

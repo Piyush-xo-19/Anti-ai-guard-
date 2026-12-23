@@ -39,7 +39,7 @@ when the organizers have confirmed everything.
 
 | Field | Meaning |
 | --- | --- |
-| `session_id` | Given at enrollment. It must be a random value, not a name |
+| `session_id` | Given at enrollment, at most 128 bytes. It must be a random value, not a name |
 | `revision` | The last change saved on the laptop |
 | `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
 | `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
