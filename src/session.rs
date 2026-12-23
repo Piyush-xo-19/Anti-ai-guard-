@@ -79,9 +79,11 @@ pub struct Transition {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Applied(Transition),
-    /// This exact evidence was already applied, or there is too much of it to keep and
-    /// it would neither change the status nor raise an alert.
+    /// This exact evidence was already applied.
     Duplicate,
+    /// The session already has as much evidence as it keeps, and this would neither
+    /// change the status nor raise an alert.
+    NotKept,
     /// The organizer decided on an older revision and must look again.
     StaleRevision,
     NotAllowed,
@@ -174,7 +176,7 @@ impl SessionController {
                     _ => ActionRequired,
                 };
                 if self.seen.len() >= MAX_SEEN && to == self.status && !alert {
-                    return Outcome::Duplicate;
+                    return Outcome::NotKept;
                 }
                 self.seen.push(signal.clone());
                 to
