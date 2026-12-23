@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-20 (Asia/Calcutta)
+Updated: 2026-12-23 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -74,6 +74,14 @@ first standard-user trial recorded access denials for WMI process start and
 stop subscriptions and ETW session creation. M2 Windows 11 desktop cases stay
 open. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
 [M2 checklist](docs/m2-completion.md)
+
+## Benign Node/npm full-session pass - 2026-12-23
+
+The NEG-02 Node/npm subcase, blocked since 14 November, passed twice on Windows 11
+build 26300 with complete session coverage and no assistant finding on the owned
+processes. The fix stops a protected app image from making the scan Partial.
+Other NEG-02 tools (`npm install`, pip, Python training, Git, a compiler) are not
+run yet, and M2 stays open. [Run record](docs/test-cases/runs/2026-12-23-neg-02-node-npm.md)
 
 ## No-AI competition rule - 2026-12-20
 
@@ -284,8 +292,9 @@ was overwritten and no power transition was initiated.
 - [x] Add a [public test-case folder](docs/test-cases/README.md) with the M2
   index, a maintenance workflow, and the [dated run record](docs/test-cases/runs/2026-11-14-windows-11.md).
 - [x] Rerun the four pinned native/npm tool subcases and owned scope/denial controls.
-- [ ] Obtain a complete scan for the benign Node/npm control; both attempts
-  returned partial coverage on this build.
+- [x] Obtain a complete scan for the benign Node/npm control; both attempts
+  returned partial coverage on this build. Passed on 2026-12-23 after the
+  protected-image fix.
 - [ ] Record remaining boot and Windows 11 desktop acceptance cases.
 - [ ] Run the deferred Windows 10 desktop matrix.
 
