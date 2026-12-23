@@ -39,7 +39,7 @@ enrollment, leases and the organizer screen belong to M5.
 A session keeps up to 1,024 pieces of evidence until it returns to Not Verified.
 Past that, evidence that would not change the status is dropped, and the caller
 is told so. A flood of launches cannot outdate an organizer's decision. A tool
-that still runs after a decision is found again.
+that still runs after a reinstatement is found again.
 
 Every applied change raises the revision. An organizer decision names the
 revision it was based on, so a replayed decision, or one made before newer
