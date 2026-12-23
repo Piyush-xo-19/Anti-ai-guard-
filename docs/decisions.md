@@ -248,6 +248,19 @@ the project would otherwise have to write and test itself.
 - **Limits.** One file per session, up to 1 MiB. Retention and deletion stay open
   under V1-D07. The rules are in the [M4 plan](m4-plan.md#m42-rules).
 
+## Chat apps and local AI by program name (2026-12-23)
+
+The maintainer agreed to detect running AI chat apps and local AI runtimes now, before
+M2 closes. This closes no M2 or M3 gate.
+
+- **By name only.** A program with a [known name](process-snapshots.md#known-program-names)
+  is a candidate, like a coding assistant without a pinned file. It asks an organizer to
+  look and never suspends anyone.
+- **Same treatment.** The policy no longer ignores a local AI runtime. It treats coding
+  assistants, chat apps and local runtimes alike (`policy-a-diagnostic-v2`).
+- **Not included.** Installed chat apps and runtimes that are not running are not listed.
+  AI editors stay open (V1-D05). No real app was tested.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy
@@ -296,6 +309,6 @@ GitHub, documentation and ordinary development tools stay permitted.
   their own IT tooling, outside the agent.
 
 Known limit: a program that runs a model inside its own process, such as a
-Python script, cannot be reliably detected. Detection of AI chat apps and local
-runtimes is not implemented yet; it follows the M2 closeout under the existing
-milestone order.
+Python script, cannot be reliably detected. Running AI chat apps and local runtimes
+are detected [by program name](#chat-apps-and-local-ai-by-program-name-2026-12-23) since
+2026-12-23.

@@ -2,9 +2,10 @@
 
 The monitor command connects the runtime health reducer, baseline reconciler,
 bounded source transport, timed rescans, recovery and a separate runtime report.
-The Windows source is experimental WMI. Successful delivery and supported desktop
-coverage remain unvalidated. The recorded standard-user configuration denies the
-subscription. It remains an explicit unavailable result.
+The Windows source is experimental WMI. A standard Windows 11 account is denied the
+subscription, which stays an explicit unavailable result. On the Windows Server 2022 and
+2025 machines in CI, which run as administrator, the start and the stop of a harmless
+program with a known name arrive. Delivery on a Windows 11 desktop remains unvalidated.
 
 ## Commands and consent
 
@@ -20,10 +21,16 @@ The experimental command starts an owned hidden Windows PowerShell helper using
 the current token. It never requests elevation or changes WMI access policy.
 
 The source uses projected process ID, session ID and event-generation FILETIME.
-Both start/stop subscriptions filter the helper's current Windows session and
-the same five fixed native basenames used by M2 process selection. The helper
-also verifies each returned SessionID before emitting numeric metadata.
+Both subscriptions ask only for the [program names](process-snapshots.md#known-program-names)
+that the process scan uses. Starts are limited to the helper's Windows session, and the
+helper checks the session of each one again before emitting numeric metadata.
 It requests no command lines, documents, SIDs or executable paths.
+
+Stops are different. On Windows Server 2025, a stop carried session 0 instead of the
+program's own session, and only the first 14 characters of its name. The helper therefore
+accepts session 0 for stops and compares the shortened names. A stop of such a program in
+another session, for example of a second signed-in user, arrives as well. It consists of a
+PID and a time, adds to the event and evidence counts, and decides nothing.
 
 Subscription acceptance follows successful access to both event enumerators.
 It remains separate from successful fixture delivery. The source reports unknown

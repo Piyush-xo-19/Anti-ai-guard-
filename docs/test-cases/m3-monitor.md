@@ -4,12 +4,14 @@
 cargo test --locked --offline --test monitor
 cargo test --locked --offline --test reconciliation
 cargo test --locked --offline --lib runtime::source::tests
+cargo test --locked --offline --test processes live_events
 ```
 
 | Case | Entry point and expected outcome |
 | --- | --- |
 | M3.3-CONSENT | WmiSource::new(false) refuses before a helper can start. |
 | M3.3-DENIED | Fake start AccessDenied produces Unavailable, no baseline and no automatic retry. A real host run is recorded separately. |
+| M3.3-LIVE | `live_events_include_a_known_program_where_windows_allows_them` runs a harmless copy of the test program under a known name. The real source must report its start and its stop with the right PID. A standard account is denied, and the test then checks only that. In CI a denial fails the test. |
 | M3.5-LIFECYCLE | Injected clock demonstrates source startup, baseline, periodic rescan, deadline and owned cleanup. |
 | M3.5-CANCEL | Cancellation before startup performs no source work. Stop during backoff prevents another attachment. |
 | M3.5-RESCAN | Later snapshots preserve original baseline provenance and remain bounded and atomic. |
@@ -26,6 +28,6 @@ The [December audit cases](runs/2026-12-12-project-audit.md) add cancelled
 acquisitions, rejected baselines and rescans, helper exit status, watcher
 cleanup and transport error classification.
 
-These are deterministic source/clock fixtures. Successful real Windows receipt,
-source-side filtering behavior, loss notification, cancellation under blocked OS
-calls and the Windows 11 corpus remain M3.8 desktop work.
+Except for M3.3-LIVE, these are deterministic source/clock fixtures. Real receipt is
+shown only on Windows Server in CI. Receipt on a Windows 11 desktop, loss notification,
+cancellation under blocked OS calls and the Windows 11 corpus remain M3.8 desktop work.

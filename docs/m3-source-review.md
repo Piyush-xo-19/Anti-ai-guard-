@@ -12,6 +12,11 @@ also denied. Source selection remains open.
 | WMI `Win32_ProcessStartTrace` / `Win32_ProcessStopTrace` | Start schema includes process/parent IDs, name, session, SID and event UTC time; it supplies no executable digest or process creation FILETIME. The event's security descriptor controls recipient access. [Start schema](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstarttrace), [stop schema](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstoptrace) | Current standard token's actual subscription rights, session predicate behavior, start/stop ordering, readiness, loss notification and cleanup |
 | ETW process source | Controllers have documented privilege/group requirements; process tracing has a specific provider/configuration contract. Queryable session statistics include event and real-time buffer loss. [Controller access](https://learn.microsoft.com/en-us/windows/win32/etw/controlling-event-tracing-sessions), [process source](https://learn.microsoft.com/en-us/windows/win32/etw/process), [statistics](https://learn.microsoft.com/en-us/windows/desktop/ETW/event-trace-properties) | Exact permitted provider/session mode, current-token access, minimum OS configuration, payload minimization and reproducible loss/cleanup behavior |
 
+First observation of real WMI events, on a Windows Server 2025 machine in CI as
+administrator (2026-12-23): a stop carried session 0 instead of the program's own session,
+and only the first 14 characters of its name. A filter on the current session hides every
+such stop. The [monitor](runtime-monitor.md#commands-and-consent) takes this into account.
+
 A participant's standard-user token remains the default. Keep group membership,
 audit policy, services and drivers outside the lab. A separately consented
 elevated comparison is scoped to a disposable Windows 11 x64 guest. The real-time

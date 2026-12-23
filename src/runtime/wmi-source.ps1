@@ -43,6 +43,8 @@ try {
         $source = "Win32_ProcessStartTrace WHERE SessionID = $session"
         if ($tag -eq 'STOP') {
             # Windows reports a stop with session 0 and only 14 characters of the name.
+            # shortcut: a stop in another session arrives too, as a PID and a time. Match it
+            # to a known start before a stop decides anything.
             $known = $names | ForEach-Object { $_.Substring(0, [Math]::Min(14, $_.Length)) }
             $source = "Win32_ProcessStopTrace WHERE (SessionID = $session OR SessionID = 0)"
         }

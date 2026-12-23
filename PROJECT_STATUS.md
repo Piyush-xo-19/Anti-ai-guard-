@@ -27,7 +27,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
 | M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
-| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI, and nothing is sent | A run against real processes, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
+| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI, and nothing is sent. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
 | M5: organizer workflow | Proposed; not started | Enrollment, leases/heartbeats, review and interfaces |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
 
@@ -75,6 +75,17 @@ stop subscriptions and ETW session creation. M2 Windows 11 desktop cases stay
 open. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
 [M2 checklist](docs/m2-completion.md)
 
+## Chat apps and local AI - 2026-12-23
+
+The process scan now also finds nine common AI chat apps and local AI runtimes by
+[program name](docs/process-snapshots.md#known-program-names). A match asks an organizer to
+look and never suspends anyone. It was tested with harmless copies under such names, not
+with the real apps. Installed apps that are not running are not listed.
+
+The same change fixed the experimental monitor, which never received a stop event. CI now
+checks real start and stop events on Windows Server. A standard Windows 11 account is still
+denied. [Run record](docs/test-cases/runs/2026-12-23-m4-6-chat-and-local-ai.md)
+
 ## Benign Node/npm full-session pass - 2026-12-23
 
 The NEG-02 Node/npm subcase, blocked since 14 November, passed twice on Windows 11
@@ -91,8 +102,8 @@ prohibited while running during a session, with no approved-project exception.
 Installed but inactive tools stay inventory-only. Venue DNS filtering covers
 browser AI outside the agent; AI editors stay open until an offline end-to-end
 test; command lines are not read; v1 installs no execution-blocking policies on
-personal laptops. This is a documentation and policy decision; detection of AI
-chat apps and local runtimes is not implemented and follows the M2 closeout.
+personal laptops. This was a documentation and policy decision; detection of AI
+chat apps and local runtimes by program name followed on 2026-12-23.
 [Decision](docs/decisions.md#no-ai-help-during-competitions-2026-12-20)
 
 ## Windows 10 best-effort - 2026-12-19

@@ -2,8 +2,9 @@
 
 Updated: 2026-12-19 (Asia/Calcutta)
 State: Runtime contracts, reconciliation, finite lifecycle, recovery and reports
-are implemented. The Windows WMI adapter is experimental. Successful delivery,
-source scope/loss validation and the desktop exit matrix remain open.
+are implemented. The Windows WMI adapter is experimental. It delivers real start and
+stop events on the Windows Server machines in CI. Delivery on a Windows 11 desktop, source
+scope/loss validation and the desktop exit matrix remain open.
 
 [Status](../PROJECT_STATUS.md) | [M2 completion](m2-completion.md) | [Architecture](architecture-v1.md) | [Decisions](decisions.md)
 
