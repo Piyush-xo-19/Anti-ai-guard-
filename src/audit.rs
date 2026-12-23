@@ -25,6 +25,8 @@ const SCHEMA: &str = "
         at_ms INTEGER NOT NULL,
         status TEXT NOT NULL,
         cause TEXT NOT NULL,
+        installed TEXT,
+        tool_id TEXT,
         rule_id TEXT,
         boot_id TEXT,
         pid INTEGER,
@@ -202,10 +204,7 @@ fn connect(path: &Path, create: OpenFlags) -> rusqlite::Result<Connection> {
 fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError> {
     let mut session = SessionController::default();
     let mut entries = Vec::new();
-    let mut query = db.prepare(
-        "SELECT revision, at_ms, status, cause, rule_id, boot_id, pid, start_time
-         FROM event ORDER BY revision",
-    )?;
+    let mut query = db.prepare("SELECT * FROM event ORDER BY revision")?;
     let mut rows = query.query([])?;
     while let Some(row) = rows.next()? {
         let outcome = match read_cause(row)? {
@@ -214,11 +213,11 @@ fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError
         };
         match outcome {
             Outcome::Applied(transition)
-                if transition.revision == row.get::<_, i64>(0)? as u64
-                    && status_name(transition.to) == row.get::<_, String>(2)? =>
+                if transition.revision == row.get::<_, i64>("revision")? as u64
+                    && status_name(transition.to) == row.get::<_, String>("status")? =>
             {
                 entries.push(Entry {
-                    at_ms: row.get::<_, i64>(1)? as u64,
+                    at_ms: row.get::<_, i64>("at_ms")? as u64,
                     transition,
                 });
             }
@@ -232,13 +231,17 @@ fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
     let transition = &entry.transition;
     let (cause, evidence) = match &transition.cause {
         Cause::Signal(signal) => match signal {
-            Signal::PreflightPassed => ("PreflightPassed", None),
-            Signal::ProhibitedExecution { rule_id, instance } => {
-                ("ProhibitedExecution", Some((rule_id, instance)))
-            }
-            Signal::AmbiguousExecution { rule_id, instance } => {
-                ("AmbiguousExecution", Some((rule_id, instance)))
-            }
+            Signal::PreflightPassed { .. } => ("PreflightPassed", None),
+            Signal::ProhibitedExecution {
+                tool_id,
+                rule_id,
+                instance,
+            } => ("ProhibitedExecution", Some((tool_id, rule_id, instance))),
+            Signal::AmbiguousExecution {
+                tool_id,
+                rule_id,
+                instance,
+            } => ("AmbiguousExecution", Some((tool_id, rule_id, instance))),
             Signal::MonitoringUnavailable => ("MonitoringUnavailable", None),
             Signal::AuditUnavailable => ("AuditUnavailable", None),
             Signal::LeaseExpired => ("LeaseExpired", None),
@@ -249,15 +252,23 @@ fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
         Cause::Decision(OrganizerDecision::OpenReview) => ("OpenReview", None),
         Cause::Decision(OrganizerDecision::Reinstate) => ("Reinstate", None),
     };
-    let (rule_id, instance) = evidence.unzip();
+    let installed = match &transition.cause {
+        Cause::Signal(Signal::PreflightPassed { installed }) => {
+            Some(serde_json::json!(installed).to_string())
+        }
+        _ => None,
+    };
+    let instance = evidence.map(|(_, _, instance)| instance);
     db.execute(
-        "INSERT INTO event VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO event VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             transition.revision as i64,
             entry.at_ms as i64,
             status_name(transition.to),
             cause,
-            rule_id,
+            installed,
+            evidence.map(|(tool_id, _, _)| tool_id),
+            evidence.map(|(_, rule_id, _)| rule_id),
             instance.and_then(|instance| instance.boot_id.as_deref()),
             instance.map(|instance| instance.pid),
             // SQLite integers are signed. Reading casts back to the same value.
@@ -268,24 +279,30 @@ fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
 }
 
 fn read_cause(row: &Row) -> Result<Cause, AuditError> {
-    let evidence = || -> rusqlite::Result<(String, ProcessInstance)> {
-        let instance = ProcessInstance {
-            boot_id: row.get(5)?,
-            pid: row.get(6)?,
-            start_time: row.get::<_, Option<i64>>(7)?.map(|time| time as u64),
-        };
-        Ok((row.get(4)?, instance))
+    let instance = || -> rusqlite::Result<ProcessInstance> {
+        Ok(ProcessInstance {
+            boot_id: row.get("boot_id")?,
+            pid: row.get("pid")?,
+            start_time: row
+                .get::<_, Option<i64>>("start_time")?
+                .map(|time| time as u64),
+        })
     };
-    Ok(match row.get::<_, String>(3)?.as_str() {
-        "PreflightPassed" => Cause::Signal(Signal::PreflightPassed),
-        "ProhibitedExecution" => {
-            let (rule_id, instance) = evidence()?;
-            Cause::Signal(Signal::ProhibitedExecution { rule_id, instance })
-        }
-        "AmbiguousExecution" => {
-            let (rule_id, instance) = evidence()?;
-            Cause::Signal(Signal::AmbiguousExecution { rule_id, instance })
-        }
+    Ok(match row.get::<_, String>("cause")?.as_str() {
+        "PreflightPassed" => Cause::Signal(Signal::PreflightPassed {
+            installed: serde_json::from_str(&row.get::<_, String>("installed")?)
+                .map_err(|_| AuditError::Corrupt)?,
+        }),
+        "ProhibitedExecution" => Cause::Signal(Signal::ProhibitedExecution {
+            tool_id: row.get("tool_id")?,
+            rule_id: row.get("rule_id")?,
+            instance: instance()?,
+        }),
+        "AmbiguousExecution" => Cause::Signal(Signal::AmbiguousExecution {
+            tool_id: row.get("tool_id")?,
+            rule_id: row.get("rule_id")?,
+            instance: instance()?,
+        }),
         "MonitoringUnavailable" => Cause::Signal(Signal::MonitoringUnavailable),
         "AuditUnavailable" => Cause::Signal(Signal::AuditUnavailable),
         "LeaseExpired" => Cause::Signal(Signal::LeaseExpired),
