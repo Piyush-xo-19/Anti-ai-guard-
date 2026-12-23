@@ -31,10 +31,15 @@ enrollment, leases and the organizer screen belong to M5.
 | Prohibited tool, monitoring loss or audit loss while Verified | Suspended |
 | The same before verification | Action Required, and the preflight must be repeated |
 | Ambiguous tool, or a launch without a stable process identity | Action Required, never Suspended |
-| An ambiguous tool ends a Verified session, and then a tool is confirmed or monitoring or the audit is lost | Suspended, the same as in the other order |
-| Lease expired, or the participant stopped monitoring, while Verified | Not Verified |
-| Any later signal while Suspended or Under Review | Status stays; new evidence is still recorded |
+| An ambiguous tool ended a Verified session, and a tool is confirmed, or monitoring or the audit is lost, before an organizer decides again | Suspended, the same as in the other order. A new preflight does not change this |
+| Lease expired, or the participant stopped monitoring, while Verified | Not Verified. Only a Verified session has a lease, so a lease expiry in any other status is ignored |
+| Later evidence while Suspended or Under Review | Status stays; new evidence is still recorded |
 | Organizer reinstates | Not Verified; a new preflight and grant are required |
+
+A session keeps up to 1,024 pieces of evidence until it returns to Not Verified.
+Past that, evidence that would neither change the status nor raise an alert is
+dropped, so a flood of launches cannot outdate an organizer's decision or hide a
+second tool.
 
 Every applied change raises the revision. An organizer decision names the
 revision it was based on, so a replayed decision, or one made before newer
