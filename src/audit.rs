@@ -125,7 +125,9 @@ impl AuditedSession {
             },
         )?;
         let (session, mut outbox) = replay(&db)?;
-        if sessions != 1 || saved_id != id || acknowledged > session.revision() {
+        // `create` never writes a longer ID. See `MAX_ID_BYTES`.
+        let id_fits = id.len() <= MAX_ID_BYTES;
+        if sessions != 1 || saved_id != id || !id_fits || acknowledged > session.revision() {
             return Err(AuditError::Corrupt);
         }
         outbox.retain(|entry| entry.transition.revision > acknowledged);
