@@ -218,6 +218,16 @@ This supersedes the Windows 10 and two-desktop requirements in the earlier
 entries above (including 2026-11-01, 2026-11-06 and 2026-11-14) and in the
 accepted-decision table. Earlier dated records are preserved as history.
 
+## M4 starts before M2 and M3 close (2026-12-23)
+
+The maintainer authorized M4 code while M2 and M3 acceptance is still open. The
+remaining M2 desktop checks (Fast Startup, privacy and failure cases) are
+postponed, because they involve restarts and administrator commands on the only
+available laptop. This supersedes the earlier rule to finish
+M2 acceptance first. It closes no M2 or M3 gate, and those milestones stay
+incomplete. M4 work uses ordinary code and synthetic tests, delivered in the
+[M4 plan](m4-plan.md) chunks.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy

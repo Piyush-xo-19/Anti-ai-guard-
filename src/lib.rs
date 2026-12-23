@@ -15,6 +15,7 @@ pub mod processes;
 pub mod report;
 pub mod runtime;
 pub mod scan;
+pub mod session;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
