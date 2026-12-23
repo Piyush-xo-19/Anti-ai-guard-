@@ -214,6 +214,8 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
         "UPDATE session SET acknowledged = 99",
         "UPDATE session SET id = 'other'",
         "PRAGMA user_version = 2",
+        "DROP TABLE event",
+        "DROP TABLE session",
     ] {
         let path = new_path("edited");
         drop(suspended(&path));
