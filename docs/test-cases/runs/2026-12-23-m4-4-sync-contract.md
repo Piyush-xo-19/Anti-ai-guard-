@@ -19,3 +19,7 @@ In an earlier run all test programs ran at the same time. Two tests in
 `tests/processes.rs` then failed, because another program that was scanning
 processes still held their files. That file needs to run on its own, as it does
 under `cargo test`. It passed five of five runs alone, and in the run above.
+
+The M4.1 review fixes were merged after this run. At
+`3de4b43f1af3277e285a4490ddf55756df616110` the full suite passed again with
+196 tests and doctests, and format, strict Clippy and strict rustdoc had no findings.
