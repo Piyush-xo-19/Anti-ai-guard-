@@ -5,7 +5,7 @@
 
 use crate::model::ProcessInstance;
 
-/// shortcut: evidence past this count is dropped unless it changes the status, so a
+/// shortcut: past this count, evidence is kept only if it changes the status, so a
 /// flood cannot outdate an organizer's decision. Raise it if a real session gets near.
 const MAX_SEEN: usize = 1024;
 
