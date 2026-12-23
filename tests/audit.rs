@@ -246,6 +246,16 @@ fn a_damaged_or_foreign_log_is_refused_and_left_as_it_was() {
         fs::write(&path, bytes).unwrap();
         assert_refused(&path, damage);
     }
+
+    // The right session, but its ID is longer than `create` allows.
+    let (_folder, path) = new_log();
+    drop(suspended(&path));
+    let long = "x".repeat(129);
+    edit(&path, &format!("UPDATE session SET id = '{long}'"));
+    let before = fs::read(&path).unwrap();
+    let error = AuditedSession::open(&path, &long).err();
+    assert_eq!(error, Some(AuditError::Corrupt));
+    assert_eq!(fs::read(&path).unwrap(), before);
 }
 
 #[test]
