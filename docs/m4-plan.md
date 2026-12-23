@@ -63,10 +63,10 @@ audit record and the outbox entry, so they are always saved together.
 | --- | --- |
 | A change is saved | It takes effect, then waits in the outbox until the organizers confirm it |
 | A change cannot be saved: size limit, full disk or file error | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
-| The log is reopened but has no room for the restart | It accepts nothing more, but what it holds can still go to the organizers |
+| The log is reopened but has no room for the restart | It says that it has failed and accepts nothing more, but what it holds can still go to the organizers |
 | The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
 | The log is missing | An error, never a clean new session |
-| The log is damaged, has a gap, or belongs to another session or version | Refused, and left as it is for a person to look at |
+| The log is damaged, has a gap, is larger than the limit, or belongs to another session or version | Refused, and left as it is for a person to look at |
 | A second agent opens a log in use | Refused |
 | The organizers confirm a revision | Everything up to it leaves the outbox. An unknown or repeated revision is ignored |
 
@@ -80,6 +80,8 @@ Limits:
 
 - A log stops at 1 MiB. In a local trial 13,412 changes with short synthetic
   values fit. A log that reaches the limit cannot support verification.
+- A session ID has at most 128 bytes. With a very long one, a full log could no
+  longer save what the organizers confirmed.
 - The log is not tamper-proof. The laptop's owner can make a careful edit or
   remove the last changes, and only a copy already sent to the organizers would
   show it.
@@ -118,7 +120,8 @@ next, and never that anyone cheated.
 
 If a change cannot be saved, the caller gets an error instead of a change. The
 organizers see it as `log_failed` in the next message, and `watch::observe` tells
-the participant once.
+the participant once. After a restart, `watch::reopen` does that, and it also passes
+on the alert for a verified session that the restart ended.
 
 ## M4.4 rules
 

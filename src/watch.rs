@@ -2,11 +2,12 @@
 //! alerts become text for the participant. Nothing in the CLI uses this module yet.
 
 use crate::alert::participant_text;
-use crate::audit::AuditedSession;
+use crate::audit::{AuditError, AuditedSession};
 use crate::model::{Collector, CoverageState, ObservationKind, RuleApproval};
 use crate::policy::SuggestedAction;
 use crate::scan::ScanResult;
 use crate::session::{Cause, Outcome, Signal, Transition};
+use std::path::Path;
 
 /// The AI tools a scan saw running. Only a rule that was reviewed as session evidence
 /// confirms a tool. Everything else asks an organizer to look.
@@ -78,21 +79,41 @@ pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
 /// Saves one finding and returns the alert the participant must see, if there is one.
 /// The organizers get the same change through the outbox.
 pub fn observe(session: &mut AuditedSession, signal: Signal) -> Option<String> {
-    let from = session.session().status();
     let already_failed = session.failed();
     match session.observe(signal) {
         Ok(Outcome::Applied(change)) => change.alert.then(|| participant_text(&change)),
         Ok(_) => None,
-        // Nothing is saved after the first failure, and the call that hit it reported it.
+        // Nothing is saved after the first failure. `reopen`, or the call that hit it,
+        // reported it.
         Err(_) if already_failed => None,
-        // Nothing was saved, so there is no change to show. The organizers see the
-        // failure in the next message.
-        Err(_) => Some(participant_text(&Transition {
-            revision: session.session().revision(),
-            from,
-            to: session.session().status(),
-            cause: Cause::Signal(Signal::AuditUnavailable),
-            alert: true,
-        })),
+        Err(_) => Some(unsaved(session)),
     }
+}
+
+/// Continues a session after the agent stopped, and returns the alert the participant
+/// must see, if there is one: the restart ended a verified session, or the log has no
+/// room left.
+pub fn reopen(path: &Path, id: &str) -> Result<(AuditedSession, Option<String>), AuditError> {
+    let session = AuditedSession::open(path, id)?;
+    let alert = if session.failed() {
+        Some(unsaved(&session))
+    } else {
+        // The restart is the last saved change.
+        let restart = session.pending().last().map(|entry| &entry.transition);
+        restart.filter(|change| change.alert).map(participant_text)
+    };
+    Ok((session, alert))
+}
+
+/// Nothing was saved, so there is no change to show. The organizers see the failure in
+/// the next message.
+fn unsaved(session: &AuditedSession) -> String {
+    let status = session.session().status();
+    participant_text(&Transition {
+        revision: session.session().revision(),
+        from: status,
+        to: status,
+        cause: Cause::Signal(Signal::AuditUnavailable),
+        alert: true,
+    })
 }

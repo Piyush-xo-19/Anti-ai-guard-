@@ -8,14 +8,16 @@ use anti_ai_guard::runtime::source::EventSource;
 use anti_ai_guard::runtime::{LossReporting, ProcessEvent, SourceError};
 use anti_ai_guard::scan::ScanResult;
 use anti_ai_guard::session::{OrganizerDecision::*, SessionStatus, Signal};
-use anti_ai_guard::watch::{observe, preflight, running_tools};
+use anti_ai_guard::watch::{observe, preflight, reopen, running_tools};
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use support::{new_log, Folder};
 
+const ID: &str = "fixture-session";
 const PROCESSES: CoverageTarget = CoverageTarget {
     collector: Collector::ProcessSnapshot,
     scope: ScopeId(1),
@@ -116,13 +118,31 @@ fn installed(tool: &str) -> Observation {
 
 fn verified() -> (Folder, AuditedSession) {
     let (folder, path) = new_log();
-    let mut session = AuditedSession::create(&path, "fixture-session").unwrap();
+    let session = verified_at(&path);
+    (folder, session)
+}
+
+fn verified_at(path: &Path) -> AuditedSession {
+    let mut session = AuditedSession::create(path, ID).unwrap();
     for signal in preflight(&scan(vec![])) {
         assert_eq!(observe(&mut session, signal), None);
     }
     session.decide(1, GrantVerification).unwrap();
     assert_eq!(session.session().status(), SessionStatus::Verified);
-    (folder, session)
+    session
+}
+
+/// A tool whose name takes up this many bytes of the log.
+fn long_name(pid: u32, length: usize) -> Signal {
+    Signal::AmbiguousExecution {
+        tool_id: "x".repeat(length),
+        rule_id: "fixture.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid,
+            start_time: None,
+        },
+    }
 }
 
 /// Time moves only when the monitor waits. The last scan repeats. Like the real source,
@@ -131,6 +151,7 @@ struct Fake {
     now: Rc<Cell<Duration>>,
     reporting: LossReporting,
     disconnects_once: bool,
+    cannot_stop: bool,
     scans: VecDeque<ScanResult>,
     latest: Option<ScanResult>,
 }
@@ -139,6 +160,7 @@ fn fake(scans: Vec<ScanResult>) -> Fake {
         now: Rc::default(),
         reporting: LossReporting::Observable,
         disconnects_once: false,
+        cannot_stop: false,
         scans: scans.into(),
         latest: None,
     }
@@ -173,7 +195,7 @@ impl EventSource for Fake {
         self.latest.take()
     }
     fn stop(&mut self) -> Result<(), SourceError> {
-        Ok(())
+        (!self.cannot_stop).then_some(()).ok_or(SourceError::Failed)
     }
 }
 struct FakeClock(Rc<Cell<Duration>>);
@@ -317,25 +339,40 @@ fn a_session_never_stays_verified_without_a_working_monitor() {
         disconnects_once: true,
         ..clean()
     };
+    let stuck = Fake {
+        cannot_stop: true,
+        ..clean()
+    };
     let ended = "The planned monitoring time is over. You are not verified. Run the check \
                  again, or ask an organizer for help.";
     let stopped = "You stopped monitoring. You are not verified. Run the check again, \
                    or ask an organizer for help.";
-    for (name, source, cancelled, expected, second) in [
-        ("failed", fake(vec![]), false, LOST, 0),
-        ("recovers", recovers, false, LOST, 0),
-        ("unsure", unsure, false, LOST, 0),
-        ("ended", clean(), false, ended, 4),
-        ("stopped", clean(), true, stopped, 0),
+    use Signal::{MonitoringEnded, MonitoringUnavailable, ParticipantStopped};
+    for (name, source, cancelled, expected, second, last) in [
+        (
+            "failed",
+            fake(vec![]),
+            false,
+            LOST,
+            0,
+            MonitoringUnavailable,
+        ),
+        ("recovers", recovers, false, LOST, 0, MonitoringEnded),
+        ("unsure", unsure, false, LOST, 0, MonitoringEnded),
+        ("stuck", stuck, false, LOST, 4, MonitoringEnded),
+        ("ended", clean(), false, ended, 4, MonitoringEnded),
+        ("stopped", clean(), true, stopped, 0, ParticipantStopped),
     ] {
         let (_folder, mut session) = verified();
         let now = source.now.clone();
-        let mut alerts = Vec::new();
+        let (mut alerts, mut signals) = (Vec::new(), Vec::new());
         monitor(source, cancelled, &mut |signal| {
+            signals.push(signal.clone());
             let text = observe(&mut session, signal);
             alerts.extend(text.map(|text| (text, now.get().as_secs())));
         });
         assert_eq!(alerts, [(expected.to_string(), second)], "{name}");
+        assert_eq!(signals.last(), Some(&last), "{name}");
         assert_ne!(session.session().status(), SessionStatus::Verified);
     }
 }
@@ -375,22 +412,55 @@ fn a_tool_that_keeps_running_is_flagged_again_after_a_reinstatement() {
 #[test]
 fn the_participant_is_told_when_the_record_cannot_be_saved() {
     let (_folder, mut session) = verified();
-    let too_big = Signal::AmbiguousExecution {
-        tool_id: "x".repeat(2 << 20),
-        rule_id: "fixture.rule".into(),
-        instance: ProcessInstance {
-            boot_id: None,
-            pid: 7,
-            start_time: None,
-        },
-    };
     assert_eq!(
-        observe(&mut session, too_big).as_deref(),
+        observe(&mut session, long_name(7, 2 << 20)).as_deref(),
         Some(
             "The session record cannot be saved. Your session is flagged. An organizer will \
              come to you."
         )
     );
     // Nothing more can be saved, but the participant already knows that.
+    assert_eq!(observe(&mut session, Signal::MonitoringUnavailable), None);
+}
+
+#[test]
+fn the_participant_is_told_what_a_restart_ended() {
+    let (_folder, path) = new_log();
+    drop(verified_at(&path));
+    let (session, alert) = reopen(&path, ID).unwrap();
+    assert_eq!(
+        alert.as_deref(),
+        Some(
+            "Monitoring was restarted. You are not verified. Run the check again, or ask an \
+             organizer for help."
+        )
+    );
+    drop(session);
+    // The next restart ends nothing.
+    let (mut session, alert) = reopen(&path, ID).unwrap();
+    assert_eq!(alert, None);
+
+    // Fill the log. A few restarts then use up its last page.
+    session.observe(long_name(7, 1_000_000)).unwrap();
+    let mut pid = 8;
+    while session.observe(long_name(pid, 3900)).is_ok() {
+        pid += 1;
+    }
+    let alert = loop {
+        drop(session);
+        let alert;
+        (session, alert) = reopen(&path, ID).unwrap();
+        if session.failed() {
+            break alert;
+        }
+        assert_eq!(alert, None);
+    };
+    assert_eq!(
+        alert.as_deref(),
+        Some(
+            "The session record cannot be saved. You are not verified. Run the check again, \
+             or ask an organizer for help."
+        )
+    );
     assert_eq!(observe(&mut session, Signal::MonitoringUnavailable), None);
 }

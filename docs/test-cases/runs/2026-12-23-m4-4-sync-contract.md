@@ -23,3 +23,9 @@ under `cargo test`. It passed five of five runs alone, and in the run above.
 The M4.1 review fixes were merged after this run. At
 `3de4b43f1af3277e285a4490ddf55756df616110` the full suite passed again with
 196 tests and doctests, and format, strict Clippy and strict rustdoc had no findings.
+
+A later trial put 18 deliberate faults into `src/sync.rs`. Five of them passed
+the tests: a wrong alert flag, a missing list of installed tools, an extra field in
+a decision, and a grant or a reinstatement taken for a review. Since
+`b0301657343a1c23f3352c8243c43e7febec12ec` the tests notice all 18. The
+suite passed with 197 tests and doctests, and the other checks had no findings.
