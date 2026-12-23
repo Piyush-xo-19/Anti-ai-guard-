@@ -23,7 +23,6 @@ M2.2 adds library types and a pure diagnostic evaluator. It takes preclassified 
 - Rust 1.99.1, pinned in `rust-toolchain.toml`, with rustfmt and Clippy.
 - On the normal Windows MSVC toolchain, the linker and Windows SDK supplied by the Visual Studio C++ build tools.
 - Alternatively, an appropriately installed Windows GNU toolchain. The initial local checks used `x86_64-pc-windows-gnu`; the hosted Windows workflow passed separately, and local MSVC validation was not performed.
-
 - A C compiler, because the audit log compiles SQLite from source. The Visual Studio C++ build tools include one, and Rust on Linux already needs one for linking. The Windows GNU Rust toolchain has none: its bundled `gcc.exe` only links.
 
 Follow the official [Rust installation guide](https://doc.rust-lang.org/book/ch01-01-installation.html) and [Windows toolchain guidance](https://rust-lang.github.io/rustup/installation/windows.html). Do not disable certificate checks or change Windows security policy to install build dependencies.
