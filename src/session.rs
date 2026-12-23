@@ -5,8 +5,9 @@
 
 use crate::model::ProcessInstance;
 
-/// shortcut: evidence past this count is still applied, but its repeats are not
-/// suppressed. Raise it if a real session gets near the limit.
+/// shortcut: evidence past this count is dropped unless it changes the status or raises
+/// an alert, so a flood cannot outdate an organizer's decision. Raise it if a real
+/// session gets near.
 const MAX_SEEN: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +77,8 @@ pub struct Transition {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Applied(Transition),
-    /// This exact evidence was already applied.
+    /// This exact evidence was already applied, or there is too much of it to keep and
+    /// it would neither change the status nor raise an alert.
     Duplicate,
     /// The organizer decided on an older revision and must look again.
     StaleRevision,
@@ -89,8 +91,8 @@ pub struct SessionController {
     status: SessionStatus,
     revision: u64,
     preflight_ready: bool,
-    /// An ambiguous tool ended a verified session. If it is confirmed afterwards, or
-    /// monitoring is lost too, that still counts as during the session.
+    /// An ambiguous tool ended a verified session. Until an organizer decides again, a
+    /// confirmed tool or a monitoring loss still counts as during the session.
     was_verified: bool,
     seen: Vec<Signal>,
 }
@@ -147,6 +149,7 @@ impl SessionController {
             Signal::PreflightPassed { .. } if held || self.status == Verified => {
                 return Outcome::NotAllowed;
             }
+            // Only a verified session has a lease.
             Signal::LeaseExpired if self.status != Verified => return Outcome::NotAllowed,
             Signal::PreflightPassed { .. } | Signal::LeaseExpired => NotVerified,
             Signal::ParticipantStopped if held => self.status,
@@ -160,16 +163,18 @@ impl SessionController {
                 if self.seen.contains(&signal) {
                     return Outcome::Duplicate;
                 }
-                if self.seen.len() < MAX_SEEN {
-                    self.seen.push(signal.clone());
-                }
                 let verified = self.status == Verified || self.was_verified;
-                match signal {
+                let to = match signal {
                     _ if held => self.status,
                     Signal::AmbiguousExecution { .. } => ActionRequired,
                     _ if verified => Suspended,
                     _ => ActionRequired,
+                };
+                if self.seen.len() >= MAX_SEEN && to == self.status && !alert {
+                    return Outcome::Duplicate;
                 }
+                self.seen.push(signal.clone());
+                to
             }
         };
         let preflight_ready = matches!(signal, Signal::PreflightPassed { .. });
@@ -209,8 +214,9 @@ impl SessionController {
         self.status = to;
         self.revision += 1;
         self.preflight_ready = false;
-        self.was_verified = to == SessionStatus::ActionRequired
-            && (from == SessionStatus::Verified || self.was_verified);
+        self.was_verified = matches!(cause, Cause::Signal(_))
+            && (self.was_verified
+                || (from == SessionStatus::Verified && to == SessionStatus::ActionRequired));
         if to == SessionStatus::NotVerified {
             // A new attempt must report a tool that is still running.
             self.seen.clear();

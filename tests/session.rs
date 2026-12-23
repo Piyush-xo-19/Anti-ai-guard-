@@ -216,13 +216,49 @@ fn findings_of_one_check_give_the_same_status_in_any_order() {
             assert_eq!(before.status(), ActionRequired, "{order:?}");
         }
     }
+}
 
-    // A repeated preflight starts over, so this is before verification again.
+#[test]
+fn only_an_organizer_ends_the_interval_that_an_ambiguous_tool_opened() {
+    for not_verified in [preflight(), Signal::ParticipantStopped] {
+        let mut session = verified();
+        session.observe(ambiguous(7));
+        session.observe(not_verified);
+        assert_eq!(session.status(), NotVerified);
+        session.observe(prohibited(7));
+        assert_eq!(session.status(), Suspended);
+    }
+
     let mut session = verified();
     session.observe(ambiguous(7));
-    session.observe(preflight());
+    session.decide(session.revision(), OpenReview);
+    session.decide(session.revision(), Reinstate);
     session.observe(prohibited(8));
     assert_eq!(session.status(), ActionRequired);
+}
+
+#[test]
+fn a_flood_of_launches_cannot_outdate_a_decision_or_hide_a_status_change() {
+    let mut session = suspended();
+    for pid in 1000..2100 {
+        session.observe(prohibited(pid));
+    }
+    let looked_at = session.revision();
+    for pid in 1000..2200 {
+        assert_eq!(session.observe(prohibited(pid)), Outcome::Duplicate);
+    }
+    assert!(matches!(
+        session.decide(looked_at, Reinstate),
+        Outcome::Applied(_)
+    ));
+
+    let mut session = verified();
+    for pid in 1000..2100 {
+        session.observe(ambiguous(pid));
+    }
+    assert_eq!(session.status(), ActionRequired);
+    session.observe(prohibited(7));
+    assert_eq!(session.status(), Suspended);
 }
 
 #[test]
@@ -242,6 +278,25 @@ fn alerts(session: &mut SessionController, signal: Signal) -> bool {
     }
 }
 
+fn other_tool() -> Signal {
+    Signal::ProhibitedExecution {
+        tool_id: "fixture.other".into(),
+        rule_id: "fixture.rule".into(),
+        instance: instance(10, Some(100)),
+    }
+}
+
+#[test]
+fn a_flood_of_one_tool_cannot_hide_another() {
+    let mut session = suspended();
+    for pid in 1000..2100 {
+        session.observe(prohibited(pid));
+    }
+    assert!(alerts(&mut session, other_tool()));
+    assert!(alerts(&mut session, Signal::MonitoringUnavailable));
+    assert_eq!(session.observe(other_tool()), Outcome::Duplicate);
+}
+
 #[test]
 fn each_tool_alerts_once_until_the_session_is_cleared() {
     let mut session = verified();
@@ -250,12 +305,7 @@ fn each_tool_alerts_once_until_the_session_is_cleared() {
     // One app can start many processes. They are saved, but they are not news.
     assert!(!alerts(&mut session, prohibited(8)));
     assert!(!alerts(&mut session, ambiguous(9)));
-    let other_tool = Signal::ProhibitedExecution {
-        tool_id: "fixture.other".into(),
-        rule_id: "fixture.rule".into(),
-        instance: instance(10, Some(100)),
-    };
-    assert!(alerts(&mut session, other_tool));
+    assert!(alerts(&mut session, other_tool()));
 
     assert_eq!(session.status(), Suspended);
     session.decide(session.revision(), Reinstate);
