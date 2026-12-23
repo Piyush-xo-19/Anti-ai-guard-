@@ -7,7 +7,8 @@ server. No network code exists yet; the organizer side is M5.
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
 The agent sends a message, and the organizers answer with a reply. Both are JSON
-text. Any change to a field or a name needs a new version number.
+text. Nothing uses version 1 yet. Once something does, any change to a field or a
+name needs a new version number.
 
 ## Message from the agent
 
