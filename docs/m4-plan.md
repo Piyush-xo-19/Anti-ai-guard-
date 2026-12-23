@@ -118,7 +118,8 @@ next, and never that anyone cheated.
 
 If a change cannot be saved, the caller gets an error instead of a change. The
 organizers see it as `log_failed` in the next message, and `watch::observe` tells
-the participant once.
+the participant once. After a restart, `watch::reopen` does that, and it also passes
+on the alert for a verified session that the restart ended.
 
 ## M4.4 rules
 
