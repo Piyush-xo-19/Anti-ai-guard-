@@ -1,4 +1,6 @@
 //! Scans and a fake monitor connected to a real saved session. No process is inspected.
+mod support;
+
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::*;
 use anti_ai_guard::runtime::session::{run_observed, Clock, Config};
@@ -9,10 +11,10 @@ use anti_ai_guard::session::{OrganizerDecision::*, SessionStatus, Signal};
 use anti_ai_guard::watch::{observe, preflight, running_tools};
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
+use support::{new_log, Folder};
 
 const PROCESSES: CoverageTarget = CoverageTarget {
     collector: Collector::ProcessSnapshot,
@@ -112,17 +114,15 @@ fn installed(tool: &str) -> Observation {
     observation
 }
 
-fn verified(name: &str) -> AuditedSession {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("watch-{name}.db"));
-    let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_file(path.with_extension("db-journal"));
+fn verified() -> (Folder, AuditedSession) {
+    let (folder, path) = new_log();
     let mut session = AuditedSession::create(&path, "fixture-session").unwrap();
     for signal in preflight(&scan(vec![])) {
         assert_eq!(observe(&mut session, signal), None);
     }
     session.decide(1, GrantVerification).unwrap();
     assert_eq!(session.session().status(), SessionStatus::Verified);
-    session
+    (folder, session)
 }
 
 /// Time moves only when the monitor waits. The last scan repeats. Like the real source,
@@ -257,9 +257,8 @@ fn a_check_passes_only_after_a_complete_process_scan_without_ai_tools() {
 
 #[test]
 fn a_running_tool_alerts_the_participant_and_the_organizers() {
-    for (name, approval, words, cause, status, status_after) in [
+    for (approval, words, cause, status, status_after) in [
         (
-            "by-name",
             None,
             "A program that looks like claude-code is running.",
             "AmbiguousExecution",
@@ -267,7 +266,6 @@ fn a_running_tool_alerts_the_participant_and_the_organizers() {
             "NotVerified",
         ),
         (
-            "reviewed",
             Some(RuleApproval::SessionEvidence),
             "claude-code is running. AI tools are not allowed",
             "ProhibitedExecution",
@@ -275,7 +273,7 @@ fn a_running_tool_alerts_the_participant_and_the_organizers() {
             "Suspended",
         ),
     ] {
-        let mut session = verified(name);
+        let (_folder, mut session) = verified();
         let scans = vec![scan(vec![]), scan(vec![running(approval)])];
         let mut alerts = Vec::new();
         monitor(fake(scans), false, &mut |signal| {
@@ -330,7 +328,7 @@ fn a_session_never_stays_verified_without_a_working_monitor() {
         ("ended", clean(), false, ended, 4),
         ("stopped", clean(), true, stopped, 0),
     ] {
-        let mut session = verified(name);
+        let (_folder, mut session) = verified();
         let now = source.now.clone();
         let mut alerts = Vec::new();
         monitor(source, cancelled, &mut |signal| {
@@ -346,7 +344,7 @@ fn a_session_never_stays_verified_without_a_working_monitor() {
 fn a_tool_in_an_unfinished_scan_is_still_reported() {
     let mut unfinished = scan(vec![running(None)]);
     unfinished.diagnostic.snapshot.execution = ScanExecution::Partial;
-    let mut session = verified("unfinished");
+    let (_folder, mut session) = verified();
     let mut alerts = Vec::new();
     monitor(fake(vec![unfinished]), false, &mut |signal| {
         alerts.extend(observe(&mut session, signal));
@@ -358,7 +356,7 @@ fn a_tool_in_an_unfinished_scan_is_still_reported() {
 
 #[test]
 fn a_tool_that_keeps_running_is_flagged_again_after_a_reinstatement() {
-    let mut session = verified("reinstated");
+    let (_folder, mut session) = verified();
     let mut alerts = 0;
     let scans = vec![scan(vec![running(Some(RuleApproval::SessionEvidence))])];
     monitor(fake(scans), false, &mut |signal| {
@@ -376,7 +374,7 @@ fn a_tool_that_keeps_running_is_flagged_again_after_a_reinstatement() {
 
 #[test]
 fn the_participant_is_told_when_the_record_cannot_be_saved() {
-    let mut session = verified("unsaved");
+    let (_folder, mut session) = verified();
     let too_big = Signal::AmbiguousExecution {
         tool_id: "x".repeat(2 << 20),
         rule_id: "fixture.rule".into(),

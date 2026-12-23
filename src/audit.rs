@@ -14,8 +14,7 @@ use rusqlite::{params, Connection, ErrorCode, OpenFlags, Row};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// 1 MiB, in SQLite's 4 KiB pages.
-const MAX_PAGES: u32 = 256;
+const MAX_BYTES: u32 = 1 << 20;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -73,7 +72,6 @@ pub struct AuditedSession {
     db: Connection,
     id: String,
     session: SessionController,
-    saved_revision: u64,
     outbox: Vec<Entry>,
     failed: bool,
 }
@@ -93,7 +91,6 @@ impl AuditedSession {
             db,
             id: id.into(),
             session: SessionController::default(),
-            saved_revision: 0,
             outbox: Vec::new(),
             failed: false,
         })
@@ -107,25 +104,35 @@ impl AuditedSession {
         if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
             return Err(AuditError::Corrupt);
         }
-        let (saved_id, acknowledged) =
-            db.query_row("SELECT id, acknowledged FROM session", [], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
-            })?;
+        let (saved_id, acknowledged, sessions) = db.query_row(
+            "SELECT id, acknowledged, count(*) FROM session",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)? as u64,
+                    row.get::<_, u32>(2)?,
+                ))
+            },
+        )?;
         let (session, mut outbox) = replay(&db)?;
-        if saved_id != id || acknowledged > session.revision() {
+        if sessions != 1 || saved_id != id || acknowledged > session.revision() {
             return Err(AuditError::Corrupt);
         }
         outbox.retain(|entry| entry.transition.revision > acknowledged);
         let mut opened = Self {
             db,
             id: saved_id,
-            saved_revision: session.revision(),
             session,
             outbox,
             failed: false,
         };
-        opened.observe(Signal::AgentRestarted)?;
-        Ok(opened)
+        match opened.observe(Signal::AgentRestarted) {
+            // Without room for the restart nothing more is accepted, as after any change
+            // that was not saved. What was saved before can still go to the organizers.
+            Ok(_) | Err(AuditError::Full) => Ok(opened),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn id(&self) -> &str {
@@ -135,12 +142,6 @@ impl AuditedSession {
     /// Read-only. Changes go through `observe` and `decide` so they are saved.
     pub fn session(&self) -> &SessionController {
         &self.session
-    }
-
-    /// The last change that was saved. After a failed save, `session()` is ahead of
-    /// it, and that revision is used again once the log is reopened.
-    pub fn saved_revision(&self) -> u64 {
-        self.saved_revision
     }
 
     /// A change could not be saved. Nothing more is accepted until the log is
@@ -182,10 +183,9 @@ impl AuditedSession {
                 // The change is dropped, but verification still ends. Reopening
                 // the file is the only way back.
                 self.failed = true;
-                self.session.observe(Signal::AuditUnavailable);
+                self.session.audit_failed();
                 return Err(error.into());
             }
-            self.saved_revision = transition.revision;
             self.outbox.push(entry);
         }
         self.session = next;
@@ -214,12 +214,19 @@ impl AuditedSession {
     }
 }
 
-fn connect(path: &Path, create: OpenFlags) -> rusqlite::Result<Connection> {
+fn connect(path: &Path, create: OpenFlags) -> Result<Connection, AuditError> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | create)?;
     // A second agent must not share the file, so there is nothing to wait for.
     db.busy_timeout(Duration::ZERO)?;
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
-    db.pragma_update(None, "max_page_count", MAX_PAGES)?;
+    let page_bytes: u32 = db.pragma_query_value(None, "page_size", |row| row.get(0))?;
+    let limit = MAX_BYTES / page_bytes;
+    // SQLite answers with a higher limit if the file is already larger.
+    let applied: u32 =
+        db.pragma_update_and_check(None, "max_page_count", limit, |row| row.get(0))?;
+    if limit != applied {
+        return Err(AuditError::Corrupt);
+    }
     Ok(db)
 }
 
