@@ -11,7 +11,9 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Management
 if (-not $env:GUARD_WMI_NAMES) { exit 2 }
-$names = ($env:GUARD_WMI_NAMES.Split('|') | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
+# Windows shortens the name of a stopped program to 14 characters.
+$names = $env:GUARD_WMI_NAMES.Split('|') | ForEach-Object { $_; if ($_.Length -gt 14) { $_.Substring(0, 14) } }
+$names = ($names | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
 $seconds = 0
 if (-not [int]::TryParse($env:GUARD_WMI_SECONDS, [ref]$seconds) -or $seconds -lt 1 -or $seconds -gt 3600) { exit 2 }
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId

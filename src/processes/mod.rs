@@ -179,7 +179,7 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
     (
         "jan",
         ToolCategory::LocalInferenceRuntime,
-        &["Jan-Desktop.exe", "jan.exe"],
+        &["Jan-Desktop.exe", "jan.exe", "jan-cli.exe"],
     ),
     (
         "koboldcpp",
