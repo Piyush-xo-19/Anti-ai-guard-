@@ -49,8 +49,10 @@ impl From<rusqlite::Error> for AuditError {
     fn from(error: rusqlite::Error) -> Self {
         match error.sqlite_error_code() {
             Some(ErrorCode::DiskFull) => Self::Full,
-            // No code means a saved value is missing or has the wrong type.
-            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) | None => Self::Corrupt,
+            // `Unknown` is a missing table or column. No code means a saved value is missing
+            // or has the wrong type.
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::Unknown)
+            | None => Self::Corrupt,
             Some(_) => Self::Unavailable,
         }
     }
