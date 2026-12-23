@@ -1,20 +1,16 @@
 //! Both ends of the message contract, with a small stand-in for the organizers.
+mod support;
+
 use anti_ai_guard::audit::{AuditError, AuditedSession};
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::session::{OrganizerDecision, Outcome, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive, SyncError};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use support::new_log;
 
 const ID: &str = "example-session";
 const CONTRACT: &str = include_str!("../docs/sync-contract-v1.md");
-
-fn new_path(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("sync-{name}.db"));
-    let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_file(path.with_extension("db-journal"));
-    path
-}
 
 fn prohibited(pid: u32, rule_id: &str) -> Signal {
     Signal::ProhibitedExecution {
@@ -76,7 +72,8 @@ fn the_documented_messages_are_the_real_ones() {
     let [documented, reply] = &examples[..] else {
         panic!("expected one message and one reply");
     };
-    let mut session = verified(&new_path("documented"));
+    let (_folder, path) = new_log();
+    let mut session = verified(&path);
     session.acknowledge(2).unwrap();
     session.observe(prohibited(7, "example.rule")).unwrap();
 
@@ -97,7 +94,7 @@ fn the_documented_messages_are_the_real_ones() {
 
 #[test]
 fn every_change_arrives_once_and_in_order_over_a_bad_connection() {
-    let path = new_path("delivery");
+    let (_folder, path) = new_log();
     let mut session = AuditedSession::create(&path, ID).unwrap();
     let mut organizers = Organizers::default();
     let (mut messages, mut replies) = (Vec::new(), Vec::new());
@@ -133,7 +130,7 @@ fn every_change_arrives_once_and_in_order_over_a_bad_connection() {
     assert!(session.pending().is_empty());
 
     let revisions = organizers.stored.iter().map(|c| c["revision"].as_u64());
-    assert!(revisions.eq((1..=session.saved_revision()).map(Some)));
+    assert!(revisions.eq((1..=session.session().revision()).map(Some)));
     let rules = organizers
         .stored
         .iter()
@@ -143,7 +140,8 @@ fn every_change_arrives_once_and_in_order_over_a_bad_connection() {
 
 #[test]
 fn a_long_outbox_leaves_in_small_messages() {
-    let mut session = AuditedSession::create(&new_path("batches"), ID).unwrap();
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
     let long_rule = "x".repeat(64);
     for pid in 0..250 {
         session.observe(prohibited(pid, &long_rule)).unwrap();
@@ -162,7 +160,8 @@ fn a_long_outbox_leaves_in_small_messages() {
 
 #[test]
 fn a_reply_outside_the_contract_changes_nothing() {
-    let mut session = verified(&new_path("replies"));
+    let (_folder, path) = new_log();
+    let mut session = verified(&path);
     session.observe(prohibited(7, "example.rule")).unwrap();
     let good = json!({
         "version": 1,
@@ -201,7 +200,7 @@ fn a_reply_outside_the_contract_changes_nothing() {
 
 #[test]
 fn a_failed_log_is_reported_with_the_last_saved_revision() {
-    let path = new_path("failed");
+    let (_folder, path) = new_log();
     let mut session = verified(&path);
     let too_big = prohibited(7, &"x".repeat(2 << 20));
     assert_eq!(session.observe(too_big), Err(AuditError::Full));

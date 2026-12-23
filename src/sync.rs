@@ -93,7 +93,7 @@ pub fn message(session: &AuditedSession) -> String {
     serde_json::to_string(&Message {
         version: VERSION,
         session_id: session.id(),
-        revision: session.saved_revision(),
+        revision: session.session().revision(),
         log_failed: session.failed(),
         status: status_name(session.session().status()),
         changes: changes.collect(),

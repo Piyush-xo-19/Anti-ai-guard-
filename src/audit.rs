@@ -72,7 +72,6 @@ pub struct AuditedSession {
     db: Connection,
     id: String,
     session: SessionController,
-    saved_revision: u64,
     outbox: Vec<Entry>,
     failed: bool,
 }
@@ -92,7 +91,6 @@ impl AuditedSession {
             db,
             id: id.into(),
             session: SessionController::default(),
-            saved_revision: 0,
             outbox: Vec::new(),
             failed: false,
         })
@@ -125,7 +123,6 @@ impl AuditedSession {
         let mut opened = Self {
             db,
             id: saved_id,
-            saved_revision: session.revision(),
             session,
             outbox,
             failed: false,
@@ -145,12 +142,6 @@ impl AuditedSession {
     /// Read-only. Changes go through `observe` and `decide` so they are saved.
     pub fn session(&self) -> &SessionController {
         &self.session
-    }
-
-    /// The last change that was saved. After a failed save, `session()` is ahead of
-    /// it, and that revision is used again once the log is reopened.
-    pub fn saved_revision(&self) -> u64 {
-        self.saved_revision
     }
 
     /// A change could not be saved. Nothing more is accepted until the log is
@@ -195,7 +186,6 @@ impl AuditedSession {
                 self.session.audit_failed();
                 return Err(error.into());
             }
-            self.saved_revision = transition.revision;
             self.outbox.push(entry);
         }
         self.session = next;
