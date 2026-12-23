@@ -15,7 +15,7 @@ pub fn participant_text(change: &Transition) -> String {
         Cause::Signal(Signal::AmbiguousExecution { tool_id, .. }) => {
             format!("A program that looks like {tool_id} is running. It could not be identified for certain.")
         }
-        Cause::Signal(Signal::MonitoringUnavailable) => "Monitoring stopped working.".into(),
+        Cause::Signal(Signal::MonitoringUnavailable) => "Monitoring is not working.".into(),
         Cause::Signal(Signal::AuditUnavailable) => "The session record cannot be saved.".into(),
         Cause::Signal(Signal::LeaseExpired) => {
             "The organizers could not be reached for too long.".into()

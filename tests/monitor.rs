@@ -1,5 +1,4 @@
 use anti_ai_guard::model::ProcessInstance;
-use anti_ai_guard::report::PublicReport;
 use anti_ai_guard::runtime::{
     report,
     session::{self, Clock, Config},
@@ -7,6 +6,7 @@ use anti_ai_guard::runtime::{
     Degradation, Health, Loss, LossReporting, ProcessEvent, ProcessEventKind, ReceiptId,
     SourceError,
 };
+use anti_ai_guard::scan::ScanResult;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -48,7 +48,7 @@ struct Source {
     snapshot_delays: VecDeque<Duration>,
     snapshot_instances: u32,
     rescan_instances: Option<u32>,
-    snapshot_reports: VecDeque<PublicReport>,
+    snapshot_reports: VecDeque<ScanResult>,
     cancel_on_snapshot: Option<u32>,
     cancel_on_poll: Option<Arc<AtomicBool>>,
     events: VecDeque<ProcessEvent>,
@@ -104,7 +104,7 @@ impl EventSource for Source {
             })
             .collect())
     }
-    fn take_snapshot_report(&mut self) -> Option<PublicReport> {
+    fn take_scan(&mut self) -> Option<ScanResult> {
         self.snapshot_reports.pop_front()
     }
     fn stop(&mut self) -> Result<(), SourceError> {
@@ -162,9 +162,9 @@ fn config(seconds: u64, retries: u8) -> Config {
     Config::new(true, seconds, 1, retries).unwrap()
 }
 
-fn snapshot_report(sequence: u64) -> PublicReport {
-    use anti_ai_guard::{model::*, policy, scan::ScanResult};
-    anti_ai_guard::report::project(&ScanResult {
+fn snapshot_report(sequence: u64) -> ScanResult {
+    use anti_ai_guard::{model::*, policy};
+    ScanResult {
         diagnostic: policy::evaluate(Snapshot {
             scan_id: format!("scan-1234-{sequence}"),
             observed_at_ms: sequence,
@@ -182,7 +182,7 @@ fn snapshot_report(sequence: u64) -> PublicReport {
         }),
         metrics: Default::default(),
         location_links: vec![],
-    })
+    }
 }
 
 #[test]

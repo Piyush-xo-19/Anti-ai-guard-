@@ -630,7 +630,7 @@ fn blank_scan_identifiers_are_concerns_and_epoch_zero_is_an_allowed_synthetic_ti
 fn exhaustive_observation_decision_table_preserves_policy_invariants() {
     // Finite equivalence classes, not every possible string: 3 observation/state
     // choices x 3 sources x 7 optional-category/ID choices x 4 evidence classes
-    // x 17 optional approval/completeness patterns x 2 identity strengths = 8568.
+    // x 25 optional approval/completeness patterns x 2 identity strengths = 12600.
     // The expected closure predicate comes from the public decision table, never
     // from calling the implementation's identity/rule helpers. No real catalog.
     let began = std::time::Instant::now();
@@ -655,7 +655,11 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
         }
     }
     let mut rules = vec![(None, false)];
-    for approval in [RuleApproval::Unreviewed, RuleApproval::DiagnosticClosure] {
+    for approval in [
+        RuleApproval::Unreviewed,
+        RuleApproval::DiagnosticClosure,
+        RuleApproval::SessionEvidence,
+    ] {
         for bits in 0..8 {
             rules.push((
                 Some(RuleMatch {
@@ -676,7 +680,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
                     },
                     approval,
                 }),
-                approval == RuleApproval::DiagnosticClosure && bits == 7,
+                approval != RuleApproval::Unreviewed && bits == 7,
             ));
         }
     }
@@ -768,7 +772,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
             }
         }
     }
-    assert_eq!(count, 8568);
+    assert_eq!(count, 12600);
     println!(
         "Evaluated {count} observation classes in {} ms",
         began.elapsed().as_millis()

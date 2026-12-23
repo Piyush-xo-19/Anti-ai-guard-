@@ -13,7 +13,8 @@ pub trait EventSource {
         &mut self,
         cancelled: &std::sync::atomic::AtomicBool,
     ) -> Result<Vec<ProcessInstance>, SourceError>;
-    fn take_snapshot_report(&mut self) -> Option<crate::report::PublicReport> {
+    /// The scan behind the last snapshot, also when that snapshot failed.
+    fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
         None
     }
     fn stop(&mut self) -> Result<(), SourceError>;
@@ -86,7 +87,7 @@ mod windows {
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
         receipt: u64,
-        latest_snapshot: Option<crate::report::PublicReport>,
+        latest_scan: Option<crate::scan::ScanResult>,
     }
 
     impl WmiSource {
@@ -100,7 +101,7 @@ mod windows {
                 input: None,
                 loss: Arc::default(),
                 receipt: 0,
-                latest_snapshot: None,
+                latest_scan: None,
             })
         }
     }
@@ -254,8 +255,8 @@ mod windows {
                 cancelled,
             )
             .map_err(|_| SourceError::Failed)?;
-            self.latest_snapshot = Some(crate::report::project(&result));
-            let snapshot = result.diagnostic.snapshot;
+            let snapshot = result.diagnostic.snapshot.clone();
+            self.latest_scan = Some(result);
             if snapshot.execution != crate::model::ScanExecution::Finished {
                 return Err(
                     if snapshot.coverage.iter().any(|coverage| {
@@ -279,8 +280,8 @@ mod windows {
                 .collect())
         }
 
-        fn take_snapshot_report(&mut self) -> Option<crate::report::PublicReport> {
-            self.latest_snapshot.take()
+        fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
+            self.latest_scan.take()
         }
 
         fn stop(&mut self) -> Result<(), SourceError> {

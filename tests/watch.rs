@@ -1,0 +1,354 @@
+//! Scans and a fake monitor connected to a real saved session. No process is inspected.
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::model::*;
+use anti_ai_guard::runtime::session::{run_observed, Clock, Config};
+use anti_ai_guard::runtime::source::EventSource;
+use anti_ai_guard::runtime::{LossReporting, ProcessEvent, SourceError};
+use anti_ai_guard::scan::ScanResult;
+use anti_ai_guard::session::{OrganizerDecision::*, SessionStatus, Signal};
+use anti_ai_guard::watch::{observe, preflight, running_tools};
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+const PROCESSES: CoverageTarget = CoverageTarget {
+    collector: Collector::ProcessSnapshot,
+    scope: ScopeId(1),
+};
+const INVENTORY: CoverageTarget = CoverageTarget {
+    collector: Collector::InstallationInventory,
+    scope: ScopeId(2),
+};
+
+fn covered(target: CoverageTarget, gaps: Vec<GapReason>) -> CollectorCoverage {
+    CollectorCoverage {
+        target,
+        state: if gaps.is_empty() {
+            CoverageState::Inspected
+        } else {
+            CoverageState::Partial
+        },
+        gaps,
+    }
+}
+
+fn evaluated(coverage: Vec<CollectorCoverage>, observations: Vec<Observation>) -> ScanResult {
+    let scope = |target: CoverageTarget, kind| DeclaredScope {
+        id: target.scope,
+        kind,
+        label: "fixture".into(),
+    };
+    ScanResult {
+        diagnostic: anti_ai_guard::policy::evaluate(Snapshot {
+            scan_id: "scan-1-1".into(),
+            observed_at_ms: 1,
+            platform: Platform {
+                os: OperatingSystem::Windows11,
+                build: None,
+                architecture: Architecture::X64,
+                inspection_mode: InspectionMode::StandardUser,
+            },
+            scopes: vec![
+                scope(PROCESSES, ScopeKind::CurrentSessionProcesses),
+                scope(INVENTORY, ScopeKind::InstallationRoot),
+            ],
+            requested: coverage.iter().map(|entry| entry.target).collect(),
+            execution: ScanExecution::Finished,
+            coverage,
+            observations,
+        }),
+        metrics: Default::default(),
+        location_links: vec![],
+    }
+}
+
+/// A complete scan of processes and installations.
+fn scan(observations: Vec<Observation>) -> ScanResult {
+    let coverage = vec![covered(PROCESSES, vec![]), covered(INVENTORY, vec![])];
+    evaluated(coverage, observations)
+}
+
+/// Found by its name only, unless a rule with this approval matched.
+fn running(approval: Option<RuleApproval>) -> Observation {
+    Observation {
+        scope: PROCESSES.scope,
+        source: ObservationSource::ProcessSnapshot,
+        kind: ObservationKind::Process {
+            instance: ProcessInstance {
+                boot_id: Some("synthetic-boot".into()),
+                pid: 7,
+                start_time: Some(100),
+            },
+            state: ProcessState::AliveAtSnapshot,
+        },
+        identity: IdentityAssessment {
+            tool: Some(ToolIdentity {
+                id: "claude-code".into(),
+                category: ToolCategory::CodingAssistant,
+            }),
+            class: match approval {
+                Some(_) => EvidenceClass::Corroborated,
+                None => EvidenceClass::Candidate,
+            },
+            rule_match: approval.map(|approval| RuleMatch {
+                catalog_version: "fixture".into(),
+                rule_id: "fixture.rule".into(),
+                rule_version: "1".into(),
+                approval,
+            }),
+        },
+    }
+}
+
+fn installed(tool: &str) -> Observation {
+    let mut observation = running(None);
+    observation.scope = INVENTORY.scope;
+    observation.source = ObservationSource::PackageMetadata;
+    observation.kind = ObservationKind::Installation;
+    observation.identity.tool.as_mut().unwrap().id = tool.into();
+    observation
+}
+
+fn verified(name: &str) -> AuditedSession {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("watch-{name}.db"));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("db-journal"));
+    let mut session = AuditedSession::create(&path, "fixture-session").unwrap();
+    for signal in preflight(&scan(vec![])) {
+        assert_eq!(observe(&mut session, signal), None);
+    }
+    session.decide(1, GrantVerification).unwrap();
+    assert_eq!(session.session().status(), SessionStatus::Verified);
+    session
+}
+
+/// Time moves only when the monitor waits. The last scan repeats; without any scan the
+/// snapshot fails.
+struct Fake {
+    now: Rc<Cell<Duration>>,
+    reporting: LossReporting,
+    scans: VecDeque<ScanResult>,
+    latest: Option<ScanResult>,
+}
+impl EventSource for Fake {
+    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+        Ok(self.reporting)
+    }
+    fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+        self.now.set(self.now.get() + wait);
+        Ok(None)
+    }
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+        let scan = self.scans.front().ok_or(SourceError::Failed)?.clone();
+        if self.scans.len() > 1 {
+            self.scans.pop_front();
+        }
+        let observations = scan.diagnostic.snapshot.observations.iter();
+        let instances = observations.filter_map(|observation| match &observation.kind {
+            ObservationKind::Process { instance, .. } => Some(instance.clone()),
+            ObservationKind::Installation => None,
+        });
+        let instances = instances.collect();
+        self.latest = Some(scan);
+        Ok(instances)
+    }
+    fn take_scan(&mut self) -> Option<ScanResult> {
+        self.latest.take()
+    }
+    fn stop(&mut self) -> Result<(), SourceError> {
+        Ok(())
+    }
+}
+struct FakeClock(Rc<Cell<Duration>>);
+impl Clock for FakeClock {
+    fn now(&self) -> Duration {
+        self.0.get()
+    }
+    fn sleep(&mut self, wait: Duration) {
+        self.0.set(self.0.get() + wait);
+    }
+}
+
+/// Four seconds of monitoring with a scan every second.
+fn monitor(
+    reporting: LossReporting,
+    scans: Vec<ScanResult>,
+    cancelled: bool,
+    observe: &mut dyn FnMut(Signal),
+) {
+    let now = Rc::new(Cell::new(Duration::ZERO));
+    let mut source = Fake {
+        now: now.clone(),
+        reporting,
+        scans: scans.into(),
+        latest: None,
+    };
+    let config = Config::new(true, 4, 1, 0).unwrap();
+    let cancelled = AtomicBool::new(cancelled);
+    run_observed(
+        config,
+        &mut source,
+        &mut FakeClock(now),
+        &cancelled,
+        observe,
+    );
+}
+
+#[test]
+fn only_reviewed_session_evidence_confirms_a_tool() {
+    let reviewed = || running(Some(RuleApproval::SessionEvidence));
+    let mut exited = reviewed();
+    let mut without_boot = reviewed();
+    let mut other = reviewed();
+    if let ObservationKind::Process { state, .. } = &mut exited.kind {
+        *state = ProcessState::ExitedDuringEnrichment;
+    }
+    if let ObservationKind::Process { instance, .. } = &mut without_boot.kind {
+        instance.boot_id = None;
+    }
+    other.identity.tool.as_mut().unwrap().category = ToolCategory::Other;
+    for (observation, confirmed) in [
+        (reviewed(), Some(true)),
+        (running(Some(RuleApproval::DiagnosticClosure)), Some(false)),
+        (running(Some(RuleApproval::Unreviewed)), Some(false)),
+        (running(None), Some(false)),
+        (exited, Some(false)),
+        (without_boot, Some(false)),
+        (other, None),
+        (installed("claude-code"), None),
+    ] {
+        let signals = running_tools(&scan(vec![observation.clone()]));
+        assert_eq!(signals.len(), usize::from(confirmed.is_some()));
+        let actual = signals
+            .first()
+            .map(|signal| matches!(signal, Signal::ProhibitedExecution { .. }));
+        assert_eq!(actual, confirmed, "{observation:?}");
+    }
+}
+
+#[test]
+fn a_check_passes_only_after_a_complete_process_scan_without_ai_tools() {
+    let found = || vec![installed("opencode-v1"), installed("codex-cli")];
+    let twice = [found(), found()].concat();
+    let passed = [Signal::PreflightPassed {
+        installed: vec!["codex-cli".into(), "opencode-v1".into()],
+    }];
+    assert_eq!(preflight(&scan(twice.clone())), passed);
+    // The list of installed tools is information, so a gap there blocks nothing.
+    let gap = vec![GapReason::MissingRoot];
+    let coverage = vec![covered(PROCESSES, vec![]), covered(INVENTORY, gap)];
+    assert_eq!(preflight(&evaluated(coverage, twice)), passed);
+
+    let tool = preflight(&scan(vec![running(None)]));
+    assert!(matches!(tool[..], [Signal::AmbiguousExecution { .. }]));
+    let blind = [Signal::MonitoringUnavailable];
+    let partial = covered(PROCESSES, vec![GapReason::ProcessExited]);
+    assert_eq!(preflight(&evaluated(vec![partial], vec![])), blind);
+    let skipped = covered(INVENTORY, vec![]);
+    assert_eq!(preflight(&evaluated(vec![skipped], vec![])), blind);
+}
+
+#[test]
+fn a_running_tool_alerts_the_participant_and_the_organizers() {
+    for (name, approval, words, cause, status) in [
+        (
+            "by-name",
+            None,
+            "A program that looks like claude-code is running.",
+            "AmbiguousExecution",
+            "ActionRequired",
+        ),
+        (
+            "reviewed",
+            Some(RuleApproval::SessionEvidence),
+            "claude-code is running. AI tools are not allowed",
+            "ProhibitedExecution",
+            "Suspended",
+        ),
+    ] {
+        let mut session = verified(name);
+        let scans = vec![scan(vec![]), scan(vec![running(approval)])];
+        let mut alerts = Vec::new();
+        monitor(LossReporting::Observable, scans, false, &mut |signal| {
+            alerts.extend(observe(&mut session, signal));
+        });
+        // Several scans saw the tool. The second alert is the end of the monitor.
+        assert_eq!(alerts.len(), 2, "{alerts:?}");
+        assert!(alerts[0].starts_with(words), "{alerts:?}");
+        assert!(alerts[1].starts_with("Monitoring is not working."));
+
+        let sent = anti_ai_guard::sync::message(&session);
+        let sent: serde_json::Value = serde_json::from_str(&sent).unwrap();
+        // After the preflight and the grant come the same two alerts.
+        assert_eq!(sent["changes"].as_array().unwrap().len(), 4);
+        assert_eq!(sent["changes"][2]["cause"], cause);
+        assert_eq!(sent["changes"][2]["status"], status);
+        assert_eq!(sent["changes"][2]["alert"], true);
+        assert_eq!(sent["changes"][3]["alert"], true);
+    }
+}
+
+#[test]
+fn a_session_never_stays_verified_without_a_working_monitor() {
+    let clean = || vec![scan(vec![])];
+    let lost = "Monitoring is not working. Your session is flagged. \
+                An organizer will come to you.";
+    let stopped = "You stopped monitoring. You are not verified. Run the check again, \
+                   or ask an organizer for help.";
+    for (name, reporting, scans, cancelled, expected) in [
+        ("failed", LossReporting::Observable, vec![], false, lost),
+        ("unsure", LossReporting::Unknown, clean(), false, lost),
+        ("ended", LossReporting::Observable, clean(), false, lost),
+        ("stopped", LossReporting::Observable, clean(), true, stopped),
+    ] {
+        let mut session = verified(name);
+        let mut alerts = Vec::new();
+        monitor(reporting, scans, cancelled, &mut |signal| {
+            alerts.extend(observe(&mut session, signal));
+        });
+        assert_eq!(alerts, [expected], "{name}");
+        assert_ne!(session.session().status(), SessionStatus::Verified);
+    }
+}
+
+#[test]
+fn a_tool_that_keeps_running_is_flagged_again_after_a_reinstatement() {
+    let mut session = verified("reinstated");
+    let mut alerts = 0;
+    let scans = vec![scan(vec![running(Some(RuleApproval::SessionEvidence))])];
+    monitor(LossReporting::Observable, scans, false, &mut |signal| {
+        let tool = matches!(signal, Signal::ProhibitedExecution { .. });
+        if observe(&mut session, signal).is_some() && tool {
+            alerts += 1;
+            if alerts == 1 {
+                let revision = session.session().revision();
+                session.decide(revision, Reinstate).unwrap();
+            }
+        }
+    });
+    assert_eq!(alerts, 2);
+}
+
+#[test]
+fn the_participant_is_told_when_the_record_cannot_be_saved() {
+    let mut session = verified("unsaved");
+    let too_big = Signal::AmbiguousExecution {
+        tool_id: "x".repeat(2 << 20),
+        rule_id: "fixture.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 7,
+            start_time: None,
+        },
+    };
+    assert_eq!(
+        observe(&mut session, too_big).as_deref(),
+        Some(
+            "The session record cannot be saved. Your session is flagged. An organizer will \
+             come to you."
+        )
+    );
+}
