@@ -1,7 +1,7 @@
 # M4 plan: session and audit
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 and M4.2 are implemented as library modules with synthetic tests.
+State: M4.1 to M4.3 are implemented as library modules with synthetic tests.
 Nothing in the CLI uses them, and reports still say eligibility is NotIssued.
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
@@ -19,7 +19,7 @@ enrollment, leases and the organizer screen belong to M5.
 | --- | --- | --- |
 | M4.1 | Pure session state machine | **Implemented.** Published transitions, suspension that only an organizer decision clears, stale decisions rejected, repeats suppressed without hiding new launches |
 | M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
-| M4.3 | Alerts for participant and organizers | A flag alerts both; installed tools are information only; repeats do not alert again |
+| M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
 | M4.4 | Synchronization contract | Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
 | M4.5 | Connect the monitor to the session | Reviewed session evidence reaches the controller; candidates can only request review; monitoring loss is visible |
 
@@ -59,9 +59,10 @@ audit record and the outbox entry, so they are always saved together.
 | The organizers confirm a revision | Everything up to it leaves the outbox. An unknown or repeated revision is ignored |
 
 A row holds the revision, time, status and cause. For tool evidence it also
-holds the rule ID, boot token, PID and process start time. It holds no path,
-file name, user name or command line. The boot token stays on the device, so
-M4.4 must leave it out of its messages.
+holds the tool ID, rule ID, boot token, PID and process start time. A passed
+preflight lists the AI tools that are installed but not running. No row holds a
+path, file name, user name or command line. The boot token stays on the device,
+so M4.4 must leave it out of its messages.
 
 Limits:
 
@@ -78,3 +79,33 @@ Limits:
 Still open (V1-D07): how long a log is kept, who may read it, and when it is
 deleted after the event. Deleting a session's record means deleting its file and
 the `-journal` file beside it. Nothing deletes them today.
+
+## M4.3 rules
+
+An alert always goes to the participant and the organizers together. Everything
+else is information.
+
+| Change | Alert |
+| --- | --- |
+| First sign of a tool, ambiguous or confirmed | Yes |
+| A tool confirmed after it was only ambiguous | Yes |
+| More processes of a tool that was already reported | No. They are saved as evidence |
+| Monitoring loss or audit loss | Yes, once until the session is cleared |
+| Lease expired, participant stopped, or agent restarted | Only when it ends a Verified session |
+| Preflight passed, with the list of installed tools | No |
+| Organizer decisions | No |
+
+A session is cleared when it returns to Not Verified. A tool that is still
+running after that alerts again.
+
+One alert per tool matters because a single app can start many processes. The
+Claude desktop app ran eight during the
+[NEG-02 trial](test-cases/runs/2026-12-23-neg-02-node-npm.md).
+
+The organizers get the saved change itself, marked as an alert or not. The
+participant's wording is in `src/alert.rs`. It says what was seen and what to do
+next, and never that anyone cheated.
+
+If a change cannot be saved, the caller gets an error instead of a change. M4.5
+must then tell the participant, and the M4.4 status message must tell the
+organizers, because the outbox cannot.
