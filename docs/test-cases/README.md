@@ -19,7 +19,7 @@ the sync contract.
 | 2026-12-23 | [M4.4 sync contract](runs/2026-12-23-m4-4-sync-contract.md) | Message contract PASS against a stand-in for the organizers; no network or server exists yet |
 | 2026-12-23 | [M4.3 alert rules](runs/2026-12-23-m4-3-alerts.md) | Alert rules and participant wording PASS with synthetic changes; nothing is shown or sent yet |
 | 2026-12-23 | [M4.2 audit log](runs/2026-12-23-m4-2-audit-log.md) | Nine tests on real database files PASS, including a killed writer; full disk and power cut not run |
-| 2026-12-23 | [M4.1 session state](runs/2026-12-23-m4-1-session-state.md) | 13 synthetic session tests PASS after two fixes; not connected to any detection |
+| 2026-12-23 | [M4.1 session state](runs/2026-12-23-m4-1-session-state.md) | 13 synthetic session tests PASS after the review fixes; not connected to any detection |
 | 2026-12-23 | [NEG-02 full-session Node/npm rerun](runs/2026-12-23-neg-02-node-npm.md) | Two of two attempts PASS with complete coverage; other NEG-02 tools not run |
 | 2026-12-20 | [Protected app image](runs/2026-12-20-protected-image.md) | Denied app image no longer makes the session scan Partial |
 | 2026-12-12 | [Repository audit and regressions](runs/2026-12-12-project-audit.md) | Windows fixtures, monitor boundary checks, process identity and synthetic evidence validation |
