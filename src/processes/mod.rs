@@ -192,7 +192,7 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
         ],
     ),
 ];
-fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
+pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
     KNOWN_TOOLS
         .iter()
         .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))

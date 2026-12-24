@@ -230,6 +230,10 @@ pub fn run_observed(
 
             phase = FailurePhase::Observation;
             let poll = source.poll(Duration::from_millis(100).min(deadline.saturating_sub(now)));
+            // Taken before the deadline check: what started was seen in time.
+            for signal in source.take_signals() {
+                observe(signal);
+            }
             let received_at = clock.now();
             if stopped(received_at) {
                 break;

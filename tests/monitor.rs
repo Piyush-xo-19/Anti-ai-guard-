@@ -7,6 +7,7 @@ use anti_ai_guard::runtime::{
     SourceError,
 };
 use anti_ai_guard::scan::ScanResult;
+use anti_ai_guard::session::Signal;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -55,6 +56,7 @@ struct Source {
     final_event_at: Option<Duration>,
     tick_after_event: Duration,
     shutdown_loss: Option<Loss>,
+    findings: Vec<Signal>,
 }
 impl EventSource for Source {
     fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
@@ -104,6 +106,9 @@ impl EventSource for Source {
             })
             .collect())
     }
+    fn take_signals(&mut self) -> Vec<Signal> {
+        std::mem::take(&mut self.findings)
+    }
     fn take_scan(&mut self) -> Option<ScanResult> {
         self.snapshot_reports.pop_front()
     }
@@ -148,6 +153,7 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             final_event_at: None,
             tick_after_event: Duration::ZERO,
             shutdown_loss: None,
+            findings: Vec::new(),
         },
         FakeClock {
             time,
@@ -297,6 +303,7 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
 #[test]
 fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration() {
     assert!(anti_ai_guard::runtime::source::WmiSource::new(false).is_err());
+    assert!(anti_ai_guard::runtime::etw::EtwSource::new(false).is_err());
     use anti_ai_guard::{parse_args, Command};
     let args = [
         "monitor",
@@ -352,6 +359,30 @@ fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it()
         assert_eq!(source.stops, 1);
         assert!(!report::project(&result).complete);
     }
+}
+
+#[test]
+fn what_an_event_shows_is_handed_on_without_a_scan() {
+    let (mut source, mut clock, cancel) = setup();
+    let finding = Signal::AmbiguousExecution {
+        tool_id: "fixture.tool".into(),
+        rule_id: "fixture.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 42,
+            start_time: None,
+        },
+    };
+    source.findings = vec![finding.clone()];
+    let mut seen = Vec::new();
+    session::run_observed(
+        config(1, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| seen.push(signal),
+    );
+    assert_eq!(seen, [finding, Signal::MonitoringEnded]);
 }
 
 #[test]

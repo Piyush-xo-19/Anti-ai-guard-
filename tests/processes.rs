@@ -1,7 +1,9 @@
 #![cfg(windows)]
 //! Controlled self-built process fixture only; no genuine assistant is launched.
+use anti_ai_guard::runtime::etw::EtwSource;
 use anti_ai_guard::runtime::source::{EventSource, WmiSource};
-use anti_ai_guard::runtime::{ProcessEventKind, SourceError};
+use anti_ai_guard::runtime::{LossReporting, ProcessEventKind, SourceError};
+use anti_ai_guard::session::Signal;
 use anti_ai_guard::{model::*, processes::*};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -101,6 +103,69 @@ fn live_events_include_a_known_program_where_windows_allows_them() {
         "no stop event of a program that ran before"
     );
     source.stop().unwrap();
+}
+
+#[test]
+fn traced_events_identify_known_programs_where_windows_allows_them() {
+    let _trial = PROCESS_TRIAL.lock().unwrap();
+    let mut source = EtwSource::new(true).unwrap();
+    match source.start(Duration::from_secs(60)) {
+        Ok(reporting) => assert_eq!(reporting, LossReporting::Observable),
+        Err(error) => {
+            // Windows gives these events to administrators only, and CI runs as one.
+            assert_eq!(error, SourceError::AccessDenied);
+            assert!(std::env::var_os("CI").is_none(), "CI must check this");
+            return;
+        }
+    }
+    let arrives = |source: &mut EtwSource, kind, pid| {
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until {
+            let event = source.poll(Duration::from_millis(100)).unwrap();
+            if let Some(event) = event.filter(|e| e.kind == kind && e.instance.pid == pid) {
+                return event.instance;
+            }
+        }
+        panic!("no {kind:?} event of {pid}");
+    };
+    // This program ends before any scan can see it.
+    let short = start_copy(false, "jan", "jan-cli.exe");
+    let short_pid = short.child.id();
+    drop(short);
+    let fixture = start_copy(false, "koboldcpp", "koboldcpp-nocuda.exe");
+    let pid = fixture.child.id();
+    let short_start = arrives(&mut source, ProcessEventKind::Started, short_pid);
+    arrives(&mut source, ProcessEventKind::Stopped, short_pid);
+    let started = arrives(&mut source, ProcessEventKind::Started, pid);
+    let findings = source.take_signals();
+    assert!(findings.iter().any(|signal| matches!(signal,
+        Signal::AmbiguousExecution { tool_id, instance, .. }
+            if tool_id == "jan" && instance == &short_start)));
+    // A scan identifies the running program the same way as its event did.
+    let _ = source.snapshot(&AtomicBool::new(false));
+    let scan = source.take_scan().unwrap();
+    assert!(scan
+        .diagnostic
+        .snapshot
+        .observations
+        .iter()
+        .any(|observation| {
+            matches!(&observation.kind,
+            ObservationKind::Process { instance, .. } if instance == &started)
+        }));
+    drop(fixture);
+    arrives(&mut source, ProcessEventKind::Stopped, pid);
+    // A second monitor takes the session over, and the first one notices.
+    let mut second = EtwSource::new(true).unwrap();
+    second.start(Duration::from_secs(60)).unwrap();
+    let until = Instant::now() + Duration::from_secs(20);
+    while source.poll(Duration::from_millis(100)).is_ok() {
+        assert!(Instant::now() < until, "the lost session was not noticed");
+    }
+    source.stop().unwrap();
+    // Cleaning up the first one left the second one's session alone.
+    second.poll(Duration::from_millis(100)).unwrap();
+    second.stop().unwrap();
 }
 
 fn controlled_candidate(padded: bool, tool: &str) {
