@@ -1,8 +1,11 @@
 use anti_ai_guard::organizer::Organizer;
-use anti_ai_guard::screen;
-use anti_ai_guard::{parse_args, Command, OrganizerOptions, OutputFormat, HELP, VERSION};
+use anti_ai_guard::{connection, screen};
+use anti_ai_guard::{
+    parse_args, Command, EnrollOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
+};
 use std::io::{self, Write};
 use std::net::TcpListener;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 fn main() -> ExitCode {
@@ -10,6 +13,7 @@ fn main() -> ExitCode {
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
         Ok(Command::Organizer(options)) => return organizer(options),
+        Ok(Command::Enroll(options)) => return enroll(options),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = anti_ai_guard::runtime::source::WmiSource::new(true)
@@ -67,22 +71,48 @@ fn main() -> ExitCode {
     ExitCode::from(exit)
 }
 
+fn fail(message: &str) -> ExitCode {
+    let _ = writeln!(io::stderr(), "error: {message}");
+    ExitCode::from(2)
+}
+
+const NO_DATABASE: &str = "could not open the event database. --new starts one, and only one \
+                           program can use it at a time";
+
+fn database(path: &Path, new: bool) -> Option<Organizer> {
+    let database = if new {
+        Organizer::create(path)
+    } else {
+        Organizer::open(path)
+    };
+    database.ok()
+}
+
+/// Adds a participant and writes the file that their laptop needs.
+fn enroll(options: EnrollOptions) -> ExitCode {
+    let Some(mut database) = database(&options.database, options.new) else {
+        return fail(NO_DATABASE);
+    };
+    match connection::enroll(&mut database, options.address, &options.out) {
+        Ok(id) => {
+            let _ = writeln!(
+                io::stdout(),
+                "Enrolled {id}. Give the join file to that participant only: whoever has it \
+                 can report as them."
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            fail("the join file exists already; choose another name")
+        }
+        Err(_) => fail("could not write the join file"),
+    }
+}
+
 /// Serves the organizers' screen until the program is stopped.
 fn organizer(options: OrganizerOptions) -> ExitCode {
-    let fail = |message: &str| {
-        let _ = writeln!(io::stderr(), "error: {message}");
-        ExitCode::from(2)
-    };
-    let database = if options.new {
-        Organizer::create(&options.database)
-    } else {
-        Organizer::open(&options.database)
-    };
-    let Ok(database) = database else {
-        return fail(
-            "could not open the event database. --new starts one, and only one \
-             organizer can use it at a time",
-        );
+    let Some(database) = database(&options.database, options.new) else {
+        return fail(NO_DATABASE);
     };
     let Ok(listener) = TcpListener::bind(("127.0.0.1", options.port)) else {
         return fail("the port is in use; choose another with --port");
@@ -95,7 +125,23 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
         io::stdout(),
         "Organizer screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop."
     );
-    match screen::serve(listener, Arc::new(Mutex::new(database)), key) {
+    let database = Arc::new(Mutex::new(database));
+    if let Some(address) = options.listen {
+        let Ok(laptops) = TcpListener::bind(address) else {
+            return fail("could not listen there; give this computer's address on the network");
+        };
+        let shared = database.clone();
+        std::thread::spawn(move || {
+            if connection::serve(laptops, shared).is_err() {
+                let _ = writeln!(io::stderr(), "error: no laptop can connect");
+            }
+        });
+        let _ = writeln!(
+            io::stdout(),
+            "Laptops connect to {address}. If Windows asks, allow it on private networks only."
+        );
+    }
+    match screen::serve(listener, database, key) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => fail("the screen stopped working"),
     }

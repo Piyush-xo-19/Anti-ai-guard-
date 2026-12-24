@@ -9,8 +9,10 @@ use crate::organizer::Organizer;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
 use serde::{Deserialize, Serialize};
+use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -48,6 +50,15 @@ struct Hello {
 }
 
 impl Join {
+    /// Reads the file that `enroll` wrote.
+    pub fn read(path: &Path) -> io::Result<Self> {
+        let mut text = String::new();
+        std::fs::File::open(path)?
+            .take(16 * 1024)
+            .read_to_string(&mut text)?;
+        serde_json::from_str(&text).map_err(invalid)
+    }
+
     pub fn new(address: SocketAddr, session_id: String, token: String, certificate: &[u8]) -> Self {
         Self {
             version: VERSION,
@@ -60,6 +71,25 @@ impl Join {
                 .collect(),
         }
     }
+}
+
+/// Enrolls one more laptop and writes its join file, which must not exist yet. Returns
+/// the new participant's ID.
+pub fn enroll(organizer: &mut Organizer, address: SocketAddr, out: &Path) -> io::Result<String> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(out)?;
+    let written = (|| {
+        let id = format!("laptop-{}", &crate::screen::new_key()?[..8]);
+        let (certificate, _) = organizer.identity().map_err(invalid)?;
+        let token = organizer.enroll(&id).map_err(invalid)?;
+        let join = Join::new(address, id.clone(), token, &certificate);
+        serde_json::to_writer_pretty(&mut file, &join)?;
+        io::Result::Ok(id)
+    })();
+    if written.is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(out);
+    }
+    written
 }
 
 /// A new certificate and private key for one event, both DER.

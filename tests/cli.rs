@@ -189,6 +189,30 @@ fn the_organizer_screen_needs_a_database_and_never_starts_one_unasked() {
 }
 
 #[test]
+fn enrolling_needs_an_address_that_a_laptop_can_reach() {
+    let all = ["enroll", "--database", "event.db", "--out", "join.json"];
+    for extra in [
+        vec![],
+        vec!["--address", "0.0.0.0:8471"],
+        vec!["--address", "192.168.1.5"],
+        vec!["--address", "192.168.1.5:0"],
+        vec!["--address", "organizer.local:8471"],
+        vec!["--address", "192.168.1.5:8471", "--listen"],
+    ] {
+        let args: Vec<_> = all.iter().copied().chain(extra).collect();
+        assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+    }
+    let args = [
+        "organizer",
+        "--database",
+        "event.db",
+        "--listen",
+        "everyone",
+    ];
+    assert_eq!(run(&args).status.code(), Some(2));
+}
+
+#[test]
 fn opted_in_path_errors_are_specific_and_never_echo_entries() {
     let separator = if cfg!(windows) { ';' } else { ':' };
     let root = if cfg!(windows) {

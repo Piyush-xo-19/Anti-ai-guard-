@@ -7,8 +7,9 @@ use anti_ai_guard::connection::{serve, Client, Join};
 use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use support::{new_log, Folder};
@@ -114,4 +115,49 @@ fn a_stranger_gets_no_reply_and_stores_nothing() {
     join.version = 1;
     join.certificate = "not hex".into();
     assert!(Client::new(&join).is_err());
+}
+
+#[test]
+fn the_commands_enroll_a_laptop_and_take_its_message() {
+    let (_folder, log) = new_log();
+    let database = log.with_file_name("event.db");
+    let file = log.with_file_name("join.json");
+    // Free ports on this computer only, so that Windows has nothing to ask about.
+    let free = || {
+        TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+    };
+    let (laptops, screen) = (free(), free().port());
+    let command = |name: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"));
+        command.arg(name).arg("--database").arg(&database);
+        command
+    };
+    let address = laptops.to_string();
+    let enroll = || {
+        let mut command = command("enroll");
+        command.args(["--address", &address, "--out"]).arg(&file);
+        command
+    };
+    let enrolled = enroll().arg("--new").output().unwrap();
+    assert!(enrolled.status.success(), "{enrolled:?}");
+    // A join file is never written over.
+    assert_eq!(enroll().output().unwrap().status.code(), Some(2));
+
+    let mut organizer = command("organizer")
+        .args(["--port", &screen.to_string(), "--listen", &address])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(organizer.stdout.take().unwrap()).lines();
+    // Laptops can connect once the screen's address is printed.
+    let ready = lines.any(|line| line.unwrap().starts_with("Organizer screen:"));
+    let join = Join::read(&file).unwrap();
+    let laptop = AuditedSession::create(&log, &join.session_id).unwrap();
+    let reply = Client::new(&join).unwrap().exchange(&message(&laptop));
+    organizer.kill().unwrap();
+    organizer.wait().unwrap();
+    assert!(ready && reply.unwrap().contains(&join.session_id));
 }
