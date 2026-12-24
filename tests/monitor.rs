@@ -46,6 +46,7 @@ struct Source {
     stops: u32,
     scans: u32,
     cleanup_failed: bool,
+    stop_takes: Duration,
     snapshot_delays: VecDeque<Duration>,
     snapshot_instances: u32,
     rescan_instances: Option<u32>,
@@ -114,6 +115,7 @@ impl EventSource for Source {
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         self.stops += 1;
+        self.time.set(self.time.get() + self.stop_takes);
         if self.cleanup_failed {
             Err(SourceError::Failed)
         } else {
@@ -143,6 +145,7 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             stops: 0,
             scans: 0,
             cleanup_failed: false,
+            stop_takes: Duration::ZERO,
             snapshot_delays: VecDeque::new(),
             snapshot_instances: 1,
             rescan_instances: None,
@@ -594,17 +597,21 @@ fn a_failure_as_the_run_ends_is_still_a_loss() {
     let (mut source, mut clock, cancel) = setup();
     source.snapshot_delays.push_back(Duration::from_millis(950));
     source.poll_errors.push_back(SourceError::Failed);
-    let mut signals = Vec::new();
+    source.stop_takes = Duration::from_secs(2);
+    let time = source.time.clone();
+    let mut lost_at = None;
     let result = session::run_observed(
         config(1, 0),
         &mut source,
         &mut clock,
         &cancel,
-        &mut |signal| signals.push(signal),
+        &mut |signal| {
+            if signal == Signal::MonitoringUnavailable {
+                lost_at.get_or_insert(time.get());
+            }
+        },
     );
     assert!(result.unavailable);
-    assert!(
-        signals.contains(&Signal::MonitoringUnavailable),
-        "{signals:?}"
-    );
+    // The session does not wait for the source to stop.
+    assert!(lost_at.unwrap() < Duration::from_secs(2), "{lost_at:?}");
 }
