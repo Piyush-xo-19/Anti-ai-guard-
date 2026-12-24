@@ -35,6 +35,18 @@ impl Config {
             retries,
         })
     }
+    /// A whole event, watched in one run. The diagnostic monitor command stays bounded
+    /// to an hour.
+    pub fn for_event(consent: bool, seconds: u64) -> Result<Self, crate::ArgumentError> {
+        if !consent || !(1..=24 * 3600).contains(&seconds) {
+            return Err(crate::ArgumentError::Unsupported);
+        }
+        Ok(Self {
+            duration: Duration::from_secs(seconds),
+            rescan: Duration::from_secs(10),
+            retries: 3,
+        })
+    }
     pub fn duration(&self) -> Duration {
         self.duration
     }

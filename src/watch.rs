@@ -107,7 +107,7 @@ pub fn reopen(path: &Path, id: &str) -> Result<(AuditedSession, Option<String>),
 
 /// Nothing was saved, so there is no change to show. The organizers see the failure in
 /// the next message.
-fn unsaved(session: &AuditedSession) -> String {
+pub(crate) fn unsaved(session: &AuditedSession) -> String {
     let status = session.session().status();
     participant_text(&Transition {
         revision: session.session().revision(),
