@@ -88,12 +88,13 @@ unknown field, or names another version or session.
    revision jumps, changes are missing: store it and show the gap. If the revision
    is already stored, ignore an equal change. A different one means that the
    laptop's log was changed: show that too.
-3. Confirm a revision only after storing it. The agent repeats unconfirmed changes
-   and never sends confirmed ones again.
+3. Confirm a revision only after storing it, and nothing past the last change of a
+   message that carries changes. The agent repeats unconfirmed changes and never
+   sends confirmed ones again.
 4. Messages can arrive late. Take the status from the one with the highest
    `revision`. For equal revisions, `log_failed: true` is the newer one. If the
-   revision stays below the last stored one, part of the laptop's log is gone:
-   show that, and do not trust the status.
+   revision stays below the last stored one for 10 seconds, part of the laptop's
+   log is gone: show that, and do not trust the status.
 5. Repeat a decision until a change with it arrives or the revision moves on. A
    repeated decision is harmless, because the agent rejects an old revision.
 6. Silence is not good news. A status must expire when messages stop.

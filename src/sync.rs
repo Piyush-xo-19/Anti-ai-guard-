@@ -117,7 +117,8 @@ pub fn message(session: &AuditedSession) -> String {
 }
 
 /// Applies a reply and returns what became of the decision in it, if there was one.
-/// The caller must have authenticated the organizers.
+/// The caller must have authenticated the organizers. After `SyncError::Audit` the
+/// acknowledgment can already be saved; applying the reply again is harmless.
 pub fn receive(session: &mut AuditedSession, reply: &str) -> Result<Option<Outcome>, SyncError> {
     if reply.len() > MAX_REPLY_BYTES {
         return Err(SyncError::Rejected);
