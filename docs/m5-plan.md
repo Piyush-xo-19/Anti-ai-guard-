@@ -1,9 +1,9 @@
 # M5 plan: organizer workflow
 
 Updated: 2026-12-24 (Asia/Calcutta)
-State: M5.1 (the organizers' store) and M5.4 (live events) are implemented and not yet
-used by the CLI. Nothing listens on a network, and there is no screen or participant
-command yet.
+State: M5.1 (the organizers' store), M5.3 (the organizers' screen) and M5.4 (live
+events) are implemented. Nothing listens on a network, and there is no command for a
+participant yet, so no laptop can send anything.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -29,7 +29,7 @@ A full test from start to end is possible only after M5.5.
 | --- | --- | --- |
 | M5.1 | The organizers' store and rules | **Implemented.** Messages of the real agent code are stored, confirmed and judged; only fitting decisions are offered |
 | M5.2 | Enrollment and encrypted connection | One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
-| M5.3 | Organizer screen | A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions |
+| M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
 | M5.5 | Participant command | Check, watch, send and show alerts, from start to end on two computers |
 
@@ -51,6 +51,26 @@ in `src/organizer.rs`.
 
 Each event has one SQLite file. It holds what the messages hold, and the decisions
 with their time. More than 20,000 stored changes for one participant are refused.
+
+## M5.3 rules
+
+`anti-ai-guard organizer --database PATH [--new] [--port N]` serves the screen of one
+event and prints its address. `--new` starts the event's database; without it the file
+must exist. The code is in `src/screen.rs`.
+
+| Situation | Result |
+| --- | --- |
+| A request from this computer with the key in the address | The page |
+| No key or a wrong one, or an address under another name | Refused |
+| A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
+| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it |
+| A decision from a page that is out of date | Not taken, and the page says so |
+| Text from a laptop | Shown as text, never as part of the page |
+
+The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only.
+The key changes each time the organizer command starts; anyone who can read this
+computer's screen or browser history can use it until then. Times are the laptop's
+clock, in UTC.
 
 ## M5.4 rules
 
