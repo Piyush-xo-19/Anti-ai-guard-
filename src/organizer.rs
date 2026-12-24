@@ -1,8 +1,9 @@
 //! The organizers' side of the sync contract: what every laptop reported, what that
 //! means now, and the decisions waiting to go back.
 //!
-//! The rules are in docs/sync-contract-v1.md. Nothing here listens on a network. The
-//! caller must encrypt the connection and know which enrolled session it belongs to.
+//! The rules are in docs/sync-contract-v1.md. Nothing here listens on a network:
+//! `connection` does, and passes on a message only for the laptop that holds the
+//! session's token.
 //! A message is still a claim from the participant's own laptop, not proof.
 
 use crate::audit::{cause_name, status_from_name};
@@ -48,8 +49,10 @@ const SCHEMA: &str = "
         gap INTEGER NOT NULL DEFAULT 0,
         altered INTEGER NOT NULL DEFAULT 0,
         decision TEXT,
-        decision_revision INTEGER
+        decision_revision INTEGER,
+        token TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE identity (certificate BLOB NOT NULL, key BLOB NOT NULL) STRICT;
     CREATE TABLE change (
         session_id TEXT NOT NULL,
         revision INTEGER NOT NULL,
@@ -69,7 +72,7 @@ const SCHEMA: &str = "
         revision INTEGER NOT NULL,
         action TEXT NOT NULL
     ) STRICT;
-    PRAGMA user_version = 1;";
+    PRAGMA user_version = 2;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -161,8 +164,10 @@ impl Organizer {
         if db.pragma_query_value(None, "schema_version", |row| row.get::<_, u32>(0))? != 0 {
             return Err(OrganizerError::Storage);
         }
+        let identity = crate::connection::new_identity().map_err(|_| OrganizerError::Storage)?;
         let setup = db.transaction()?;
         setup.execute_batch(SCHEMA)?;
+        setup.execute("INSERT INTO identity VALUES (?1, ?2)", identity)?;
         setup.commit()?;
         Ok(Self { db })
     }
@@ -170,22 +175,53 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 2 {
             return Err(OrganizerError::Storage);
         }
         Ok(Self { db })
     }
 
-    /// Adds a participant. The ID must be random, not a name.
-    pub fn enroll(&mut self, session_id: &str) -> Result<(), OrganizerError> {
+    /// Adds a participant and returns their new secret token. The ID must be random, not
+    /// a name.
+    pub fn enroll(&mut self, session_id: &str) -> Result<String, OrganizerError> {
         if session_id.is_empty() || session_id.len() > MAX_ID_BYTES {
             return Err(OrganizerError::Rejected);
         }
+        let token = crate::screen::new_key().map_err(|_| OrganizerError::Storage)?;
         let added = self.db.execute(
-            "INSERT OR IGNORE INTO session (id) VALUES (?1)",
-            [session_id],
+            "INSERT OR IGNORE INTO session (id, token) VALUES (?1, ?2)",
+            [session_id, &token],
         )?;
-        (added == 1).then_some(()).ok_or(OrganizerError::Rejected)
+        (added == 1)
+            .then_some(token)
+            .ok_or(OrganizerError::Rejected)
+    }
+
+    /// Whether `token` is the one in this participant's join file.
+    pub fn knows(&self, session_id: &str, token: &str) -> Result<bool, OrganizerError> {
+        let stored: Option<String> = self
+            .db
+            .query_row(
+                "SELECT token FROM session WHERE id = ?1",
+                [session_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        // Compares every byte, so that timing does not show how much matched.
+        Ok(stored.is_some_and(|stored| {
+            let pairs = stored.bytes().zip(token.bytes());
+            stored.len() == token.len() && pairs.fold(0, |differ, (a, b)| differ | (a ^ b)) == 0
+        }))
+    }
+
+    /// The event's certificate and private key, both DER.
+    pub fn identity(&self) -> Result<(Vec<u8>, Vec<u8>), OrganizerError> {
+        let identity = self
+            .db
+            .query_row("SELECT certificate, key FROM identity", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        Ok(identity)
     }
 
     /// Stores a message from the laptop enrolled as `session_id`, and returns the

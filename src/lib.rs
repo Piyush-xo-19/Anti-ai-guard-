@@ -7,6 +7,7 @@ pub mod audit;
 mod boot;
 pub mod cancellation;
 mod catalog;
+pub mod connection;
 pub mod inventory;
 #[cfg(all(windows, test))]
 mod lab;

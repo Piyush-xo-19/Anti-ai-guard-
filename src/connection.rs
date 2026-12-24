@@ -1,0 +1,253 @@
+//! The encrypted connection between one participant's laptop and the organizer's
+//! computer, and the join file that sets it up.
+//!
+//! TLS 1.3 only. The laptop trusts only this event's certificate, so no other computer
+//! can pose as the organizer. The organizer knows each laptop by the secret token in its
+//! join file. Each exchange is one connection: the hello and one message, then the reply.
+
+use crate::organizer::Organizer;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
+use serde::{Deserialize, Serialize};
+use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// The name in every event's certificate. The laptop connects to an address and checks
+/// this name, so the certificate does not depend on the network.
+const NAME: &str = "anti-ai-guard.organizer";
+const MAX_HELLO_BYTES: usize = 512;
+const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+const MAX_REPLY_BYTES: usize = 4096;
+const MAX_OPEN: usize = 64;
+/// How long one exchange may take in all.
+const PATIENCE: Duration = Duration::from_secs(10);
+const VERSION: u32 = 1;
+
+/// What one participant needs to reach the organizer. Anyone who has it can report as
+/// that participant.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Join {
+    pub version: u32,
+    /// The organizer's computer on the event's network.
+    pub address: SocketAddr,
+    pub session_id: String,
+    pub token: String,
+    /// The event's certificate, as hex.
+    pub certificate: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Hello {
+    session_id: String,
+    token: String,
+}
+
+impl Join {
+    pub fn new(address: SocketAddr, session_id: String, token: String, certificate: &[u8]) -> Self {
+        Self {
+            version: VERSION,
+            address,
+            session_id,
+            token,
+            certificate: certificate
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        }
+    }
+}
+
+/// A new certificate and private key for one event, both DER.
+pub fn new_identity() -> Result<(Vec<u8>, Vec<u8>), rcgen::Error> {
+    let made = rcgen::generate_simple_self_signed(vec![NAME.to_owned()])?;
+    Ok((made.cert.der().to_vec(), made.signing_key.serialize_der()))
+}
+
+fn invalid<E>(_: E) -> io::Error {
+    io::ErrorKind::InvalidData.into()
+}
+
+// shortcut: rustls marks the ring provider deprecated because it lacks post-quantum key
+// exchange. Its other provider needs more build tools. Change when an event's traffic
+// must stay secret for years.
+#[allow(deprecated)]
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// A connection that fails once its time is up, however slowly the other side sends.
+struct Timed {
+    stream: TcpStream,
+    deadline: Instant,
+}
+
+impl Timed {
+    fn new(stream: TcpStream) -> io::Result<Self> {
+        stream.set_write_timeout(Some(PATIENCE))?;
+        Ok(Self {
+            stream,
+            deadline: Instant::now() + PATIENCE,
+        })
+    }
+}
+
+impl Read for Timed {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buffer)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.stream.write(buffer)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// One part of an exchange: its length, then its bytes.
+fn send(stream: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
+    let length = u32::try_from(bytes.len()).map_err(invalid)?;
+    stream.write_all(&length.to_be_bytes())?;
+    stream.write_all(bytes)
+}
+
+fn take(stream: &mut impl Read, max: usize) -> io::Result<String> {
+    let mut length = [0; 4];
+    stream.read_exact(&mut length)?;
+    let length = u32::from_be_bytes(length) as usize;
+    if length > max {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = vec![0; length];
+    stream.read_exact(&mut bytes)?;
+    String::from_utf8(bytes).map_err(invalid)
+}
+
+/// The laptop's side of the connection.
+pub struct Client {
+    config: Arc<ClientConfig>,
+    address: SocketAddr,
+    hello: String,
+}
+
+impl Client {
+    pub fn new(join: &Join) -> io::Result<Self> {
+        let hex = join.certificate.as_bytes();
+        if join.version != VERSION || !hex.len().is_multiple_of(2) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let certificate = hex.chunks(2).map(|pair| {
+            u8::from_str_radix(std::str::from_utf8(pair).map_err(invalid)?, 16).map_err(invalid)
+        });
+        let certificate: io::Result<Vec<u8>> = certificate.collect();
+        let mut roots = RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(certificate?))
+            .map_err(invalid)?;
+        let config = ClientConfig::builder_with_provider(provider())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(invalid)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let hello = Hello {
+            session_id: join.session_id.clone(),
+            token: join.token.clone(),
+        };
+        Ok(Self {
+            config: Arc::new(config),
+            address: join.address,
+            hello: serde_json::to_string(&hello).map_err(invalid)?,
+        })
+    }
+
+    /// Sends one message and returns the reply. Nothing comes back when the organizer
+    /// cannot be reached, is not this event's organizer, or refuses the laptop.
+    pub fn exchange(&self, message: &str) -> Option<String> {
+        self.try_exchange(message).ok()
+    }
+
+    fn try_exchange(&self, message: &str) -> io::Result<String> {
+        let tcp = TcpStream::connect_timeout(&self.address, PATIENCE / 2)?;
+        let name = ServerName::try_from(NAME).map_err(invalid)?;
+        let tls = ClientConnection::new(self.config.clone(), name).map_err(invalid)?;
+        let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp)?);
+        send(&mut stream, self.hello.as_bytes())?;
+        send(&mut stream, message.as_bytes())?;
+        stream.flush()?;
+        take(&mut stream, MAX_REPLY_BYTES)
+    }
+}
+
+/// Takes the laptops' messages until the program is stopped.
+pub fn serve(listener: TcpListener, organizer: Arc<Mutex<Organizer>>) -> io::Result<()> {
+    let identity = organizer.lock().map_err(invalid)?.identity();
+    let (certificate, key) = identity.map_err(invalid)?;
+    let config = ServerConfig::builder_with_provider(provider())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(invalid)?
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(certificate)],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
+        )
+        .map_err(invalid)?;
+    let config = Arc::new(config);
+    let open = Arc::new(AtomicUsize::new(0));
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        // shortcut: a busy or hostile network can fill these. A laptop tries again a few
+        // seconds later, and the screen shows the ones that stay silent.
+        if open.load(Ordering::Relaxed) >= MAX_OPEN {
+            continue;
+        }
+        open.fetch_add(1, Ordering::Relaxed);
+        let (config, organizer, open) = (config.clone(), organizer.clone(), open.clone());
+        std::thread::spawn(move || {
+            let _ = connection(stream, config, &organizer);
+            open.fetch_sub(1, Ordering::Relaxed);
+        });
+    }
+    Ok(())
+}
+
+/// One exchange. A laptop that is refused gets no reply at all.
+fn connection(
+    tcp: TcpStream,
+    config: Arc<ServerConfig>,
+    organizer: &Mutex<Organizer>,
+) -> io::Result<()> {
+    let tls = ServerConnection::new(config).map_err(invalid)?;
+    let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp)?);
+    let hello = take(&mut stream, MAX_HELLO_BYTES)?;
+    let hello: Hello = serde_json::from_str(&hello).map_err(invalid)?;
+    let known = organizer
+        .lock()
+        .map_err(invalid)?
+        .knows(&hello.session_id, &hello.token);
+    if !known.map_err(invalid)? {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let message = take(&mut stream, MAX_MESSAGE_BYTES)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default().as_millis() as u64;
+    let reply = organizer
+        .lock()
+        .map_err(invalid)?
+        .receive(&hello.session_id, &message, now)
+        .map_err(invalid)?;
+    send(&mut stream, reply.as_bytes())?;
+    stream.conn.send_close_notify();
+    stream.flush()
+}
