@@ -106,5 +106,6 @@ an organizer screen should offer only decisions that fit.
 
 ## Not in this contract
 
-Enrollment, credentials, encryption and retry timing belong to M5. The organizers'
-[store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of silence.
+Enrollment, credentials and encryption are the [M5.2 rules](m5-plan.md#m52-rules). The
+organizers' [store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of
+silence, and the [participant loop](m5-plan.md#m55-rules) sends again after a failure.
