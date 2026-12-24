@@ -76,6 +76,19 @@ impl From<AuditError> for SyncError {
     }
 }
 
+/// Names the rules that decide which running tools are reported: the approved builds and the
+/// program names. The organizers compare it with their own before they grant verification.
+pub(crate) fn rules_version() -> Option<&'static str> {
+    static VALUE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    VALUE
+        .get_or_init(|| {
+            let catalog = crate::catalog::get().ok()?;
+            let names = crate::processes::NAME_RULE_ID;
+            Some(format!("{}.{names}", catalog.catalog_version))
+        })
+        .as_deref()
+}
+
 /// The current status and the oldest unconfirmed changes. With no changes it is a
 /// heartbeat. Changes repeat in every message until the organizers confirm them.
 pub fn message(session: &AuditedSession) -> String {
@@ -105,9 +118,7 @@ pub fn message(session: &AuditedSession) -> String {
     serde_json::to_string(&Message {
         version: VERSION,
         session_id: session.id(),
-        catalog_version: crate::catalog::get()
-            .ok()
-            .map(|catalog| catalog.catalog_version.as_str()),
+        catalog_version: rules_version(),
         revision: session.session().revision(),
         log_failed: session.failed(),
         status: status_name(session.session().status()),
