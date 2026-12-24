@@ -46,6 +46,10 @@ Every attachment gets a new generation and baseline. Earlier gaps remain in the
 run summary. Failed cleanup stops recovery. Cancellation interrupts retry waits.
 Synchronous OS calls and process cleanup remain cooperative timing limits.
 
+For a competition session, `run_observed` also hands over the running tools and
+every loss while the monitor runs. The [M4 plan](m4-plan.md#m45-rules) has the rules.
+The command does not use it.
+
 Deadline and cancellation are lifecycle states, separate from accepted evidence
 health. Reports retain readiness or degradation even when a baseline or rescan
 returns after the deadline. Late process events remain excluded from evidence.

@@ -39,7 +39,7 @@ The report carries policy version `policy-a-diagnostic-v1`. There is no verified
 | Candidate identity, unknown candidate tool, missing/unreviewed rule or incomplete rule reference | `RequestReview` |
 | Coding assistant that exited during enrichment | `RecheckProcess`; do not request closure of a stale process |
 | Coding assistant missing stable boot/start identity | `RequestReview`; disclose the correlation gap |
-| Alive coding assistant with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure | `RequestClosureAndRescan` |
+| Alive coding assistant with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
 | Unrequested/undeclared observation scope or inconsistent source | `RequestReview`; coverage remains incomplete |
 
 Even the closure suggestion is a request, not execution prevention or a violation/penalty decision. Missing coverage is independent: a supported active finding can coexist with an incomplete scan. Installed inventory never upgrades a separate candidate process into supported execution.
@@ -107,10 +107,10 @@ Coverage concerns are unique by (optional collector/scope target, reason), prese
 
 ## Exhaustive decision-table checks
 
-The observation test enumerates 8568 finite equivalence classes: 3 installation/process-state choices x 3 sources x 7 optional category/name choices x 4 evidence classes x 17 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
+The observation test enumerates 12600 finite equivalence classes: 3 installation/process-state choices x 3 sources x 7 optional category/name choices x 4 evidence classes x 25 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
 
-Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is CodingAssistant with a nonblank ID, identity is stable, evidence is Corroborated or ConfirmedSupported, and a complete rule reference has diagnostic-closure approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
+Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is CodingAssistant with a nonblank ID, identity is stable, evidence is Corroborated or ConfirmedSupported, and a complete rule reference has diagnostic-closure or session-evidence approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
 
-A separate 2880-case coverage table varies collectors, request presence/duplication, scope validity, execution status, record state/duplication and gaps. Every concern forces incomplete coverage and no identical target/reason pair repeats. Both tables run offline; the 8568-case table took 47 ms in the observed local debug run, which is test evidence only, not an endpoint performance claim. Runnable rustdoc examples show snapshot construction and all three process-correlation results.
+A separate 2880-case coverage table varies collectors, request presence/duplication, scope validity, execution status, record state/duplication and gaps. Every concern forces incomplete coverage and no identical target/reason pair repeats. Both tables run offline; the observation table took 47 ms in an earlier local debug run with 8568 cases, which is test evidence only, not an endpoint performance claim. Runnable rustdoc examples show snapshot construction and all three process-correlation results.
 
 The public ProcessInstance::has_boot_identity method and report boot_identity_available field use the same trimmed, nonblank rule. None, empty and whitespace-only tokens are unavailable; the availability flag does not certify that a supplied boot token is authentic. Raw boot tokens remain omitted from public reports.

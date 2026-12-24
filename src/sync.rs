@@ -18,6 +18,7 @@ const MAX_REPLY_BYTES: usize = 4096;
 struct Message<'a> {
     version: u32,
     session_id: &'a str,
+    catalog_version: Option<&'static str>,
     revision: u64,
     log_failed: bool,
     status: &'static str,
@@ -103,6 +104,9 @@ pub fn message(session: &AuditedSession) -> String {
     serde_json::to_string(&Message {
         version: VERSION,
         session_id: session.id(),
+        catalog_version: crate::catalog::get()
+            .ok()
+            .map(|catalog| catalog.catalog_version.as_str()),
         revision: session.session().revision(),
         log_failed: session.failed(),
         status: status_name(session.session().status()),

@@ -204,6 +204,9 @@ pub enum RuleApproval {
     Unreviewed,
     /// Approval for a diagnostic closure suggestion, never session enforcement.
     DiagnosticClosure,
+    /// Reviewed as strong enough to suspend a verified session. This also covers a
+    /// closure suggestion.
+    SessionEvidence,
 }
 
 /// A reference to an upstream rule assessment, NOT a rule matcher or proof.
@@ -218,7 +221,7 @@ pub struct RuleMatch {
 
 impl RuleMatch {
     pub(crate) fn permits_closure(&self) -> bool {
-        self.approval == RuleApproval::DiagnosticClosure
+        self.approval != RuleApproval::Unreviewed
             && [&self.catalog_version, &self.rule_id, &self.rule_version]
                 .iter()
                 .all(|value| !value.trim().is_empty())

@@ -19,6 +19,7 @@ when the organizers have confirmed everything.
 {
   "version": 1,
   "session_id": "example-session",
+  "catalog_version": "example-catalog",
   "revision": 3,
   "log_failed": false,
   "status": "Suspended",
@@ -40,13 +41,14 @@ when the organizers have confirmed everything.
 | Field | Meaning |
 | --- | --- |
 | `session_id` | Given at enrollment, at most 128 bytes. It must be a random value, not a name |
+| `catalog_version` | The built-in tool rules this agent uses. Null if they cannot be read |
 | `revision` | The last change saved on the laptop |
 | `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
 | `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
 | `changes` | The oldest unconfirmed changes, in order, at most 100, and only as many as fit in 64 KiB. The rest follow in later messages |
 | `changes[].at_ms` | The laptop's clock, in UTC milliseconds. For people to read, not for ordering |
 | `changes[].status` | The status after this change |
-| `changes[].cause` | PreflightPassed, ProhibitedExecution, AmbiguousExecution, MonitoringUnavailable, AuditUnavailable, LeaseExpired, ParticipantStopped, AgentRestarted, GrantVerification, OpenReview or Reinstate |
+| `changes[].cause` | PreflightPassed, ProhibitedExecution, AmbiguousExecution, MonitoringUnavailable, AuditUnavailable, LeaseExpired, ParticipantStopped, MonitoringEnded, AgentRestarted, GrantVerification, OpenReview or Reinstate |
 | `changes[].alert` | True: tell the organizers now. False: information |
 | `changes[].tool_id`, `rule_id` | Set for the two execution causes, otherwise null |
 | `changes[].installed` | AI tools that are installed but not running. Set for PreflightPassed, otherwise null |
@@ -95,6 +97,8 @@ unknown field, or names another version or session.
    repeated decision is harmless, because the agent rejects an old revision.
 6. Silence is not good news. A status must expire when messages stop.
 7. A message is a claim from the participant's own laptop, not proof.
+8. Check `catalog_version` before granting verification. An agent with older rules
+   does not know newer tools.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so
@@ -102,6 +106,4 @@ an organizer screen should offer only decisions that fit.
 
 ## Not in this contract
 
-Enrollment, credentials, encryption, retry timing and expiry belong to M5. A
-message does not name the tool catalog version yet; M4.5 has to add it with the
-reviewed session evidence.
+Enrollment, credentials, encryption, retry timing and expiry belong to M5.

@@ -43,6 +43,8 @@ pub enum Signal {
     AuditUnavailable,
     LeaseExpired,
     ParticipantStopped,
+    /// The planned monitoring time is over. Nothing failed, but nothing is watched now.
+    MonitoringEnded,
     /// The agent started again. Nothing was watched while it was stopped.
     AgentRestarted,
 }
@@ -140,9 +142,10 @@ impl SessionController {
         let alert = match &signal {
             Signal::PreflightPassed { .. } => false,
             // These need attention only when they end a verified session.
-            Signal::LeaseExpired | Signal::ParticipantStopped | Signal::AgentRestarted => {
-                self.status == Verified
-            }
+            Signal::LeaseExpired
+            | Signal::ParticipantStopped
+            | Signal::MonitoringEnded
+            | Signal::AgentRestarted => self.status == Verified,
             Signal::MonitoringUnavailable | Signal::AuditUnavailable => true,
             Signal::ProhibitedExecution { tool_id, .. } => !self.reported(tool_id, true),
             Signal::AmbiguousExecution { tool_id, .. } => !self.reported(tool_id, false),
@@ -154,8 +157,8 @@ impl SessionController {
             // Only a verified session has a lease.
             Signal::LeaseExpired if self.status != Verified => return Outcome::NotAllowed,
             Signal::PreflightPassed { .. } | Signal::LeaseExpired => NotVerified,
-            Signal::ParticipantStopped if held => self.status,
-            Signal::ParticipantStopped => NotVerified,
+            Signal::ParticipantStopped | Signal::MonitoringEnded if held => self.status,
+            Signal::ParticipantStopped | Signal::MonitoringEnded => NotVerified,
             Signal::AgentRestarted if self.status == Verified => NotVerified,
             Signal::AgentRestarted => self.status,
             Signal::ProhibitedExecution { .. }

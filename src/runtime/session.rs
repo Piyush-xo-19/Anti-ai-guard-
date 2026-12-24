@@ -5,6 +5,7 @@ use super::{
     Degradation, Health, Limits, Loss, Outcome, RunId, RuntimeEvent, SourceError, SourceGeneration,
     StreamId,
 };
+use crate::session::Signal;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -104,6 +105,20 @@ pub fn run_with(
     clock: &mut impl Clock,
     cancelled: &AtomicBool,
 ) -> ResultSummary {
+    run_observed(config, source, clock, cancelled, &mut |_| {})
+}
+
+/// Also hands over what a session has to know, while the monitor runs. Every scan
+/// repeats what still holds, so a session that is cleared too early is flagged again;
+/// the session ignores exact repeats. The last signal always says that nothing is
+/// watched any more, and why, so that no session stays verified without a monitor.
+pub fn run_observed(
+    config: Config,
+    source: &mut impl EventSource,
+    clock: &mut impl Clock,
+    cancelled: &AtomicBool,
+    observe: &mut dyn FnMut(Signal),
+) -> ResultSummary {
     static RUN: AtomicU64 = AtomicU64::new(1);
     let run = RunId(RUN.fetch_add(1, Ordering::Relaxed));
     let began = clock.now();
@@ -150,12 +165,19 @@ pub fn run_with(
         }
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
+        let mut reported = false;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
                 break;
             }
-            if next_rescan.is_none_or(|due| now >= due) {
+            let rescan = next_rescan.is_none_or(|due| now >= due);
+            // A recorded loss reaches the session at once, and again at every rescan.
+            if (rescan || !reported) && matches!(state.active_health(), Health::Degraded(_)) {
+                reported = true;
+                observe(Signal::MonitoringUnavailable);
+            }
+            if rescan {
                 let baseline = next_rescan.is_none();
                 if baseline {
                     phase = FailurePhase::Baseline;
@@ -168,12 +190,19 @@ pub fn run_with(
                     summary.rescans += 1;
                 }
                 let snapshot = source.snapshot(cancelled);
-                // Always consume the source's cached report, including when the
+                // Always consume the source's cached scan, including when the
                 // synchronous capture crossed the observation boundary.
-                let report = source.take_snapshot_report();
+                let scan = source.take_scan();
                 let captured_at = clock.now();
                 if stopped(captured_at) {
+                    // A failure as the run ends is still a loss. Stopping is not one.
+                    if !cancelled.load(Ordering::Relaxed) {
+                        error = snapshot.err().map(|reason| (captured_at, reason));
+                    }
                     break;
+                }
+                for signal in scan.iter().flat_map(crate::watch::running_tools) {
+                    observe(signal);
                 }
                 next_rescan = Some(captured_at.saturating_add(config.rescan));
                 match snapshot {
@@ -201,8 +230,8 @@ pub fn run_with(
                         error = Some((captured_at, reason));
                     }
                 }
-                if let Some(report) = report {
-                    summary.latest_snapshot = Some(report);
+                if let Some(scan) = scan {
+                    summary.latest_snapshot = Some(crate::report::project(&scan));
                 }
                 continue;
             }
@@ -211,6 +240,9 @@ pub fn run_with(
             let poll = source.poll(Duration::from_millis(100).min(deadline.saturating_sub(now)));
             let received_at = clock.now();
             if stopped(received_at) {
+                if !cancelled.load(Ordering::Relaxed) {
+                    error = poll.err().map(|reason| (received_at, reason));
+                }
                 break;
             }
             match poll {
@@ -227,6 +259,7 @@ pub fn run_with(
             // Sources may return immediately. Bound idle/busy polling as well.
             clock.sleep(Duration::from_millis(10).min(deadline.saturating_sub(clock.now())));
         }
+        let mut gap = false;
         if let Some((at, reason)) = error {
             if reason == SourceError::QueueOverflow {
                 let _ = state.receive(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
@@ -234,7 +267,7 @@ pub fn run_with(
             let _ = state.receive(stream, at, &RuntimeEvent::SourceUnavailable(reason));
             summary.last_error = Some(reason);
             summary.failure_phase = Some(phase);
-            summary.historical_gap = true;
+            gap = true;
         }
         summary.unavailable = error.is_some();
         summary.records = state.records().len();
@@ -245,22 +278,30 @@ pub fn run_with(
         if state.first_loss().is_some()
             || matches!(health, Health::Degraded(_) | Health::Unavailable(_))
         {
-            summary.historical_gap = true;
+            gap = true;
+        }
+        // Stopping a source can take a while. The session hears of a loss before that.
+        if gap {
+            observe(Signal::MonitoringUnavailable);
         }
         state.cancel();
         if source.stop().is_err() {
             summary.cleanup_ok = false;
-            summary.historical_gap = true;
+            gap = true;
         }
         // Inspect sticky status after the reader has joined. Do not drain events
         // after the deadline, or mistake unknown upstream loss for no local loss.
         if let Some(loss) = source.transport_loss() {
             summary.first_loss.get_or_insert(loss);
-            summary.historical_gap = true;
+            gap = true;
             if !matches!(summary.health_at_stop, Health::Unavailable(_)) {
                 summary.health_at_stop =
                     Health::Degraded(Degradation::Interrupted(state.first_loss().unwrap_or(loss)));
             }
+        }
+        if gap {
+            summary.historical_gap = true;
+            observe(Signal::MonitoringUnavailable);
         }
         if !summary.cleanup_ok {
             break;
@@ -285,6 +326,13 @@ pub fn run_with(
         }
     }
     summary.cancelled = cancelled.load(Ordering::Relaxed);
+    observe(if summary.cancelled {
+        Signal::ParticipantStopped
+    } else if clock.now() >= deadline {
+        Signal::MonitoringEnded
+    } else {
+        Signal::MonitoringUnavailable
+    });
     summary.elapsed = clock.now().saturating_sub(began);
     summary
 }

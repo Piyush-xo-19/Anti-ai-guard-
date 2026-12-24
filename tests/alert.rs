@@ -71,7 +71,7 @@ fn a_participant_is_told_what_happened_and_what_to_do_next() {
     session.decide(10, GrantVerification);
     assert_eq!(
         told(session.observe(Signal::MonitoringUnavailable)),
-        "Monitoring stopped working. Your session is flagged. An organizer will come to you."
+        "Monitoring is not working. Your session is flagged. An organizer will come to you."
     );
     assert_eq!(
         told(session.observe(Signal::AuditUnavailable)),
@@ -85,5 +85,10 @@ fn a_participant_is_told_what_happened_and_what_to_do_next() {
     assert_eq!(
         told(session.observe(Signal::ParticipantStopped)),
         "You stopped monitoring. Your session is flagged. An organizer will come to you."
+    );
+    assert_eq!(
+        told(session.observe(Signal::MonitoringEnded)),
+        "The planned monitoring time is over. Your session is flagged. An organizer will come to \
+         you."
     );
 }

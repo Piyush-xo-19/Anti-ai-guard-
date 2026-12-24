@@ -1,5 +1,4 @@
 use anti_ai_guard::model::ProcessInstance;
-use anti_ai_guard::report::PublicReport;
 use anti_ai_guard::runtime::{
     report,
     session::{self, Clock, Config},
@@ -7,6 +6,8 @@ use anti_ai_guard::runtime::{
     Degradation, Health, Loss, LossReporting, ProcessEvent, ProcessEventKind, ReceiptId,
     SourceError,
 };
+use anti_ai_guard::scan::ScanResult;
+use anti_ai_guard::session::Signal;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -45,10 +46,11 @@ struct Source {
     stops: u32,
     scans: u32,
     cleanup_failed: bool,
+    stop_takes: Duration,
     snapshot_delays: VecDeque<Duration>,
     snapshot_instances: u32,
     rescan_instances: Option<u32>,
-    snapshot_reports: VecDeque<PublicReport>,
+    snapshot_reports: VecDeque<ScanResult>,
     cancel_on_snapshot: Option<u32>,
     cancel_on_poll: Option<Arc<AtomicBool>>,
     events: VecDeque<ProcessEvent>,
@@ -104,11 +106,12 @@ impl EventSource for Source {
             })
             .collect())
     }
-    fn take_snapshot_report(&mut self) -> Option<PublicReport> {
+    fn take_scan(&mut self) -> Option<ScanResult> {
         self.snapshot_reports.pop_front()
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         self.stops += 1;
+        self.time.set(self.time.get() + self.stop_takes);
         if self.cleanup_failed {
             Err(SourceError::Failed)
         } else {
@@ -138,6 +141,7 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             stops: 0,
             scans: 0,
             cleanup_failed: false,
+            stop_takes: Duration::ZERO,
             snapshot_delays: VecDeque::new(),
             snapshot_instances: 1,
             rescan_instances: None,
@@ -162,9 +166,9 @@ fn config(seconds: u64, retries: u8) -> Config {
     Config::new(true, seconds, 1, retries).unwrap()
 }
 
-fn snapshot_report(sequence: u64) -> PublicReport {
-    use anti_ai_guard::{model::*, policy, scan::ScanResult};
-    anti_ai_guard::report::project(&ScanResult {
+fn snapshot_report(sequence: u64) -> ScanResult {
+    use anti_ai_guard::{model::*, policy};
+    ScanResult {
         diagnostic: policy::evaluate(Snapshot {
             scan_id: format!("scan-1234-{sequence}"),
             observed_at_ms: sequence,
@@ -182,7 +186,7 @@ fn snapshot_report(sequence: u64) -> PublicReport {
         }),
         metrics: Default::default(),
         location_links: vec![],
-    })
+    }
 }
 
 #[test]
@@ -525,4 +529,59 @@ fn observation_failure_remains_failed_in_the_public_report() {
     assert_eq!(public.source_error, Some("Failed"));
     assert_eq!(public.failure_phase, Some("Observation"));
     assert_eq!(public.exit_code(), 3);
+}
+
+#[test]
+fn a_recorded_loss_reaches_the_session_before_the_next_rescan() {
+    let (mut source, mut clock, cancel) = setup();
+    // A boot token that is too long: the reconciler records the event as a loss.
+    source.events.push_back(ProcessEvent {
+        receipt: ReceiptId(1),
+        kind: ProcessEventKind::Started,
+        observed_at: None,
+        instance: ProcessInstance {
+            boot_id: Some("x".repeat(129)),
+            pid: 42,
+            start_time: Some(1),
+        },
+    });
+    let time = source.time.clone();
+    let mut lost_at = None;
+    session::run_observed(
+        config(3, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| {
+            if signal == Signal::MonitoringUnavailable {
+                lost_at.get_or_insert(time.get());
+            }
+        },
+    );
+    // The first rescan is due after one second.
+    assert!(lost_at.unwrap() < Duration::from_secs(1), "{lost_at:?}");
+}
+
+#[test]
+fn a_failure_as_the_run_ends_is_still_a_loss() {
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays.push_back(Duration::from_millis(950));
+    source.poll_errors.push_back(SourceError::Failed);
+    source.stop_takes = Duration::from_secs(2);
+    let time = source.time.clone();
+    let mut lost_at = None;
+    let result = session::run_observed(
+        config(1, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| {
+            if signal == Signal::MonitoringUnavailable {
+                lost_at.get_or_insert(time.get());
+            }
+        },
+    );
+    assert!(result.unavailable);
+    // The session does not wait for the source to stop.
+    assert!(lost_at.unwrap() < Duration::from_secs(2), "{lost_at:?}");
 }

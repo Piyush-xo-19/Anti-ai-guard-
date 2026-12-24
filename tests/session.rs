@@ -96,6 +96,7 @@ fn verified_sessions_follow_the_published_transition_table() {
         (ambiguous(7), ActionRequired),
         (Signal::LeaseExpired, NotVerified),
         (Signal::ParticipantStopped, NotVerified),
+        (Signal::MonitoringEnded, NotVerified),
         (Signal::AgentRestarted, NotVerified),
     ] {
         let mut session = verified();
@@ -133,6 +134,7 @@ fn no_signal_clears_a_suspension_or_a_review() {
             preflight(),
             Signal::LeaseExpired,
             Signal::ParticipantStopped,
+            Signal::MonitoringEnded,
             Signal::AgentRestarted,
             Signal::MonitoringUnavailable,
             ambiguous(8),
@@ -327,7 +329,11 @@ fn installed_tools_are_information_only() {
 
 #[test]
 fn a_stop_or_restart_alerts_only_when_it_ends_a_verified_session() {
-    for signal in [Signal::ParticipantStopped, Signal::AgentRestarted] {
+    for signal in [
+        Signal::ParticipantStopped,
+        Signal::MonitoringEnded,
+        Signal::AgentRestarted,
+    ] {
         assert!(alerts(&mut verified(), signal.clone()));
         assert!(!alerts(&mut suspended(), signal.clone()));
         assert!(!alerts(&mut SessionController::default(), signal));

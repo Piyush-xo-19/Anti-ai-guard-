@@ -20,6 +20,9 @@ The validator bounds catalog size/rows/identifiers, checks the schema, architect
 approval, exact official URL shapes and digest encoding, and rejects duplicate
 rules/digests. Unsupported versions/packaging remain candidates. The matching
 digest identifies OpenCode's generation; its shared basename cannot do so.
+A rule's approval is `diagnostic-closure`, or `session-evidence` once the maintainer
+allows it to suspend a participant ([M4.5 rules](m4-plan.md#m45-rules)). All four
+rules have the first value today.
 Do not treat this pilot as completion of the full matrix.
 
 ## Binding a digest to the actual process image

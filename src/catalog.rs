@@ -66,7 +66,10 @@ fn parse(input: &str) -> Result<Catalog, GapReason> {
     for (index, p) in c.artifacts.iter().enumerate() {
         if !official_source(p)
             || p.architecture != "x64"
-            || p.approval != "diagnostic-closure"
+            || !matches!(
+                p.approval.as_str(),
+                "diagnostic-closure" | "session-evidence"
+            )
             || ![&p.tool_version, &p.rule_id, &p.rule_version]
                 .iter()
                 .all(|v| identifier(v))
@@ -104,7 +107,7 @@ pub(crate) fn public_match(identity: &IdentityAssessment) -> Option<(&'static st
     let rule = identity.rule_match.as_ref()?;
     let catalog = get().ok()?;
     if tool.category != ToolCategory::CodingAssistant
-        || rule.approval != RuleApproval::DiagnosticClosure
+        || rule.approval == RuleApproval::Unreviewed
         || rule.catalog_version != catalog.catalog_version
     {
         return None;
@@ -129,7 +132,10 @@ pub(crate) fn assessment(pin: &Pin, catalog: &Catalog) -> IdentityAssessment {
             catalog_version: catalog.catalog_version.clone(),
             rule_id: pin.rule_id.clone(),
             rule_version: pin.rule_version.clone(),
-            approval: RuleApproval::DiagnosticClosure,
+            approval: match pin.approval.as_str() {
+                "session-evidence" => RuleApproval::SessionEvidence,
+                _ => RuleApproval::DiagnosticClosure,
+            },
         }),
     }
 }
@@ -156,6 +162,31 @@ mod tests {
         let mut value: serde_json::Value = serde_json::from_str(original).unwrap();
         value["schema_version"] = 2.into();
         assert!(parse(&value.to_string()).is_err());
+    }
+    /// The maintainer has to review a rule before it can suspend a participant.
+    #[test]
+    fn no_built_in_rule_is_approved_as_session_evidence() {
+        let catalog = get().unwrap_or_else(|_| panic!("the built-in catalog is valid"));
+        assert!(catalog
+            .artifacts
+            .iter()
+            .all(|pin| pin.approval == "diagnostic-closure"));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn the_approval_in_the_catalog_reaches_the_assessment() {
+        let original = include_str!("../catalog/windows-artifacts.json");
+        let approved = original.replace("diagnostic-closure", "session-evidence");
+        for (text, expected) in [
+            (original, RuleApproval::DiagnosticClosure),
+            (approved.as_str(), RuleApproval::SessionEvidence),
+        ] {
+            let Ok(catalog) = parse(text) else {
+                panic!("both approvals are valid");
+            };
+            let rule = assessment(&catalog.artifacts[0], &catalog).rule_match;
+            assert_eq!(rule.unwrap().approval, expected);
+        }
     }
     #[test]
     fn pins_cannot_cross_tool_or_generation_boundaries() {
