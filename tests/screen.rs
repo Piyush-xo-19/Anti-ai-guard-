@@ -1,0 +1,152 @@
+//! The organizers' screen, with the real agent code as the laptop.
+mod support;
+
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::model::ProcessInstance;
+use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::screen::{new_key, respond, serve};
+use anti_ai_guard::session::{SessionStatus, Signal};
+use anti_ai_guard::sync::{message, receive};
+use serde_json::json;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use support::new_log;
+
+const ID: &str = "example <session>";
+const KEY: &str = "0123456789abcdef";
+const NOW: u64 = 1_000_000;
+
+fn get(organizer: &mut Organizer, path: &str) -> String {
+    let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:8470\r\n\r\n");
+    respond(organizer, &request, KEY, 8470, NOW)
+}
+
+fn post(organizer: &mut Organizer, body: &str) -> String {
+    let request = format!(
+        "POST /decide HTTP/1.1\r\nHost: localhost:8470\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    respond(organizer, &request, KEY, 8470, NOW)
+}
+
+/// The laptop sends what it has, and takes the reply.
+fn exchange(organizer: &mut Organizer, laptop: &mut AuditedSession) {
+    let reply = organizer.receive(ID, &message(laptop), NOW).unwrap();
+    receive(laptop, &reply).unwrap();
+}
+
+#[test]
+fn only_this_computer_with_the_key_gets_in() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    organizer.enroll(ID).unwrap();
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.starts_with("HTTP/1.1 200 OK"), "{page}");
+    assert!(page.contains("Content-Security-Policy: default-src 'none'"));
+    assert!(page.contains("example &lt;session&gt;") && !page.contains(ID));
+    for path in ["/", "/?key=", "/?key=wrong"] {
+        assert!(
+            get(&mut organizer, path).starts_with("HTTP/1.1 403"),
+            "{path}"
+        );
+    }
+    // Another site's name that points at this computer is refused.
+    for host in ["example.org:8470", "127.0.0.1:1", ""] {
+        let request = format!("GET /?key={KEY} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        let page = respond(&mut organizer, &request, KEY, 8470, NOW);
+        assert!(page.starts_with("HTTP/1.1 403"), "{host}");
+    }
+    let decision = "session=example+%3Csession%3E&revision=1&decision=GrantVerification";
+    assert!(post(&mut organizer, decision).starts_with("HTTP/1.1 403"));
+    assert!(get(&mut organizer, &format!("/decide?key={KEY}")).starts_with("HTTP/1.1 404"));
+    let key = new_key().unwrap();
+    assert!(key.len() == 32 && key != new_key().unwrap());
+}
+
+#[test]
+fn a_decision_made_on_the_screen_reaches_the_laptop() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop
+        .observe(Signal::PreflightPassed {
+            installed: vec!["codex-cli".into()],
+        })
+        .unwrap();
+    exchange(&mut organizer, &mut laptop);
+
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("Installed: codex-cli"));
+    assert!(page.contains("value=\"GrantVerification\">Grant verification</button>"));
+    assert!(!page.contains("value=\"Reinstate\""));
+    let decision =
+        format!("key={KEY}&session=example+%3Csession%3E&revision=1&decision=GrantVerification");
+    let sent = post(&mut organizer, &decision);
+    assert!(
+        sent.starts_with("HTTP/1.1 303") && sent.contains(&format!("Location: /?key={KEY}\r\n"))
+    );
+    assert!(get(&mut organizer, &format!("/?key={KEY}")).contains("Sent until the laptop takes it"));
+    exchange(&mut organizer, &mut laptop);
+    assert_eq!(laptop.session().status(), SessionStatus::Verified);
+    // The laptop reports what it did with the decision.
+    exchange(&mut organizer, &mut laptop);
+
+    // The same button, pressed on an old page, decides nothing.
+    let sent = post(&mut organizer, &decision);
+    assert!(sent.contains("&note=stale"), "{sent}");
+    assert!(get(&mut organizer, &format!("/?key={KEY}&note=stale")).contains("no longer fitted"));
+}
+
+#[test]
+fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll("quiet").unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop
+        .observe(Signal::AmbiguousExecution {
+            tool_id: "<script>alert(1)</script>".into(),
+            rule_id: "example.rule".into(),
+            instance: ProcessInstance {
+                boot_id: None,
+                pid: 7,
+                start_time: None,
+            },
+        })
+        .unwrap();
+    exchange(&mut organizer, &mut laptop);
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("Needing attention: 1"));
+    assert!(page.find("example &lt;session&gt;").unwrap() < page.find("quiet").unwrap());
+    assert!(page.contains("class=\"alert\"") && page.contains("Ambiguous execution"));
+    assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;") && !page.contains("<script"));
+    assert!(page.contains("value=\"OpenReview\">Open a review</button>"));
+    // A hand-written message cannot add markup either.
+    let message = json!({"version": 1, "session_id": "quiet", "catalog_version": "<b>",
+        "revision": 0, "log_failed": false, "status": "NotVerified", "changes": []});
+    organizer
+        .receive("quiet", &message.to_string(), NOW)
+        .unwrap();
+    assert!(!get(&mut organizer, &format!("/?key={KEY}")).contains("<b>"));
+}
+
+#[test]
+fn the_screen_answers_over_a_connection() {
+    let (_folder, path) = new_log();
+    let organizer = Arc::new(Mutex::new(Organizer::create(&path).unwrap()));
+    // Never listen on the network here: Windows would ask to change the firewall.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || serve(listener, organizer, KEY.into()));
+    // A spare connection that says nothing must not block the page.
+    let _idle = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let request = format!("GET /?key={KEY} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut page = String::new();
+    stream.read_to_string(&mut page).unwrap();
+    assert!(page.starts_with("HTTP/1.1 200 OK") && page.contains("Participants: 0"));
+}

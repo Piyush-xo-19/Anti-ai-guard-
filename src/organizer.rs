@@ -448,7 +448,7 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
 }
 
 /// The catalog that this build of the organizer knows.
-fn own_catalog() -> Option<&'static str> {
+pub(crate) fn own_catalog() -> Option<&'static str> {
     crate::catalog::get()
         .ok()
         .map(|catalog| catalog.catalog_version.as_str())
@@ -492,7 +492,7 @@ fn action(decision: OrganizerDecision) -> Action {
     }
 }
 
-fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
+pub(crate) fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
     [
         OrganizerDecision::GrantVerification,
         OrganizerDecision::OpenReview,

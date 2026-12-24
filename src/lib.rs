@@ -18,6 +18,7 @@ pub mod processes;
 pub mod report;
 pub mod runtime;
 pub mod scan;
+pub mod screen;
 pub mod session;
 pub mod sync;
 pub mod watch;
@@ -32,6 +33,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard processes --consent [--json]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
        anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs N [--rescan-secs N] [--retries N] [--json]
+       anti-ai-guard organizer --database PATH [--new] [--port N]
 
 Options:
   -h, --help       Show this help
@@ -47,6 +49,8 @@ No discovered assistant is executed, no command lines or memory are read, and no
 Monitor uses an owned Windows PowerShell WMI helper for current-session fixed native selectors.
 Monitor requires a duration of 1-3600 seconds. Rescans use 1-60 seconds and retries use 0-3.
 The experimental WMI source has unknown loss visibility, so it cannot report complete coverage.
+Organizer shows one event's participants on a page that only this computer can open.
+--new starts the event's database; without it the database must exist.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
@@ -56,6 +60,14 @@ pub enum Command {
     Version,
     Collect(ScanOptions),
     Monitor(MonitorOptions),
+    Organizer(OrganizerOptions),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrganizerOptions {
+    pub database: std::path::PathBuf,
+    /// Start a new event instead of continuing one.
+    pub new: bool,
+    pub port: u16,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct MonitorOptions {
@@ -220,6 +232,36 @@ fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     }))
 }
 
+fn parse_organizer(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut database, mut new, mut port) = (None, false, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--database" && database.is_none() {
+            let path = args.next().filter(|path| !path.is_empty());
+            database = Some(path.ok_or(ArgumentError::Unsupported)?.into());
+        } else if arg == "--new" && !new {
+            new = true;
+        } else if arg == "--port" && port.is_none() {
+            let number = args.next().and_then(|s| s.to_str()?.parse::<u16>().ok());
+            port = Some(
+                number
+                    .filter(|number| *number > 0)
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    Ok(Command::Organizer(OrganizerOptions {
+        database: database.ok_or(ArgumentError::Unsupported)?,
+        new,
+        port: port.unwrap_or(8470),
+    }))
+}
+
 /// Bounded argument parsing; raw input never enters error messages.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgumentError> {
     let bounded: Vec<_> = args.into_iter().take(132).collect();
@@ -232,6 +274,9 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     };
     if first == "monitor" {
         return parse_monitor(args.collect());
+    }
+    if first == "organizer" {
+        return parse_organizer(args.collect());
     }
     if first == "inventory" || first == "processes" || first == "scan" {
         let rest: Vec<_> = args.collect();

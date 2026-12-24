@@ -1,10 +1,15 @@
-use anti_ai_guard::{parse_args, Command, OutputFormat, HELP, VERSION};
+use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::screen;
+use anti_ai_guard::{parse_args, Command, OrganizerOptions, OutputFormat, HELP, VERSION};
 use std::io::{self, Write};
+use std::net::TcpListener;
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 fn main() -> ExitCode {
     let (output, code) = match parse_args(std::env::args_os().skip(1)) {
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
+        Ok(Command::Organizer(options)) => return organizer(options),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = anti_ai_guard::runtime::source::WmiSource::new(true)
@@ -60,6 +65,40 @@ fn main() -> ExitCode {
         let _ = writeln!(io::stderr(), "error: unable to write diagnostic output");
     }
     ExitCode::from(exit)
+}
+
+/// Serves the organizers' screen until the program is stopped.
+fn organizer(options: OrganizerOptions) -> ExitCode {
+    let fail = |message: &str| {
+        let _ = writeln!(io::stderr(), "error: {message}");
+        ExitCode::from(2)
+    };
+    let database = if options.new {
+        Organizer::create(&options.database)
+    } else {
+        Organizer::open(&options.database)
+    };
+    let Ok(database) = database else {
+        return fail(
+            "could not open the event database. --new starts one, and only one \
+             organizer can use it at a time",
+        );
+    };
+    let Ok(listener) = TcpListener::bind(("127.0.0.1", options.port)) else {
+        return fail("the port is in use; choose another with --port");
+    };
+    let Ok(key) = screen::new_key() else {
+        return fail("Windows gave no random numbers");
+    };
+    let address = format!("http://127.0.0.1:{}/?key={key}", options.port);
+    let _ = writeln!(
+        io::stdout(),
+        "Organizer screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop."
+    );
+    match screen::serve(listener, Arc::new(Mutex::new(database)), key) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => fail("the screen stopped working"),
+    }
 }
 
 fn write_output(output: &str, report_code: u8, mut writer: impl Write) -> u8 {

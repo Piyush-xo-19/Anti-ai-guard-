@@ -1,0 +1,414 @@
+//! The organizers' screen: a web page that only this computer can open. It shows every
+//! participant and offers only the decisions that their laptop would accept. The page
+//! has no scripts.
+
+use crate::audit::cause_name;
+use crate::organizer::{decision_from_name, own_catalog, Organizer, OrganizerError, SessionView};
+use crate::session::{Cause, OrganizerDecision, SessionStatus};
+use std::fmt::Write as _;
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const MAX_HEAD_BYTES: usize = 8 * 1024;
+const MAX_BODY_BYTES: usize = 4 * 1024;
+const MAX_OPEN: usize = 16;
+/// The newest changes shown for each participant. The database keeps them all.
+const SHOWN_CHANGES: usize = 20;
+const DECISIONS: [(OrganizerDecision, &str); 3] = [
+    (OrganizerDecision::GrantVerification, "Grant verification"),
+    (OrganizerDecision::OpenReview, "Open a review"),
+    (OrganizerDecision::Reinstate, "Reinstate"),
+];
+const START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<meta http-equiv=\"refresh\" content=\"5\"><title>Anti-AI Guard: organizer</title><style>\
+body{font-family:system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}\
+section{border:1px solid #bbb;border-radius:6px;padding:0 1rem 1rem;margin:1rem 0}\
+section.attention{border:2px solid #b00020}.warn{color:#b00020}\
+form{display:inline-block;margin:0 .5rem .5rem 0}table{border-collapse:collapse;width:100%}\
+td,th{border-top:1px solid #ddd;padding:.25rem .5rem;text-align:left}tr.alert{background:#fdecee}\
+</style></head><body><h1>Anti-AI Guard: organizer</h1>";
+
+/// A new secret for the screen's address.
+pub fn new_key() -> io::Result<String> {
+    let mut bytes = [0u8; 16];
+    random(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+#[cfg(windows)]
+fn random(bytes: &mut [u8]) -> io::Result<()> {
+    #[link(name = "bcrypt")]
+    unsafe extern "system" {
+        fn BCryptGenRandom(
+            algorithm: *mut std::ffi::c_void,
+            buffer: *mut u8,
+            length: u32,
+            flags: u32,
+        ) -> i32;
+    }
+    // SAFETY: a writable buffer of that length. Flag 2 is the system's generator.
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            bytes.len() as u32,
+            2,
+        )
+    };
+    (status == 0)
+        .then_some(())
+        .ok_or_else(|| io::Error::other("no random numbers"))
+}
+
+#[cfg(not(windows))]
+fn random(bytes: &mut [u8]) -> io::Result<()> {
+    std::fs::File::open("/dev/urandom")?.read_exact(bytes)
+}
+
+/// Serves the screen until the program is stopped. Refuses a listener that another
+/// computer could reach.
+pub fn serve(
+    listener: TcpListener,
+    organizer: Arc<Mutex<Organizer>>,
+    key: String,
+) -> io::Result<()> {
+    let address = listener.local_addr()?;
+    if !address.ip().is_loopback() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let open = Arc::new(AtomicUsize::new(0));
+    let key = Arc::new(key);
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        // Browsers open spare connections, so each gets its own thread, up to a limit.
+        if open.load(Ordering::Relaxed) >= MAX_OPEN {
+            continue;
+        }
+        open.fetch_add(1, Ordering::Relaxed);
+        let (organizer, key, open) = (organizer.clone(), key.clone(), open.clone());
+        std::thread::spawn(move || {
+            let _ = connection(stream, &organizer, &key, address.port());
+            open.fetch_sub(1, Ordering::Relaxed);
+        });
+    }
+    Ok(())
+}
+
+fn connection(
+    mut stream: TcpStream,
+    organizer: &Mutex<Organizer>,
+    key: &str,
+    port: u16,
+) -> io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let request = read_request(&mut stream)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default().as_millis() as u64;
+    let answer = match organizer.lock() {
+        Ok(mut organizer) => respond(&mut organizer, &request, key, port, now),
+        Err(_) => error("500 Internal Server Error"),
+    };
+    stream.write_all(answer.as_bytes())
+}
+
+/// One request with its body, both of bounded size.
+fn read_request(stream: &mut impl Read) -> io::Result<String> {
+    let invalid = || io::Error::from(io::ErrorKind::InvalidData);
+    let mut request = Vec::new();
+    let mut buffer = [0; 1024];
+    loop {
+        if let Some(at) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&request[..at]);
+            let length = header(&head, "content-length").unwrap_or("0");
+            let length: usize = length.parse().map_err(|_| invalid())?;
+            if length > MAX_BODY_BYTES {
+                return Err(invalid());
+            }
+            if let Some(whole) = request.get(..at + 4 + length) {
+                return Ok(String::from_utf8_lossy(whole).into_owned());
+            }
+        } else if request.len() > MAX_HEAD_BYTES {
+            return Err(invalid());
+        }
+        let read = stream.read(&mut buffer)?;
+        if read == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        request.extend_from_slice(&buffer[..read]);
+    }
+}
+
+fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.split("\r\n").skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    })
+}
+
+/// The answer to one request. Everything that a stranger could send is refused here.
+pub fn respond(
+    organizer: &mut Organizer,
+    request: &str,
+    key: &str,
+    port: u16,
+    now_ms: u64,
+) -> String {
+    let (head, body) = request.split_once("\r\n\r\n").unwrap_or((request, ""));
+    // A web site can point its own name at this computer. It must not get in.
+    let host = header(head, "host").unwrap_or_default();
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+        return error("403 Forbidden");
+    }
+    let mut first = head.split("\r\n").next().unwrap_or_default().split(' ');
+    let method = first.next().unwrap_or_default();
+    let target = first.next().unwrap_or_default();
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let form = match (method, path) {
+        ("GET", "/") => query,
+        ("POST", "/decide") => body,
+        _ => return error("404 Not Found"),
+    };
+    // Without the key, no other page in the browser can read or decide anything.
+    if field(form, "key").as_deref() != Some(key) {
+        return error("403 Forbidden");
+    }
+    if method == "POST" {
+        return decide(organizer, form, key, now_ms);
+    }
+    match page(organizer, key, now_ms, field(form, "note").is_some()) {
+        Ok(page) => answer("200 OK", "", &page),
+        Err(_) => error("500 Internal Server Error"),
+    }
+}
+
+fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> String {
+    let session = field(form, "session");
+    let revision = field(form, "revision").and_then(|text| text.parse().ok());
+    let decision = field(form, "decision").and_then(|name| decision_from_name(&name));
+    let (Some(session), Some(revision), Some(decision)) = (session, revision, decision) else {
+        return error("400 Bad Request");
+    };
+    let note = match organizer.decide(&session, revision, decision, now_ms) {
+        Ok(()) => "",
+        Err(OrganizerError::NotAllowed) => "&note=stale",
+        Err(_) => return error("500 Internal Server Error"),
+    };
+    answer(
+        "303 See Other",
+        &format!("Location: /?key={key}{note}\r\n"),
+        "",
+    )
+}
+
+/// One field of a query or form, decoded.
+fn field(form: &str, name: &str) -> Option<String> {
+    let value = form.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == name).then_some(value)
+    })?;
+    let mut bytes = value.bytes();
+    let mut decoded = Vec::new();
+    while let Some(byte) = bytes.next() {
+        decoded.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let hex = [bytes.next()?, bytes.next()?];
+                u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?
+            }
+            byte => byte,
+        });
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn answer(status: &str, headers: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\n{headers}Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\nCache-Control: no-store\r\n\
+         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
+         form-action 'self'; frame-ancestors 'none'\r\n\
+         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn error(status: &str) -> String {
+    answer(status, "", status)
+}
+
+/// Whether an organizer should look at this participant.
+fn needs_attention(session: &SessionView) -> bool {
+    use SessionStatus::*;
+    matches!(
+        session.status,
+        Some(ActionRequired | Suspended | UnderReview)
+    ) || session.log_failed
+        || session.log_lost
+        || session.gap
+        || session.altered
+        // A verified laptop that stops reporting is a reason to look.
+        || (session.status == Some(Verified) && !session.current)
+}
+
+fn page(
+    organizer: &Organizer,
+    key: &str,
+    now_ms: u64,
+    stale: bool,
+) -> Result<String, OrganizerError> {
+    let mut sessions = organizer.sessions(now_ms)?;
+    // Those who need a person come first. Otherwise the order of enrollment stays.
+    sessions.sort_by_key(|session| !needs_attention(session));
+    let attention = sessions.iter().filter(|s| needs_attention(s)).count();
+    let mut page = String::from(START);
+    let _ = write!(
+        page,
+        "<p>Participants: {}. Needing attention: {attention}. This page reloads every \
+         5 seconds.</p>",
+        sessions.len()
+    );
+    if stale {
+        page += "<p class=\"warn\">That decision no longer fitted. Look at the current state \
+                 and decide again.</p>";
+    }
+    for session in &sessions {
+        participant(&mut page, organizer, session, key)?;
+    }
+    page += "</body></html>";
+    Ok(page)
+}
+
+fn participant(
+    page: &mut String,
+    organizer: &Organizer,
+    session: &SessionView,
+    key: &str,
+) -> Result<(), OrganizerError> {
+    let class = if needs_attention(session) {
+        " class=\"attention\""
+    } else {
+        ""
+    };
+    let status = match session.status {
+        None => "No message yet".into(),
+        Some(status) => words(&format!("{status:?}")),
+    };
+    let reporting = if session.current {
+        "reporting"
+    } else {
+        "silent"
+    };
+    let _ = write!(
+        page,
+        "<section{class}><h2>{}</h2><p><strong>{status}</strong> ({reporting})</p>",
+        escape(&session.id)
+    );
+    let other_catalog = session.catalog_version.as_deref();
+    let other_catalog = other_catalog.is_some_and(|version| Some(version) != own_catalog());
+    for (shown, warning) in [
+        (
+            !session.current && session.status.is_some(),
+            "No message for 30 seconds or more, so this status may no longer be true.",
+        ),
+        (session.log_failed, "The laptop could not save a change."),
+        (
+            session.log_lost,
+            "The laptop's log is behind what it sent before. Do not trust the status.",
+        ),
+        (session.gap, "Some changes never arrived."),
+        (
+            session.altered,
+            "A change arrived again with other content.",
+        ),
+        (other_catalog, "The laptop uses another list of AI tools."),
+    ] {
+        if shown {
+            let _ = write!(page, "<p class=\"warn\">{warning}</p>");
+        }
+    }
+    for (decision, label) in DECISIONS {
+        if session.waiting == Some(decision) {
+            let _ = write!(page, "<p>Sent until the laptop takes it: {label}.</p>");
+        } else if organizer.fits(session, decision) {
+            let _ = write!(
+                page,
+                "<form method=\"post\" action=\"/decide\">\
+                 <input type=\"hidden\" name=\"key\" value=\"{}\">\
+                 <input type=\"hidden\" name=\"session\" value=\"{}\">\
+                 <input type=\"hidden\" name=\"revision\" value=\"{}\">\
+                 <button name=\"decision\" value=\"{}\">{label}</button></form>",
+                escape(key),
+                escape(&session.id),
+                session.revision,
+                cause_name(&Cause::Decision(decision))
+            );
+        }
+    }
+    let changes = organizer.changes(&session.id)?;
+    if !changes.is_empty() {
+        *page += "<table><tr><th>Time (laptop, UTC)</th><th>Status</th><th>What happened</th>\
+                  <th>Tool</th></tr>";
+        for change in changes.iter().rev().take(SHOWN_CHANGES) {
+            let class = if change.alert { " class=\"alert\"" } else { "" };
+            // Installed tools are information, not an alert.
+            let installed = change.installed.as_deref();
+            let installed: Vec<String> = installed
+                .and_then(|list| serde_json::from_str(list).ok())
+                .unwrap_or_default();
+            let mut tool = change.tool_id.clone().unwrap_or_default();
+            if !installed.is_empty() {
+                tool = format!("Installed: {}", installed.join(", "));
+            }
+            let seconds = change.at_ms / 1000 % 86_400;
+            let _ = write!(
+                page,
+                "<tr{class}><td>{:02}:{:02}:{:02}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                seconds / 3600,
+                seconds / 60 % 60,
+                seconds % 60,
+                escape(&words(&change.status)),
+                escape(&words(&change.cause)),
+                escape(&tool)
+            );
+        }
+        *page += "</table>";
+    }
+    *page += "</section>";
+    Ok(())
+}
+
+/// `ActionRequired` as "Action required".
+fn words(name: &str) -> String {
+    let mut words = String::new();
+    for letter in name.chars() {
+        if letter.is_ascii_uppercase() && !words.is_empty() {
+            words.push(' ');
+            words.push(letter.to_ascii_lowercase());
+        } else {
+            words.push(letter);
+        }
+    }
+    words
+}
+
+/// Text from a laptop must never become part of the page's markup.
+fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for letter in text.chars() {
+        match letter {
+            '&' => escaped += "&amp;",
+            '<' => escaped += "&lt;",
+            '>' => escaped += "&gt;",
+            '"' => escaped += "&quot;",
+            '\'' => escaped += "&#39;",
+            letter => escaped.push(letter),
+        }
+    }
+    escaped
+}
