@@ -434,8 +434,7 @@ fn the_participant_is_told_what_a_restart_ended() {
     assert_eq!(alert, None);
 
     // Fill the log. A few restarts then use up its last page.
-    session.observe(long_name(7, 1_000_000)).unwrap();
-    let mut pid = 8;
+    let mut pid = 7;
     while session.observe(long_name(pid, 3900)).is_ok() {
         pid += 1;
     }
