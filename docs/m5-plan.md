@@ -2,9 +2,8 @@
 
 Updated: 2026-12-24 (Asia/Calcutta)
 State: M5.1 (the organizers' store), M5.2 (enrollment and the encrypted connection),
-M5.3 (the organizers' screen), M5.4 (live events) and the participant's watch loop of
-M5.5 are implemented. There is no command for a participant yet, so no laptop can take
-part.
+M5.3 (the organizers' screen), M5.4 (live events) and M5.5 (the participant's command)
+are implemented. No run with two computers has happened yet.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -32,7 +31,7 @@ A full test from start to end is possible only after M5.5.
 | M5.2 | Enrollment and encrypted connection | **Implemented.** One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
 | M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
-| M5.5 | Participant command | **Partly implemented.** Check, watch, send and show alerts, from start to end on two computers. The loop exists as a library; the command and the run need M5.2 |
+| M5.5 | Participant command | **Implemented.** Check, watch, send and show alerts. The run from start to end on two computers has not happened |
 
 ## M5.1 rules
 
@@ -118,8 +117,11 @@ trace; not every kind of tampering is noticed.
 
 ## M5.5 rules
 
-The participant's loop in `src/participant.rs`. It uses the check of
-`watch::preflight`, the live events of M5.4 and a connection that the caller supplies.
+`join --consent --file FILE --log PATH` is the participant's command, and it needs
+administrator rights. Its loop is `src/participant.rs`, with the check of
+`watch::preflight`, the live events of M5.4 and the connection of M5.2. The check covers
+the running programs, and the installation places given with `--bin-root`,
+`--npm-prefix` or `--include-path`.
 
 | Situation | Result |
 | --- | --- |
@@ -130,7 +132,9 @@ The participant's loop in `src/participant.rs`. It uses the check of
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
 
-One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event
+One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
+Ctrl+C. Starting it again with the same `--log` continues the session, and the restart
+is reported. It scans the processes every 10 seconds. A failed event
 source is started again up to three times, and every gap is reported. The connection
 runs beside the watch, so a slow network does not delay it.
 
