@@ -1,9 +1,9 @@
 # M5 plan: organizer workflow
 
 Updated: 2026-12-24 (Asia/Calcutta)
-State: M5.1 (the organizers' store), M5.3 (the organizers' screen) and M5.4 (live
-events) are implemented. Nothing listens on a network, and there is no command for a
-participant yet, so no laptop can send anything.
+State: M5.1 (the organizers' store), M5.3 (the organizers' screen), M5.4 (live events)
+and the participant's watch loop of M5.5 are implemented. Nothing listens on a network,
+and there is no command for a participant yet, so no laptop can send anything.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -31,7 +31,7 @@ A full test from start to end is possible only after M5.5.
 | M5.2 | Enrollment and encrypted connection | One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
 | M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
-| M5.5 | Participant command | Check, watch, send and show alerts, from start to end on two computers |
+| M5.5 | Participant command | **Partly implemented.** Check, watch, send and show alerts, from start to end on two computers. The loop exists as a library; the command and the run need M5.2 |
 
 ## M5.1 rules
 
@@ -91,13 +91,32 @@ Of a start the source reads the program path, never a command line, and keeps no
 about other programs. An administrator of the laptop can still stop or change the
 trace; not every kind of tampering is noticed.
 
+## M5.5 rules
+
+The participant's loop in `src/participant.rs`. It uses the check of
+`watch::preflight`, the live events of M5.4 and a connection that the caller supplies.
+
+| Situation | Result |
+| --- | --- |
+| The check passed | Recorded and sent. The participant is told to wait for an organizer |
+| The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
+| Nothing new | A message at a fixed interval, shorter than the organizers' 30 seconds |
+| The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
+| An organizer's decision arrives | Applied if it still fits, and the participant is told |
+| The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
+
+One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event
+source is started again up to three times, and every gap is reported. The connection
+runs beside the watch, so a slow network does not delay it.
+
 ## Still open
 
 - How long the organizers keep the data, and who may read it (V1-D07).
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
-  a competition has no rule yet.
-- One run of the monitor lasts at most an hour and takes 4,096 events. The participant
-  command (M5.5) has to cover a whole event.
+  a competition has no rule yet. The laptop does not end verification by itself; the
+  organizers' screen shows that it is silent.
+- One run of the participant's watch lasts up to 24 hours and takes 4,096 events of
+  known programs. Past that the watch is marked as incomplete, which ends verification.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.
