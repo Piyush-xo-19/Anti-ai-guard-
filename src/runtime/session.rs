@@ -280,6 +280,10 @@ pub fn run_observed(
         {
             gap = true;
         }
+        // Stopping a source can take a while. The session hears of a loss before that.
+        if gap {
+            observe(Signal::MonitoringUnavailable);
+        }
         state.cancel();
         if source.stop().is_err() {
             summary.cleanup_ok = false;
