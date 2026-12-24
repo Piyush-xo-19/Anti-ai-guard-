@@ -286,3 +286,14 @@ fn an_event_is_still_there_after_a_restart() {
     assert_eq!(view(&organizer, 0), before);
     assert_eq!(organizer.changes(ID).unwrap().len(), 1);
 }
+
+#[test]
+fn only_what_a_message_carried_is_confirmed() {
+    let (_folder, log) = new_log();
+    let mut organizer = event(&log);
+    send(&mut organizer, &report(2, false, &[(1, "a"), (2, "b")]), 0);
+    // The laptop's log was rolled back: it now has two other changes and sends the first.
+    let reply = send(&mut organizer, &report(2, false, &[(1, "c")]), 1);
+    assert_eq!(reply["acknowledged"], 1);
+    assert!(view(&organizer, 1).altered);
+}
