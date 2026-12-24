@@ -1,8 +1,9 @@
 # M5 plan: organizer workflow
 
 Updated: 2026-12-24 (Asia/Calcutta)
-State: M5.1 is implemented as a library module with synthetic tests. Nothing listens
-on a network, and there is no screen or participant command yet.
+State: M5.1 (the organizers' store) and M5.4 (live events) are implemented and not yet
+used by the CLI. Nothing listens on a network, and there is no screen or participant
+command yet.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -29,7 +30,7 @@ A full test from start to end is possible only after M5.5.
 | M5.1 | The organizers' store and rules | **Implemented.** Messages of the real agent code are stored, confirmed and judged; only fitting decisions are offered |
 | M5.2 | Enrollment and encrypted connection | One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
 | M5.3 | Organizer screen | A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions |
-| M5.4 | Live events that report their own losses | An ETW source whose lost events are counted, tested as administrator in CI |
+| M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
 | M5.5 | Participant command | Check, watch, send and show alerts, from start to end on two computers |
 
 ## M5.1 rules
@@ -51,6 +52,25 @@ in `src/organizer.rs`.
 Each event has one SQLite file. It holds what the messages hold, and the decisions
 with their time. More than 20,000 stored changes for one participant are refused.
 
+## M5.4 rules
+
+`src/runtime/etw.rs` reads the process events of Windows event tracing. The calls to
+Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
+
+| Situation | Result |
+| --- | --- |
+| No administrator rights | Access denied, and nothing is watched |
+| A known AI program starts in this Windows session | A start event with the boot token, PID and creation time, and a finding that asks an organizer to look, also if the program ends before the next scan |
+| It stops | A stop event. Stops of other processes are dropped |
+| Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
+| Someone else stops the trace | Noticed, and reported as a gap |
+| A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch |
+| A trace is left over from a run that crashed | Stopped, and a new one is started |
+
+Of a start the source reads the program path, never a command line, and keeps nothing
+about other programs. An administrator of the laptop can still stop or change the
+trace; not every kind of tampering is noticed.
+
 ## Still open
 
 - How long the organizers keep the data, and who may read it (V1-D07).
@@ -58,4 +78,6 @@ with their time. More than 20,000 stored changes for one participant are refused
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
   a competition has no rule yet.
+- One run of the monitor lasts at most an hour and takes 4,096 events. The participant
+  command (M5.5) has to cover a whole event.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.
