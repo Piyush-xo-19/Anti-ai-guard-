@@ -1,8 +1,9 @@
 # Sync contract, version 1
 
-Updated: 2026-12-23 (Asia/Calcutta)
+Updated: 2026-12-24 (Asia/Calcutta)
 State: implemented on the agent's side in `src/sync.rs` and on the organizers' side
-in `src/organizer.rs`, and tested without a network. No network code exists yet.
+in `src/organizer.rs`, and carried by the encrypted connection in
+`src/connection.rs`. No run between two computers has happened.
 
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
