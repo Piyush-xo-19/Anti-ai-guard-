@@ -8,9 +8,10 @@ use crate::session::{OrganizerDecision, Outcome};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const VERSION: u32 = 1;
-/// The rest waits for the next message. IDs come from the built-in catalog, so a
-/// message with this many changes stays small.
+/// The rest waits for the next message.
 pub(crate) const MAX_CHANGES: usize = 100;
+/// The organizers refuse a message over 64 KiB. This leaves room for the rest of it.
+const MAX_CHANGE_BYTES: usize = 60 * 1024;
 const MAX_REPLY_BYTES: usize = 4096;
 
 #[derive(Serialize)]
@@ -78,6 +79,7 @@ impl From<AuditError> for SyncError {
 /// The current status and the oldest unconfirmed changes. With no changes it is a
 /// heartbeat. Changes repeat in every message until the organizers confirm them.
 pub fn message(session: &AuditedSession) -> String {
+    let mut bytes = 0;
     let changes = session.pending().iter().take(MAX_CHANGES).map(|entry| {
         let change = &entry.transition;
         let evidence = evidence(&change.cause);
@@ -91,6 +93,14 @@ pub fn message(session: &AuditedSession) -> String {
             rule_id: evidence.map(|(_, rule_id, _)| rule_id),
             installed: installed(&change.cause),
         }
+    });
+    // The log saves no change that is too large to fit here on its own.
+    let changes = changes.take_while(|change| {
+        bytes += serde_json::to_string(change)
+            .expect("fixed change fields serialize")
+            .len()
+            + 1;
+        bytes <= MAX_CHANGE_BYTES
     });
     serde_json::to_string(&Message {
         version: VERSION,

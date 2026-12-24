@@ -31,3 +31,8 @@ the tests: a wrong alert flag, a missing list of installed tools, an extra field
 a decision, and a grant or a reinstatement taken for a review. Since
 `b0301657343a1c23f3352c8243c43e7febec12ec` the tests notice all 18. The
 suite passed with 197 tests and doctests, and the other checks had no findings.
+
+A review found that 100 changes could still be more than 64 KiB. Since
+`834767cce26a033370706013f43cbff888ff26de`, a message is limited by bytes too. The suite
+passed with 199 tests and doctests on 24 December, and the other checks had no
+findings.
