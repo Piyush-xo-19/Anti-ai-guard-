@@ -10,11 +10,13 @@ use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_HEAD_BYTES: usize = 8 * 1024;
 const MAX_BODY_BYTES: usize = 4 * 1024;
 const MAX_OPEN: usize = 16;
+/// How long one request may take to arrive, however slowly it comes.
+const PATIENCE: Duration = Duration::from_secs(10);
 /// The newest changes shown for each participant. The database keeps them all.
 const SHOWN_CHANGES: usize = 20;
 const DECISIONS: [(OrganizerDecision, &str); 3] = [
@@ -24,13 +26,13 @@ const DECISIONS: [(OrganizerDecision, &str); 3] = [
 ];
 const START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<meta http-equiv=\"refresh\" content=\"5\"><title>Anti-AI Guard: organizer</title><style>\
+<title>Anti-AI Guard: organizer</title><style>\
 body{font-family:system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}\
 section{border:1px solid #bbb;border-radius:6px;padding:0 1rem 1rem;margin:1rem 0}\
 section.attention{border:2px solid #b00020}.warn{color:#b00020}\
 form{display:inline-block;margin:0 .5rem .5rem 0}table{border-collapse:collapse;width:100%}\
 td,th{border-top:1px solid #ddd;padding:.25rem .5rem;text-align:left}tr.alert{background:#fdecee}\
-</style></head><body><h1>Anti-AI Guard: organizer</h1>";
+</style>";
 
 /// A new secret for the screen's address.
 pub fn new_key() -> io::Result<String> {
@@ -119,6 +121,7 @@ fn connection(
 /// One request with its body, both of bounded size.
 fn read_request(stream: &mut impl Read) -> io::Result<String> {
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
+    let began = Instant::now();
     let mut request = Vec::new();
     let mut buffer = [0; 1024];
     loop {
@@ -134,6 +137,9 @@ fn read_request(stream: &mut impl Read) -> io::Result<String> {
             }
         } else if request.len() > MAX_HEAD_BYTES {
             return Err(invalid());
+        }
+        if began.elapsed() > PATIENCE {
+            return Err(io::ErrorKind::TimedOut.into());
         }
         let read = stream.read(&mut buffer)?;
         if read == 0 {
@@ -267,6 +273,13 @@ fn page(
     sessions.sort_by_key(|session| !needs_attention(session));
     let attention = sessions.iter().filter(|s| needs_attention(s)).count();
     let mut page = String::from(START);
+    // Reload the plain address, so that a note does not stay. The key is hex digits.
+    let _ = write!(
+        page,
+        "<meta http-equiv=\"refresh\" content=\"5;url=?key={}\"></head><body>\
+         <h1>Anti-AI Guard: organizer</h1>",
+        escape(key)
+    );
     let _ = write!(
         page,
         "<p>Participants: {}. Needing attention: {attention}. This page reloads every \

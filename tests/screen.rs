@@ -96,7 +96,10 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     // The same button, pressed on an old page, decides nothing.
     let sent = post(&mut organizer, &decision);
     assert!(sent.contains("&note=stale"), "{sent}");
-    assert!(get(&mut organizer, &format!("/?key={KEY}&note=stale")).contains("no longer fitted"));
+    let page = get(&mut organizer, &format!("/?key={KEY}&note=stale"));
+    assert!(page.contains("no longer fitted"));
+    // The next reload is of the plain address, so the note goes away.
+    assert!(page.contains(&format!("content=\"5;url=?key={KEY}\">")));
 }
 
 #[test]
