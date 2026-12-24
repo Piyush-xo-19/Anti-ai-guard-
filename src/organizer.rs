@@ -341,7 +341,10 @@ impl Organizer {
             },
         )?;
         save.commit()?;
-        let confirmed = newest.min(claimed);
+        // Confirm only what this message carried. A rolled-back log reuses revisions, so the
+        // stored ones say nothing about what it has not sent yet.
+        let carried = message.changes.last().map(|change| change.revision as i64);
+        let confirmed = carried.unwrap_or_else(|| newest.min(claimed));
         Ok(serde_json::to_string(&Reply {
             version: VERSION,
             session_id: session_id.into(),

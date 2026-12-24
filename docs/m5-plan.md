@@ -42,7 +42,7 @@ in `src/organizer.rs`.
 | Situation | Result |
 | --- | --- |
 | A message that is over 64 KiB, malformed, with an unknown field or value, for another session or version, or from a participant who is not enrolled | Refused. Nothing is stored |
-| A change arrives | It is stored before it is confirmed |
+| A change arrives | It is stored before it is confirmed, and nothing past what the message carried is confirmed |
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
