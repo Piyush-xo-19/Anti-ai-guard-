@@ -19,6 +19,9 @@ const MAX_BYTES: u32 = 1 << 20;
 /// A very long ID would fill its page. A full log would then have no room to save what
 /// the organizers confirm.
 const MAX_ID_BYTES: usize = 128;
+/// The tool and rule IDs and the installed names of one change. A change with much
+/// more could never fit in a message to the organizers.
+const MAX_TEXT_BYTES: usize = 4096;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -190,12 +193,17 @@ impl AuditedSession {
                     .as_millis() as u64,
                 transition: transition.clone(),
             };
-            if let Err(error) = save(&self.db, &entry) {
+            let saved = if text_bytes(&entry.transition.cause) > MAX_TEXT_BYTES {
+                Err(AuditError::Full)
+            } else {
+                save(&self.db, &entry).map_err(AuditError::from)
+            };
+            if let Err(error) = saved {
                 // The change is dropped, but verification still ends. Reopening
                 // the file is the only way back.
                 self.failed = true;
                 self.session.audit_failed();
-                return Err(error.into());
+                return Err(error);
             }
             self.outbox.push(entry);
         }
@@ -270,6 +278,13 @@ fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError
         }
     }
     Ok((session, entries))
+}
+
+fn text_bytes(cause: &Cause) -> usize {
+    let ids = evidence(cause).map_or(0, |(tool_id, rule_id, _)| tool_id.len() + rule_id.len());
+    // Quotes and a comma count too, so that many empty names are not free.
+    let names = installed(cause).unwrap_or_default();
+    ids + names.iter().map(|name| name.len() + 3).sum::<usize>()
 }
 
 fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {

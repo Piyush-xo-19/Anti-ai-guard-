@@ -59,7 +59,7 @@ audit record and the outbox entry, so they are always saved together.
 | Situation | Result |
 | --- | --- |
 | A change is saved | It takes effect, then waits in the outbox until the organizers confirm it |
-| A change cannot be saved: size limit, full disk or file error | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
+| A change cannot be saved: size limit, full disk, file error, or more than 4 KiB of IDs and names | It does not take effect and gets no revision. Verification ends, and nothing more is accepted until the log is reopened |
 | The log is reopened but has no room for the restart | It says that it has failed and accepts nothing more, but what it holds can still go to the organizers |
 | The agent restarts | The restart is saved as a change. Verified becomes Not Verified; Action Required, Suspended and Under Review stay. An earlier preflight no longer counts |
 | The log is missing | An error, never a clean new session |
@@ -133,8 +133,8 @@ participant.
 The [sync contract](sync-contract-v1.md) lists every field and what the organizer
 side must do with it. In short:
 
-- One message carries the current status and up to 100 unconfirmed changes, oldest
-  first. Without changes it is a heartbeat.
+- One message carries the current status and the oldest unconfirmed changes: up to
+  100, and no more than fit in 64 KiB. Without changes it is a heartbeat.
 - The agent repeats a change until the organizers confirm it. The revision gives
   the order and makes a repeat harmless.
 - A reply can confirm changes and carry one organizer decision. A reply that breaks

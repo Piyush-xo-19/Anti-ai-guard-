@@ -43,7 +43,7 @@ when the organizers have confirmed everything.
 | `revision` | The last change saved on the laptop |
 | `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
 | `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
-| `changes` | The oldest unconfirmed changes, in order, at most 100. The rest follow in later messages |
+| `changes` | The oldest unconfirmed changes, in order, at most 100, and only as many as fit in 64 KiB. The rest follow in later messages |
 | `changes[].at_ms` | The laptop's clock, in UTC milliseconds. For people to read, not for ordering |
 | `changes[].status` | The status after this change |
 | `changes[].cause` | PreflightPassed, ProhibitedExecution, AmbiguousExecution, MonitoringUnavailable, AuditUnavailable, LeaseExpired, ParticipantStopped, AgentRestarted, GrantVerification, OpenReview or Reinstate |
