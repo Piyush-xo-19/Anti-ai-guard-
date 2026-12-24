@@ -165,15 +165,19 @@ pub fn run_observed(
         }
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
+        let mut reported = false;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
                 break;
             }
-            if next_rescan.is_none_or(|due| now >= due) {
-                if matches!(state.active_health(), Health::Degraded(_)) {
-                    observe(Signal::MonitoringUnavailable);
-                }
+            let rescan = next_rescan.is_none_or(|due| now >= due);
+            // A recorded loss reaches the session at once, and again at every rescan.
+            if (rescan || !reported) && matches!(state.active_health(), Health::Degraded(_)) {
+                reported = true;
+                observe(Signal::MonitoringUnavailable);
+            }
+            if rescan {
                 let baseline = next_rescan.is_none();
                 if baseline {
                     phase = FailurePhase::Baseline;
@@ -191,6 +195,10 @@ pub fn run_observed(
                 let scan = source.take_scan();
                 let captured_at = clock.now();
                 if stopped(captured_at) {
+                    // A failure as the run ends is still a loss. Stopping is not one.
+                    if !cancelled.load(Ordering::Relaxed) {
+                        error = snapshot.err().map(|reason| (captured_at, reason));
+                    }
                     break;
                 }
                 for signal in scan.iter().flat_map(crate::watch::running_tools) {
@@ -236,6 +244,9 @@ pub fn run_observed(
             }
             let received_at = clock.now();
             if stopped(received_at) {
+                if !cancelled.load(Ordering::Relaxed) {
+                    error = poll.err().map(|reason| (received_at, reason));
+                }
                 break;
             }
             match poll {
