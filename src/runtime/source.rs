@@ -19,7 +19,8 @@ pub trait EventSource {
         &mut self,
         cancelled: &std::sync::atomic::AtomicBool,
     ) -> Result<Vec<ProcessInstance>, SourceError>;
-    /// The scan behind the last snapshot, also when that snapshot failed.
+    /// The scan behind the last snapshot, also when that snapshot failed. A source that
+    /// is used for a session must return one, or no tool is reported.
     fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
         None
     }
