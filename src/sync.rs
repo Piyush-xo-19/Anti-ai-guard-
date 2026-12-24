@@ -7,10 +7,10 @@ use crate::audit::{cause_name, evidence, installed, status_name, AuditError, Aud
 use crate::session::{OrganizerDecision, Outcome};
 use serde::{Deserialize, Serialize};
 
-const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 1;
 /// The rest waits for the next message. IDs come from the built-in catalog, so a
 /// message with this many changes stays small.
-const MAX_CHANGES: usize = 100;
+pub(crate) const MAX_CHANGES: usize = 100;
 const MAX_REPLY_BYTES: usize = 4096;
 
 #[derive(Serialize)]
@@ -38,24 +38,25 @@ struct Change<'a> {
     installed: Option<&'a [String]>,
 }
 
-#[derive(Deserialize)]
+/// The organizers' answer. `organizer` writes it and `receive` reads it.
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Reply {
-    version: u32,
-    session_id: String,
-    acknowledged: Option<u64>,
-    decision: Option<Decision>,
+pub(crate) struct Reply {
+    pub(crate) version: u32,
+    pub(crate) session_id: String,
+    pub(crate) acknowledged: Option<u64>,
+    pub(crate) decision: Option<Decision>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Decision {
-    revision: u64,
-    action: Action,
+pub(crate) struct Decision {
+    pub(crate) revision: u64,
+    pub(crate) action: Action,
 }
 
-#[derive(Deserialize)]
-enum Action {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(crate) enum Action {
     GrantVerification,
     OpenReview,
     Reinstate,

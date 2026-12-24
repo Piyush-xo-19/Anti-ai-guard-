@@ -1,0 +1,288 @@
+//! The organizers' side of the contract, with the real agent code as the laptop.
+mod support;
+
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::model::ProcessInstance;
+use anti_ai_guard::organizer::{Organizer, OrganizerError, SessionView, LEASE_MS};
+use anti_ai_guard::session::{OrganizerDecision, Outcome, SessionStatus, Signal};
+use anti_ai_guard::sync::{message, receive};
+use serde_json::{json, Value};
+use std::path::Path;
+use support::new_log;
+
+const ID: &str = "example-session";
+const DECISIONS: [OrganizerDecision; 3] = [
+    OrganizerDecision::GrantVerification,
+    OrganizerDecision::OpenReview,
+    OrganizerDecision::Reinstate,
+];
+
+/// An event with one enrolled participant.
+fn event(laptop_log: &Path) -> Organizer {
+    let mut organizer = Organizer::create(&laptop_log.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    organizer
+}
+
+/// One message and its reply, as a connection would carry them.
+fn exchange(organizer: &mut Organizer, laptop: &mut AuditedSession, now: u64) {
+    let reply = organizer.receive(ID, &message(laptop), now).unwrap();
+    receive(laptop, &reply).unwrap();
+}
+
+fn view(organizer: &Organizer, now: u64) -> SessionView {
+    organizer.sessions(now).unwrap().remove(0)
+}
+
+fn passed() -> Signal {
+    Signal::PreflightPassed {
+        installed: vec!["codex-cli".into()],
+    }
+}
+
+fn instance(pid: u32) -> ProcessInstance {
+    ProcessInstance {
+        boot_id: Some("boot".into()),
+        pid,
+        start_time: Some(100),
+    }
+}
+
+fn prohibited(pid: u32) -> Signal {
+    Signal::ProhibitedExecution {
+        tool_id: "claude-code".into(),
+        rule_id: "example.rule".into(),
+        instance: instance(pid),
+    }
+}
+
+fn ambiguous(pid: u32) -> Signal {
+    Signal::AmbiguousExecution {
+        tool_id: "ollama".into(),
+        rule_id: "example.rule".into(),
+        instance: instance(pid),
+    }
+}
+
+/// A message written by hand, for reports that the real agent would not send.
+fn report(revision: u64, log_failed: bool, changes: &[(u64, &str)]) -> Value {
+    let changes: Vec<_> = changes
+        .iter()
+        .map(|(revision, tool)| {
+            json!({
+                "revision": revision, "at_ms": 1, "status": "ActionRequired",
+                "cause": "AmbiguousExecution", "alert": true, "tool_id": tool,
+                "rule_id": "example.rule", "installed": null,
+            })
+        })
+        .collect();
+    json!({
+        "version": 1, "session_id": ID, "catalog_version": "old-catalog",
+        "revision": revision, "log_failed": log_failed, "status": "ActionRequired",
+        "changes": changes,
+    })
+}
+
+fn send(organizer: &mut Organizer, message: &Value, now: u64) -> Value {
+    let reply = organizer.receive(ID, &message.to_string(), now).unwrap();
+    serde_json::from_str(&reply).unwrap()
+}
+
+enum Step {
+    Found(Signal),
+    Organizer(OrganizerDecision),
+}
+
+#[test]
+fn a_session_runs_to_reinstatement_and_only_fitting_decisions_are_offered() {
+    use OrganizerDecision::*;
+    use SessionStatus::*;
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    assert_eq!(view(&organizer, 0).status, None);
+    let steps = [
+        (Step::Found(passed()), NotVerified),
+        (Step::Organizer(GrantVerification), Verified),
+        (Step::Found(ambiguous(1)), ActionRequired),
+        (Step::Organizer(OpenReview), UnderReview),
+        (Step::Organizer(Reinstate), NotVerified),
+        (Step::Found(passed()), NotVerified),
+        (Step::Organizer(GrantVerification), Verified),
+        (Step::Found(prohibited(2)), Suspended),
+        (Step::Organizer(Reinstate), NotVerified),
+        (Step::Found(prohibited(3)), ActionRequired),
+    ];
+    let mut now = 1000;
+    for (step, expected) in steps {
+        match step {
+            Step::Found(signal) => drop(laptop.observe(signal).unwrap()),
+            Step::Organizer(decision) => {
+                let revision = laptop.session().revision();
+                organizer.decide(ID, revision, decision, now).unwrap();
+                assert_eq!(view(&organizer, now).waiting, Some(decision));
+                exchange(&mut organizer, &mut laptop, now);
+            }
+        }
+        // The next message tells the organizers what became of it.
+        now += 5000;
+        exchange(&mut organizer, &mut laptop, now);
+        let seen = view(&organizer, now);
+        assert_eq!(seen.status, Some(expected));
+        assert_eq!(seen.revision, laptop.session().revision());
+        assert_eq!(seen.waiting, None);
+        assert!(seen.current && !seen.gap && !seen.altered && !seen.log_lost);
+        assert!(laptop.pending().is_empty(), "all changes were confirmed");
+        for decision in DECISIONS {
+            let mut copy = laptop.session().clone();
+            let accepted = matches!(copy.decide(seen.revision, decision), Outcome::Applied(_));
+            assert_eq!(
+                organizer.fits(&seen, decision),
+                accepted,
+                "{decision:?} while {expected:?}"
+            );
+        }
+    }
+    let changes = organizer.changes(ID).unwrap();
+    let revisions: Vec<_> = changes.iter().map(|change| change.revision).collect();
+    assert_eq!(revisions, (1..=10).collect::<Vec<_>>());
+    assert_eq!(changes[0].installed.as_deref(), Some(r#"["codex-cli"]"#));
+    assert!(changes[7].alert);
+    assert_eq!(changes[7].tool_id.as_deref(), Some("claude-code"));
+}
+
+#[test]
+fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    let grant = OrganizerDecision::GrantVerification;
+    let refused = Err(OrganizerError::NotAllowed);
+    assert_eq!(organizer.decide(ID, 0, grant, 0), refused);
+    laptop.observe(passed()).unwrap();
+    exchange(&mut organizer, &mut laptop, 1000);
+
+    // A silent laptop is no longer current, and an old view cannot decide.
+    let later = 1000 + LEASE_MS;
+    assert!(view(&organizer, later - 1).current);
+    assert!(!view(&organizer, later).current);
+    assert_eq!(organizer.decide(ID, 1, grant, later), refused);
+    assert_eq!(organizer.decide(ID, 0, grant, 1000), refused);
+    assert_eq!(organizer.decide("nobody", 1, grant, 1000), refused);
+    organizer.decide(ID, 1, grant, 1000).unwrap();
+
+    // Another catalog may not know a newer tool.
+    let mut old = report(2, false, &[]);
+    old["status"] = json!("NotVerified");
+    old["changes"] = json!([{
+        "revision": 2, "at_ms": 1, "status": "NotVerified", "cause": "PreflightPassed",
+        "alert": false, "tool_id": null, "rule_id": null, "installed": [],
+    }]);
+    send(&mut organizer, &old, 2000);
+    assert_eq!(organizer.decide(ID, 2, grant, 2000), refused);
+}
+
+#[test]
+fn a_refused_message_stores_nothing() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let rejected = Err(OrganizerError::Rejected);
+    let good = report(2, false, &[(1, "a"), (2, "b")]);
+    assert_eq!(organizer.receive("nobody", &good.to_string(), 0), rejected);
+    let changed = |at: &str, value: Value| {
+        let mut message = good.clone();
+        *message.pointer_mut(at).unwrap() = value;
+        message.to_string()
+    };
+    let mut unknown = good.clone();
+    unknown["pid"] = json!(7);
+    let too_long = good.to_string() + &" ".repeat(64 * 1024);
+    for message in [
+        changed("/version", json!(2)),
+        changed("/session_id", json!("another")),
+        changed("/status", json!("Fine")),
+        changed("/changes/0/cause", json!("Fine")),
+        changed("/changes/1/revision", json!(1)),
+        changed("/changes/1/revision", json!(3)),
+        changed("/revision", json!(u64::MAX)),
+        unknown.to_string(),
+        too_long,
+        "{".into(),
+    ] {
+        assert_eq!(organizer.receive(ID, &message, 0), rejected, "{message}");
+    }
+    assert_eq!(view(&organizer, 0).status, None);
+    assert!(organizer.changes(ID).unwrap().is_empty());
+    assert_eq!(organizer.enroll(ID), Err(OrganizerError::Rejected));
+    assert_eq!(
+        organizer.enroll(&"x".repeat(129)),
+        Err(OrganizerError::Rejected)
+    );
+}
+
+#[test]
+fn missing_changed_and_lost_changes_are_shown() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let reply = send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
+    assert_eq!(reply["acknowledged"], 1);
+    // The same change again is harmless.
+    send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
+    let seen = view(&organizer, 0);
+    assert!(!seen.gap && !seen.altered);
+
+    // Revision 2 never arrived.
+    send(&mut organizer, &report(3, false, &[(3, "c")]), 0);
+    assert!(view(&organizer, 0).gap);
+
+    // Another revision 3 is kept beside the first, so no alert is lost.
+    let reply = send(&mut organizer, &report(3, false, &[(3, "other")]), 0);
+    assert_eq!(reply["acknowledged"], 3);
+    assert!(view(&organizer, 0).altered);
+    assert_eq!(organizer.changes(ID).unwrap().len(), 3);
+
+    // A log that stays behind lost changes. One late message is not enough.
+    let reply = send(&mut organizer, &report(1, false, &[]), 1000);
+    assert_eq!(reply["acknowledged"], 1);
+    assert!(!view(&organizer, 1000).log_lost);
+    send(&mut organizer, &report(1, false, &[]), 11_000);
+    let seen = view(&organizer, 11_000);
+    assert!(seen.log_lost);
+    assert_eq!(seen.revision, 3);
+    send(&mut organizer, &report(3, false, &[]), 12_000);
+    assert!(!view(&organizer, 30_000).log_lost);
+
+    // A failed log stays failed when an older report arrives late, and gets no decision.
+    let review = OrganizerDecision::OpenReview;
+    organizer.decide(ID, 3, review, 12_000).unwrap();
+    let reply = send(&mut organizer, &report(3, true, &[]), 13_000);
+    assert_eq!(reply["decision"], Value::Null);
+    send(&mut organizer, &report(3, false, &[]), 14_000);
+    let seen = view(&organizer, 14_000);
+    assert!(seen.log_failed);
+    assert!(!organizer.fits(&seen, review));
+}
+
+#[test]
+fn a_change_that_the_laptop_says_is_stored_must_be_here() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let reply = send(&mut organizer, &report(4, false, &[]), 0);
+    assert_eq!(reply["acknowledged"], Value::Null);
+    assert!(view(&organizer, 0).gap);
+}
+
+#[test]
+fn an_event_is_still_there_after_a_restart() {
+    let (_folder, path) = new_log();
+    let database = path.with_file_name("event.db");
+    assert!(Organizer::open(&database).is_err());
+    let mut organizer = event(&path);
+    send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
+    let before = view(&organizer, 0);
+    drop(organizer);
+    assert!(Organizer::create(&database).is_err());
+    let organizer = Organizer::open(&database).unwrap();
+    assert_eq!(view(&organizer, 0), before);
+    assert_eq!(organizer.changes(ID).unwrap().len(), 1);
+}

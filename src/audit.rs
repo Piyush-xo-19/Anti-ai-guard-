@@ -343,6 +343,19 @@ pub(crate) fn status_name(status: SessionStatus) -> &'static str {
     }
 }
 
+pub(crate) fn status_from_name(name: &str) -> Option<SessionStatus> {
+    use SessionStatus::*;
+    [
+        NotVerified,
+        Verified,
+        ActionRequired,
+        Suspended,
+        UnderReview,
+    ]
+    .into_iter()
+    .find(|status| status_name(*status) == name)
+}
+
 pub(crate) fn cause_name(cause: &Cause) -> &'static str {
     match cause {
         Cause::Signal(signal) => match signal {

@@ -11,6 +11,7 @@ The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
+The [M5 case index](m5.md) covers the organizers' side.
 
 ## Latest runs
 
