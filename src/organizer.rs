@@ -486,11 +486,9 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     Ok(db)
 }
 
-/// The catalog that this build of the organizer knows.
+/// The rules that this build of the organizer knows.
 pub(crate) fn own_catalog() -> Option<&'static str> {
-    crate::catalog::get()
-        .ok()
-        .map(|catalog| catalog.catalog_version.as_str())
+    crate::sync::rules_version()
 }
 
 fn parse(session_id: &str, text: &str) -> Result<Message, OrganizerError> {

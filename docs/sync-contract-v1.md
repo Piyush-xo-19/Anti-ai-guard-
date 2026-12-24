@@ -42,7 +42,7 @@ when the organizers have confirmed everything.
 | Field | Meaning |
 | --- | --- |
 | `session_id` | Given at enrollment, at most 128 bytes. It must be a random value, not a name |
-| `catalog_version` | The built-in tool rules this agent uses. Null if they cannot be read |
+| `catalog_version` | The built-in rules that decide which running tools are reported: the approved builds and the program names, in one value. Null if they cannot be read |
 | `revision` | The last change saved on the laptop |
 | `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
 | `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
