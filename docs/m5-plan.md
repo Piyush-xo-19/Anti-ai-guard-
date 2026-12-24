@@ -3,7 +3,8 @@
 Updated: 2026-12-24 (Asia/Calcutta)
 State: M5.1 (the organizers' store), M5.2 (enrollment and the encrypted connection),
 M5.3 (the organizers' screen), M5.4 (live events) and M5.5 (the participant's command)
-are implemented. No run with two computers has happened yet.
+are implemented. No run with two computers has happened yet; its
+[steps](test-cases/m5.md#m5-on-two-computers) are written.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
