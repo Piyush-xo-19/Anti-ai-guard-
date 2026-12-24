@@ -159,6 +159,8 @@ mod windows {
         early: VecDeque<ProcessEvent>,
         /// A stop to hand over next, after the start that it waited for.
         ready: Option<ProcessEvent>,
+        /// A waiting stop was pushed out of `early`. It may have been one of ours.
+        evicted: bool,
         latest_scan: Option<crate::scan::ScanResult>,
     }
 
@@ -176,6 +178,7 @@ mod windows {
                 running: HashMap::new(),
                 early: VecDeque::new(),
                 ready: None,
+                evicted: false,
                 latest_scan: None,
             })
         }
@@ -209,6 +212,7 @@ mod windows {
                     None => {
                         if self.early.len() == MAX_EARLY_STOPS {
                             self.early.pop_front();
+                            self.evicted = true;
                         }
                         self.early.push_back(event);
                         None
@@ -218,7 +222,8 @@ mod windows {
         }
 
         fn line(&self, wait: Duration) -> Result<Option<String>, SourceError> {
-            if let Some(loss) = self.transport_loss() {
+            // Only the reader's loss ends the stream, not a stop pushed out of `early`.
+            if let Some(loss) = self.loss.get() {
                 return Err(match loss {
                     Loss::QueueOverflow => SourceError::QueueOverflow,
                     _ => SourceError::Failed,
@@ -233,7 +238,7 @@ mod windows {
                 Ok(line) => Ok(Some(line)),
                 Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),
                 // The reader can fail while recv_timeout is waiting.
-                Err(_) => Err(match self.transport_loss() {
+                Err(_) => Err(match self.loss.get() {
                     Some(Loss::QueueOverflow) => SourceError::QueueOverflow,
                     Some(_) => SourceError::Failed,
                     None => SourceError::Disconnected,
@@ -287,6 +292,7 @@ mod windows {
             self.running.clear();
             self.early.clear();
             self.ready = None;
+            self.evicted = false;
             let script = include_str!("wmi-source.ps1");
             let names = crate::processes::KNOWN_TOOLS.iter();
             let names: Vec<_> = names.flat_map(|(.., names)| *names).copied().collect();
@@ -416,7 +422,8 @@ mod windows {
         }
 
         fn transport_loss(&self) -> Option<Loss> {
-            self.loss.get().copied()
+            let evicted = self.evicted.then_some(Loss::QueueOverflow);
+            self.loss.get().copied().or(evicted)
         }
     }
 
@@ -468,6 +475,23 @@ mod windows {
             let (send, _rx) = mpsc::sync_channel(1);
             read_helper(BufReader::new(Broken), send, &loss);
             assert_eq!(loss.get(), Some(&Loss::TransportFailed));
+        }
+
+        #[test]
+        fn a_stop_pushed_out_of_the_waiting_list_is_a_loss_and_the_stream_goes_on() {
+            let mut source = WmiSource::new(true).unwrap();
+            let (send, input) = mpsc::sync_channel(MAX_EARLY_STOPS + 1);
+            source.input = Some(input);
+            for pid in 1..=MAX_EARLY_STOPS + 1 {
+                send.send(format!("STOP {pid} 116444736000000001")).unwrap();
+            }
+            for _ in 0..MAX_EARLY_STOPS {
+                assert!(source.poll(Duration::ZERO).unwrap().is_none());
+            }
+            assert_eq!(source.transport_loss(), None);
+            assert!(source.poll(Duration::ZERO).unwrap().is_none());
+            assert_eq!(source.transport_loss(), Some(Loss::QueueOverflow));
+            assert!(source.poll(Duration::ZERO).unwrap().is_none());
         }
 
         #[test]
