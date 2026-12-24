@@ -4,7 +4,7 @@
 //! organizers, so the two cannot disagree. One file holds one session.
 //!
 //! The file sits on the participant's own computer. It survives a crash, but it is
-//! not tamper-proof. Nothing in the CLI uses this module yet.
+//! not tamper-proof.
 
 use crate::model::ProcessInstance;
 use crate::session::{

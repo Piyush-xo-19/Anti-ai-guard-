@@ -1,19 +1,25 @@
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::connection::{Client, Join};
 use anti_ai_guard::organizer::Organizer;
-use anti_ai_guard::{connection, screen};
+use anti_ai_guard::runtime::{etw::EtwSource, session::Config, SourceError};
+use anti_ai_guard::session::SessionStatus;
+use anti_ai_guard::{connection, participant, scan, screen, watch};
 use anti_ai_guard::{
-    parse_args, Command, EnrollOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
+    parse_args, Command, EnrollOptions, JoinOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
 };
 use std::io::{self, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 fn main() -> ExitCode {
     let (output, code) = match parse_args(std::env::args_os().skip(1)) {
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
         Ok(Command::Organizer(options)) => return organizer(options),
         Ok(Command::Enroll(options)) => return enroll(options),
+        Ok(Command::Join(options)) => return join(options),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = anti_ai_guard::runtime::source::WmiSource::new(true)
@@ -86,6 +92,71 @@ fn database(path: &Path, new: bool) -> Option<Organizer> {
         Organizer::open(path)
     };
     database.ok()
+}
+
+/// Runs a participant's side of an event.
+fn join(options: JoinOptions) -> ExitCode {
+    let say = |line: &str| {
+        let _ = writeln!(io::stdout(), "{line}");
+    };
+    let client = Join::read(&options.file).and_then(|join| {
+        let client = Client::new(&join)?;
+        Ok((join.session_id, client))
+    });
+    let Ok((id, client)) = client else {
+        return fail("could not read the join file");
+    };
+    // The same log continues a session that stopped. It is told as a restart.
+    let session = if options.log.exists() {
+        watch::reopen(&options.log, &id)
+    } else {
+        AuditedSession::create(&options.log, &id).map(|session| (session, None))
+    };
+    let Ok((mut session, restarted)) = session else {
+        return fail("could not use the session log, or it belongs to another session");
+    };
+    if let Some(alert) = restarted {
+        say(&alert);
+    }
+    use SessionStatus::{Suspended, UnderReview};
+    if matches!(session.session().status(), Suspended | UnderReview) {
+        say("Your session is still flagged. Wait for an organizer.");
+    }
+    say(&format!(
+        "Session {id}. Checking this laptop, then monitoring. Press Ctrl+C to stop."
+    ));
+    let cancellation = anti_ai_guard::cancellation::Session::start();
+    let path = options.scan.include_path.then(|| std::env::var_os("PATH"));
+    let scan = scan::run(options.scan, path.flatten().as_deref(), cancellation.flag());
+    let scan = match scan {
+        Ok(scan) => scan,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let (Ok(config), Ok(mut source)) = (
+        Config::for_event(true, options.seconds),
+        EtwSource::new(true),
+    ) else {
+        return fail("could not set up monitoring");
+    };
+    let mut exchange = |message: &str| client.exchange(message);
+    let mut tell = |line: &str| say(line);
+    let link = participant::Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_secs(5),
+    };
+    let check = watch::preflight(&scan);
+    let flag = cancellation.flag();
+    let summary = participant::run(&mut session, check, &mut source, config, link, flag);
+    if summary.last_error == Some(SourceError::AccessDenied) {
+        say("Live monitoring needs administrator rights. Start this from an administrator terminal.");
+    }
+    say("Monitoring has ended.");
+    if summary.unavailable {
+        ExitCode::from(3)
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 /// Adds a participant and writes the file that their laptop needs.
