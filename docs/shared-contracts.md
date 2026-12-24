@@ -21,7 +21,7 @@ The M2.2 types/evaluator use only the standard library; M2.3 separately adds ser
 
 `ObservationKind::Installation` records inventory. `ObservationKind::Process` records a process instance and whether it was alive at the snapshot or exited during enrichment. Sources distinguish package metadata, executable artifacts and process snapshots. Inconsistent source/kind combinations require review and make coverage incomplete.
 
-`IdentityAssessment` carries an optional tool/category, an evidence class and an optional versioned `RuleMatch`. Inventory indicators, candidates, corroborated identity and confirmed supported identity remain distinct. Coding assistants, local inference runtimes and other tools have separate categories.
+`IdentityAssessment` carries an optional tool/category, an evidence class and an optional versioned `RuleMatch`. Inventory indicators, candidates, corroborated identity and confirmed supported identity remain distinct. Coding assistants, chat assistants and local inference runtimes have separate categories. `Other` is for programs that are not AI tools.
 
 **These are preclassified inputs, not a detector or trust boundary.** The evaluator cannot prove a supplied assessment is true. No production catalog, executable hashes, publisher checks or approved real-tool identity predicates are supplied. Future collectors/matchers must establish those facts through the outstanding identity review. A filename, path or writable package name alone must remain a candidate.
 
@@ -29,17 +29,17 @@ The tests use `fixture.*` identifiers and a `fixture-only` catalog version to re
 
 ## Diagnostic actions
 
-The report carries policy version `policy-a-diagnostic-v1`. There is no verified-session input, automatic process action or session mutation.
+The report carries policy version `policy-a-diagnostic-v2`. There is no verified-session input, automatic process action or session mutation.
 
 | Input | Suggestion |
 | --- | --- |
 | Installation, including a supported assistant identity | `InventoryOnly`; never proof of execution or inactivity elsewhere |
 | Ordinary unidentified process with inventory-level evidence | `NoAction`; not a clean-device assertion |
-| Recognized local inference runtime or other non-assistant category | `NoAction` under this coding-assistant policy |
+| Program recognized as something other than an AI tool | `NoAction` |
 | Candidate identity, unknown candidate tool, missing/unreviewed rule or incomplete rule reference | `RequestReview` |
-| Coding assistant that exited during enrichment | `RecheckProcess`; do not request closure of a stale process |
-| Coding assistant missing stable boot/start identity | `RequestReview`; disclose the correlation gap |
-| Alive coding assistant with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
+| AI tool that exited during enrichment | `RecheckProcess`; do not request closure of a stale process |
+| AI tool missing stable boot/start identity | `RequestReview`; disclose the correlation gap |
+| Alive AI tool with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
 | Unrequested/undeclared observation scope or inconsistent source | `RequestReview`; coverage remains incomplete |
 
 Even the closure suggestion is a request, not execution prevention or a violation/penalty decision. Missing coverage is independent: a supported active finding can coexist with an incomplete scan. Installed inventory never upgrades a separate candidate process into supported execution.
@@ -107,9 +107,9 @@ Coverage concerns are unique by (optional collector/scope target, reason), prese
 
 ## Exhaustive decision-table checks
 
-The observation test enumerates 12600 finite equivalence classes: 3 installation/process-state choices x 3 sources x 7 optional category/name choices x 4 evidence classes x 25 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
+The observation test enumerates 16200 finite equivalence classes: 3 installation/process-state choices x 3 sources x 9 optional category/name choices x 4 evidence classes x 25 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
 
-Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is CodingAssistant with a nonblank ID, identity is stable, evidence is Corroborated or ConfirmedSupported, and a complete rule reference has diagnostic-closure or session-evidence approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
+Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is any AI tool with a nonblank ID, identity is stable, evidence is Corroborated or ConfirmedSupported, and a complete rule reference has diagnostic-closure or session-evidence approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
 
 A separate 2880-case coverage table varies collectors, request presence/duplication, scope validity, execution status, record state/duplication and gaps. Every concern forces incomplete coverage and no identical target/reason pair repeats. Both tables run offline; the observation table took 47 ms in an earlier local debug run with 8568 cases, which is test evidence only, not an endpoint performance claim. Runnable rustdoc examples show snapshot construction and all three process-correlation results.
 

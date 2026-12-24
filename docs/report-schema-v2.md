@@ -122,3 +122,15 @@ independent. The schema version remains 2 and policy remains policy-a-diagnostic
 field, evidence/action meaning or eligibility changes. The synthetic JSON golden
 intentionally changes only its indicator_catalog_version value; its package and
 process findings and the text golden stay unchanged.
+
+## Chat apps and local AI (2026-12-23)
+
+`tool_id` can now also be `chatgpt`, `copilot`, `gemini`, `perplexity`, `ollama`,
+`lm-studio`, `llama-cpp`, `jan` or `koboldcpp`. Consumers should treat an ID they do not
+know like `unknown`.
+
+Reports now carry `process-basename-indicators-v2`, `windows-name-and-package-indicators-v3`
+and `policy-a-diagnostic-v2`. The new policy asks for a review of a running chat app or
+local AI runtime. The old one took no action for a local runtime. The schema version stays
+2, because no field, action or eligibility value changed. The synthetic examples differ
+only in these three version strings.

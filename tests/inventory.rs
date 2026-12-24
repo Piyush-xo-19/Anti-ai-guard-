@@ -172,7 +172,7 @@ fn standalone_codex_download_names_are_inventory_candidates_without_content_read
     assert_eq!(public["schema_version"], 2);
     assert_eq!(
         public["indicator_catalog_version"],
-        "windows-name-and-package-indicators-v2"
+        "windows-name-and-package-indicators-v3"
     );
     assert_eq!(public["eligibility"], "NotIssued");
     assert_eq!(public["findings"].as_array().unwrap().len(), 2);

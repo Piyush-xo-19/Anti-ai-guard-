@@ -30,7 +30,7 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
             let tool = observation.identity.tool.as_ref();
             let tool_id = tool.map_or("unknown", |tool| &tool.id).into();
             let rule_id = rule
-                .map_or("process-basename-indicators-v1", |rule| &rule.rule_id)
+                .map_or(crate::processes::NAME_RULE_ID, |rule| &rule.rule_id)
                 .into();
             let instance = instance.clone();
             Some(if confirmed {

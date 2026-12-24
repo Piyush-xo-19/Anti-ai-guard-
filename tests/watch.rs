@@ -229,7 +229,14 @@ fn only_reviewed_session_evidence_confirms_a_tool() {
         instance.boot_id = None;
     }
     other.identity.tool.as_mut().unwrap().category = ToolCategory::Other;
+    let named = |category| {
+        let mut observation = running(None);
+        observation.identity.tool.as_mut().unwrap().category = category;
+        observation
+    };
     for (observation, confirmed) in [
+        (named(ToolCategory::ChatAssistant), Some(false)),
+        (named(ToolCategory::LocalInferenceRuntime), Some(false)),
         (reviewed(), Some(true)),
         (running(Some(RuleApproval::DiagnosticClosure)), Some(false)),
         (running(Some(RuleApproval::Unreviewed)), Some(false)),

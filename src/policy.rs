@@ -2,7 +2,7 @@
 
 use crate::model::*;
 
-pub const POLICY_VERSION: &str = "policy-a-diagnostic-v1";
+pub const POLICY_VERSION: &str = "policy-a-diagnostic-v2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuggestedAction {
@@ -55,7 +55,7 @@ pub fn suggest_action(observation: &Observation) -> Suggestion {
                 SuggestedAction::RequestReview,
                 ActionReason::IdentityNeedsReview,
             ),
-            Some(tool) if tool.category != ToolCategory::CodingAssistant => {
+            Some(tool) if tool.category == ToolCategory::Other => {
                 (SuggestedAction::NoAction, ActionReason::NotACodingAssistant)
             }
             Some(_) if *state == ProcessState::ExitedDuringEnrichment => (

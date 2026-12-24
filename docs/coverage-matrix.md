@@ -96,7 +96,7 @@ Evidence abbreviations: **P** = readable package metadata; **X** = executable id
 | C15 | Changed/unknown executable or forged metadata | Incomplete or conflicting P/X/H | Candidate/unknown; no fabricated confirmation | ID-03, ID-04 |
 | C16 | Other-user/protected/inaccessible process | Partial I/X; explicit error | Report visibility gap; do not claim a complete clean scan | FAIL-01 |
 | C17 | Assistant starts and exits between snapshots | May be entirely unobserved | Document not covered by M2; event tests belong to M3 | FUT-01 |
-| C18 | Inactive Ollama/model artifacts; running local inference | Only explicitly scoped indicators | Inactive artifacts: no finding. A running local runtime is prohibited under the 2026-12-20 rule; its detection is not implemented yet | NEG-04 |
+| C18 | Local AI runtimes, model files and AI chat apps, inactive or running | I and the [program name](process-snapshots.md#known-program-names) | Inactive: no finding. Running: a candidate that asks for a review, because both are prohibited under the 2026-12-20 rule | NEG-04 |
 
 M2's required installed-CLI baseline is C01/C02/C04/C05/C07/C08/C10 within documented readable roots. C11/C12/C14 are measured exploratory variants; do not advertise them as supported until demonstrated. C03/C06/C09/C13 are active-at-snapshot observations, not continuous execution coverage.
 

@@ -68,7 +68,8 @@ No exploratory case may silently replace a required baseline case.
 The lab manifest must distinguish Codex CLI, Claude Code, OpenCode 1 and OpenCode
 2 artifacts/entry points. Do not guess their current packaging or treat an npm
 package record as evidence of active execution. Ordinary npm/npx, Node/Python,
-Git, compilers, local inference and inactive installations remain negative cases.
+Git, compilers and inactive installations remain negative cases. A running local AI
+runtime is no longer one of them, since the 2026-12-20 rule prohibits it.
 
 ## Recording evidence
 

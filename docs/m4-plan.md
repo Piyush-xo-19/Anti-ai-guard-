@@ -1,8 +1,9 @@
 # M4 plan: session and audit
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 to M4.5 are implemented as library modules with synthetic tests.
-Nothing in the CLI uses them, and reports still say eligibility is NotIssued.
+State: M4.1 to M4.5 are implemented as library modules with synthetic tests, and
+nothing in the CLI uses them. M4.6 is part of every process scan. Reports still say
+eligibility is NotIssued.
 M4 is not finished: see [what is still open](#still-open).
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
@@ -23,6 +24,7 @@ enrollment, leases and the organizer screen belong to M5.
 | M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
 | M4.4 | Synchronization contract | **Implemented** on the agent's side; nothing sends the messages yet. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
 | M4.5 | Connect the monitor to the session | **Implemented** and tested with a stand-in for the Windows source. Reviewed session evidence reaches the controller, but no built-in rule is approved as such yet; candidates can only request review; monitoring loss is visible |
+| M4.6 | Detect running chat apps and local AI | **Implemented** by program name, and tested with harmless copies under such names, not with the real apps. A match asks for a review and never suspends |
 
 ## M4.1 rules
 
@@ -175,8 +177,8 @@ Limits:
 
 - A scan sees what is running at that moment. Live events are not matched to
   tools, so a tool that starts and closes between two scans is missed.
-- The scan knows Codex, Claude Code and OpenCode by the names of their programs.
-  Chat apps and local AI runtimes are not detected yet.
+- The scan knows tools by the [names of their programs](process-snapshots.md#known-program-names).
+  A renamed program, or one that is not on that list, is missed.
 - One monitor run lasts at most an hour, and the verification ends with it.
 - Nothing is watched before the monitor starts. M5 has to start it before the
   check, so that the two overlap.
@@ -184,6 +186,24 @@ Limits:
   has to tell the participant.
 - `Signal::LeaseExpired` does not say which lease ended. M5 has to check that,
   because a late timer from an old lease would end a newer verification.
+
+## M4.6 rules
+
+The process scan also looks for common AI chat apps and local AI runtimes. The
+[list of program names](process-snapshots.md#known-program-names) has the source of each
+name, and says what is not found.
+
+| Running program | Result |
+| --- | --- |
+| A name on the list | A candidate. A report asks for a review, and a session gets an ambiguous tool, so an organizer has to look |
+| Several programs of one tool | One alert, as in the [M4.3 rules](#m43-rules). Ollama can cause two, because it also runs `llama-server.exe` |
+| Node, Python, Git, a compiler, or an unknown name | Nothing |
+
+- A match says that the program runs, not that somebody used it. Some of these programs
+  start with Windows. The event rules should ask participants to quit them before the
+  check.
+- The experimental monitor watches for the same names. Its stop events never arrived
+  before, because Windows reports them [differently](runtime-monitor.md#commands-and-consent).
 
 ## Still open
 
@@ -197,5 +217,5 @@ Limits:
 - **How long is a log kept, and who may read it?** (V1-D07)
 - **How does a participant see an alert?** As text in a terminal or as a Windows
   notification. This decides part of the M5 interface.
-- The connection has not run against real processes. That is one of the postponed
-  desktop checks.
+- The connection has not run against real processes, and the program names were not
+  checked against the real apps. Both are postponed desktop checks.

@@ -1,16 +1,19 @@
 #![cfg(windows)]
 //! Controlled self-built process fixture only; no genuine assistant is launched.
+use anti_ai_guard::runtime::source::{EventSource, WmiSource};
+use anti_ai_guard::runtime::{ProcessEventKind, SourceError};
 use anti_ai_guard::{model::*, processes::*};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 // Collectors retain no-delete image guards. Keep these owned process trials
 // separate so a neighboring test cannot still hold a guard during cleanup.
 static PROCESS_TRIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+const SECRET: &str = "fixture-private-token-7c6";
 
 #[test]
 #[ignore = "only launched as a controlled subprocess by the native fixture test"]
@@ -56,68 +59,63 @@ fn benign_images_cannot_impersonate_claude_or_either_opencode_generation() {
     }
 }
 
+#[test]
+fn real_processes_named_like_a_chat_app_and_local_ai_need_review() {
+    for tool in ["chatgpt", "ollama"] {
+        controlled_candidate(false, tool);
+    }
+}
+
+#[test]
+fn live_events_include_a_known_program_where_windows_allows_them() {
+    let _trial = PROCESS_TRIAL.lock().unwrap();
+    let earlier = start_copy(false, "ollama", "ollama app.exe");
+    let mut source = WmiSource::new(true).unwrap();
+    if let Err(error) = source.start(Duration::from_secs(60)) {
+        // Windows gives these events to administrators only, and CI runs as one.
+        assert_eq!(error, SourceError::AccessDenied);
+        assert!(std::env::var_os("CI").is_none(), "CI must check this");
+        return;
+    }
+    // A partial scan is enough here: it still lists the copy.
+    let _ = source.snapshot(&AtomicBool::new(false));
+    // Windows shortens a name of this length when the program stops.
+    let fixture = start_copy(false, "koboldcpp", "koboldcpp-nocuda.exe");
+    let mut arrives = |kind, pid| {
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until {
+            let event = source.poll(Duration::from_millis(100)).unwrap();
+            if event.is_some_and(|event| event.kind == kind && event.instance.pid == pid) {
+                return true;
+            }
+        }
+        false
+    };
+    let (pid, earlier_pid) = (fixture.child.id(), earlier.child.id());
+    assert!(arrives(ProcessEventKind::Started, pid), "no start event");
+    drop(fixture);
+    assert!(arrives(ProcessEventKind::Stopped, pid), "no stop event");
+    drop(earlier);
+    assert!(
+        arrives(ProcessEventKind::Stopped, earlier_pid),
+        "no stop event of a program that ran before"
+    );
+    source.stop().unwrap();
+}
+
 fn controlled_candidate(padded: bool, tool: &str) {
     let _trial = PROCESS_TRIAL.lock().unwrap();
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("target/process-fixtures")
-        .join(format!(
-            "{}-{}-{}",
-            std::process::id(),
-            if padded { "padded" } else { "normal" },
-            tool
-        ));
-    fs::create_dir_all(&path).unwrap();
-    let binary = path.join(match tool {
-        "codex-cli" => "codex.exe",
-        "claude-code" => "claude.exe",
-        _ => "opencode.exe",
-    });
-    fs::copy(std::env::current_exe().unwrap(), &binary).unwrap();
-    if padded {
-        let catalog: serde_json::Value =
-            serde_json::from_str(include_str!("../catalog/windows-artifacts.json")).unwrap();
-        let length = catalog["artifacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["tool_id"] == tool)
-            .unwrap()["bytes"]
-            .as_u64()
-            .unwrap();
-        // Preserve the self-built fixture code; a zero-filled PE overlay makes
-        // its file size equal the pin without executing any third-party code.
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&binary)
-            .unwrap()
-            .set_len(length)
-            .unwrap();
-    }
-    let secret = "fixture-private-token-7c6";
-    let child = Command::new(&binary)
-        .args([
-            "--ignored",
-            "--exact",
-            "fixture_child",
-            secret,
-            "--nocapture",
-        ])
-        .env("GUARD_FIXTURE_CHILD", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut fixture = Fixture { child, path };
-    let stdout = fixture.child.stdout.take().unwrap();
-    let mut ready = false;
-    for line in BufReader::new(stdout).lines().take(20) {
-        if line.unwrap().contains("GUARD_FIXTURE_READY") {
-            ready = true;
-            break;
-        }
-    }
-    assert!(ready, "controlled subprocess did not become ready");
+    let mut fixture = start_copy(
+        padded,
+        tool,
+        match tool {
+            "codex-cli" => "codex.exe",
+            "claude-code" => "claude.exe",
+            "chatgpt" => "ChatGPT.exe",
+            "ollama" => "ollama app.exe",
+            _ => "opencode.exe",
+        },
+    );
     let request = ProcessRequest::new(
         true,
         ScopeId(1),
@@ -138,7 +136,7 @@ fn controlled_candidate(padded: bool, tool: &str) {
         matches!(&finding.observation.kind,ObservationKind::Process {instance,..} if instance.start_time.is_some())
     );
     let minimized = format!("{result:?}");
-    assert!(!minimized.contains(secret));
+    assert!(!minimized.contains(SECRET));
     assert!(!minimized.contains(&fixture.path.to_string_lossy().to_string()));
     let ObservationKind::Process { instance, .. } = &finding.observation.kind else {
         panic!("process fixture")
@@ -165,7 +163,7 @@ fn controlled_candidate(padded: bool, tool: &str) {
             assert!(matches!(output.status.code(), Some(0 | 3)));
             for stream in [&output.stdout, &output.stderr] {
                 let body = String::from_utf8_lossy(stream);
-                assert!(!body.contains(secret));
+                assert!(!body.contains(SECRET));
                 assert!(!body.contains("process-fixtures"));
             }
         }
@@ -176,9 +174,70 @@ fn controlled_candidate(padded: bool, tool: &str) {
             .iter()
             .find(|finding| finding["process"]["pid"] == fixture.child.id())
             .expect("the public report must include the owned candidate");
+        assert_eq!(owned["tool_id"], tool);
         assert_eq!(owned["evidence_class"], "Candidate");
         assert_eq!(owned["action"], "RequestReview");
         assert!(String::from_utf8_lossy(&text.stdout).contains("NotIssued"));
         assert!(fixture.child.try_wait().unwrap().is_none());
     }
+}
+
+/// Run a harmless copy of this test program under another program's file name.
+fn start_copy(padded: bool, tool: &str, name: &str) -> Fixture {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/process-fixtures")
+        .join(format!(
+            "{}-{}-{}",
+            std::process::id(),
+            if padded { "padded" } else { "normal" },
+            tool
+        ));
+    fs::create_dir_all(&path).unwrap();
+    let binary = path.join(name);
+    fs::copy(std::env::current_exe().unwrap(), &binary).unwrap();
+    if padded {
+        let catalog: serde_json::Value =
+            serde_json::from_str(include_str!("../catalog/windows-artifacts.json")).unwrap();
+        let length = catalog["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["tool_id"] == tool)
+            .unwrap()["bytes"]
+            .as_u64()
+            .unwrap();
+        // Preserve the self-built fixture code; a zero-filled PE overlay makes
+        // its file size equal the pin without executing any third-party code.
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&binary)
+            .unwrap()
+            .set_len(length)
+            .unwrap();
+    }
+    let child = Command::new(&binary)
+        .args([
+            "--ignored",
+            "--exact",
+            "fixture_child",
+            SECRET,
+            "--nocapture",
+        ])
+        .env("GUARD_FIXTURE_CHILD", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut fixture = Fixture { child, path };
+    let stdout = fixture.child.stdout.take().unwrap();
+    let mut ready = false;
+    for line in BufReader::new(stdout).lines().take(20) {
+        if line.unwrap().contains("GUARD_FIXTURE_READY") {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "controlled subprocess did not become ready");
+    fixture
 }

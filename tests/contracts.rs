@@ -181,11 +181,22 @@ fn missing_unreviewed_or_incomplete_rules_cannot_suggest_closure() {
 }
 
 #[test]
-fn ordinary_processes_and_inference_runtimes_are_not_prohibited_assistants() {
-    for category in [ToolCategory::LocalInferenceRuntime, ToolCategory::Other] {
-        let mut observed = process(EvidenceClass::ConfirmedSupported);
+fn every_kind_of_running_ai_tool_needs_review_and_other_programs_need_nothing() {
+    for (category, action) in [
+        (
+            ToolCategory::CodingAssistant,
+            SuggestedAction::RequestReview,
+        ),
+        (ToolCategory::ChatAssistant, SuggestedAction::RequestReview),
+        (
+            ToolCategory::LocalInferenceRuntime,
+            SuggestedAction::RequestReview,
+        ),
+        (ToolCategory::Other, SuggestedAction::NoAction),
+    ] {
+        let mut observed = process(EvidenceClass::Candidate);
         observed.identity.tool.as_mut().unwrap().category = category;
-        assert_eq!(suggest_action(&observed).action, SuggestedAction::NoAction);
+        assert_eq!(suggest_action(&observed).action, action, "{category:?}");
     }
     let mut ordinary = process(EvidenceClass::InventoryIndicator);
     ordinary.identity.tool = None;
@@ -629,14 +640,15 @@ fn blank_scan_identifiers_are_concerns_and_epoch_zero_is_an_allowed_synthetic_ti
 #[test]
 fn exhaustive_observation_decision_table_preserves_policy_invariants() {
     // Finite equivalence classes, not every possible string: 3 observation/state
-    // choices x 3 sources x 7 optional-category/ID choices x 4 evidence classes
-    // x 25 optional approval/completeness patterns x 2 identity strengths = 12600.
+    // choices x 3 sources x 9 optional-category/ID choices x 4 evidence classes
+    // x 25 optional approval/completeness patterns x 2 identity strengths = 16200.
     // The expected closure predicate comes from the public decision table, never
     // from calling the implementation's identity/rule helpers. No real catalog.
     let began = std::time::Instant::now();
     let mut tools = vec![(None, false)];
     for category in [
         ToolCategory::CodingAssistant,
+        ToolCategory::ChatAssistant,
         ToolCategory::LocalInferenceRuntime,
         ToolCategory::Other,
     ] {
@@ -650,7 +662,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
                     },
                     category,
                 }),
-                named && category == ToolCategory::CodingAssistant,
+                named && category != ToolCategory::Other,
             ));
         }
     }
@@ -772,7 +784,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
             }
         }
     }
-    assert_eq!(count, 12600);
+    assert_eq!(count, 16200);
     println!(
         "Evaluated {count} observation classes in {} ms",
         began.elapsed().as_millis()

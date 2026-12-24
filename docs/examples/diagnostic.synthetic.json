@@ -54,7 +54,7 @@
       "action": "RequestReview",
       "evidence_class": "Candidate",
       "index": 1,
-      "indicator_rule_id": "process-basename-indicators-v1",
+      "indicator_rule_id": "process-basename-indicators-v2",
       "kind": "Process",
       "process": {
         "boot_identity_available": false,
@@ -69,7 +69,7 @@
       "upstream_rule_reference_omitted": false
     }
   ],
-  "indicator_catalog_version": "windows-name-and-package-indicators-v2",
+  "indicator_catalog_version": "windows-name-and-package-indicators-v3",
   "limitations": [
     "only-explicit-installation-roots-and-known-native-name-selectors",
     "strong-identity-limited-to-reviewed-native-artifact-pins",
@@ -97,7 +97,7 @@
     "inspection_mode": "Unknown",
     "os": "Unknown"
   },
-  "policy_version": "policy-a-diagnostic-v1",
+  "policy_version": "policy-a-diagnostic-v2",
   "report_truncated": false,
   "requested": [
     {

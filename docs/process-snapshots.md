@@ -6,7 +6,7 @@ The maintainer authorized M2.4/M2.5/M2.6 on 2026-10-29. This collector uses the 
 .\target\debug\anti-ai-guard.exe processes --consent
 ```
 
-Help requires no consent; collection does. The Windows Toolhelp process snapshot supplies PIDs and executable basenames transiently. Only known native name indicators (Codex, Claude and unknown-generation OpenCode) are considered for enrichment. Session membership filters candidates to the current Windows session. Generic Node, Python, package managers, shells, model runtimes and arbitrary substrings are not assistant findings.
+Help requires no consent; collection does. The Windows Toolhelp process snapshot supplies PIDs and executable basenames transiently. Only programs with a [known name](#known-program-names) are considered for enrichment. Session membership filters candidates to the current Windows session. Generic Node, Python, package managers, shells and arbitrary substrings are not findings.
 
 Handles request read-only `PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` for image binding, falling back to limited query/synchronize when denied. Creation time, full executable image location and zero-time exit-state checks use the same owned handle. There are no command-line, environment, process-memory, module, terminal-history or source-code queries. No terminate, suspend, injection or memory-write API is used. All handles are non-inherited and closed by RAII. [Toolhelp snapshot](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-createtoolhelp32snapshot), [process entry layout](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32w), [creation time](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes), [image query](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)
 
@@ -29,6 +29,52 @@ its actual error without inventing a boot-capability verdict.
 
 Exit 0 means requested name selectors were inspected without gaps, never a clean device. Exit 3 means partial/failed/cancelled coverage. Missing consent/invalid arguments return 2 before snapshot creation. Report integration is M2.5; continuous launch events remain M3.
 
-Seven provider-driven tests cover consent/cancellation/budgets before capture, current-session filtering, interpreter negatives, capture failure, denied/exited/changed metadata, PID/image races and weak installation linkage. The native integration fixture launches a copy of its own test binary named `codex.exe`, passes a fake secret argument and verifies candidate classification plus omission of arguments/paths. It never launches a real assistant. Exact test results are recorded in public status and validation evidence; fixture passes do not validate pinned real assistant artifacts or both Windows desktop labs.
+Provider-driven tests cover consent/cancellation/budgets before capture, current-session filtering, interpreter negatives, capture failure, denied/exited/changed metadata, PID/image races and weak installation linkage. The native integration fixtures launch copies of their own test binary under the names of known tools, pass a fake secret argument and verify candidate classification plus omission of arguments/paths. They never launch a real assistant. Exact test results are recorded in public status and validation evidence; fixture passes do not validate pinned real assistant artifacts or both Windows desktop labs.
 
 Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-identity.md), never a path hash alone. A pinned live instance may receive a diagnostic closure-and-rescan suggestion; unpinned/ambiguous evidence remains under review. All eligibility stays NotIssued. Default process fixtures are self-built; the separate real-artifact lab is opt-in and deliberately paused for deterministic image observation.
+
+## Known program names
+
+The scan compares the file name of each running program with this list. A name has to
+match as a whole, but upper and lower case do not matter. The sources were checked on
+2026-12-23. No real app was run.
+
+| Tool ID | Program names | Source |
+| --- | --- | --- |
+| `codex-cli`, `claude-code`, `opencode-unknown-generation` | The `.exe` names in the [inventory guide](installation-inventory.md#selectors-and-evidence) | The same guide |
+| `chatgpt` | `ChatGPT.exe` | [Bug report, December 2026](https://github.com/openai/codex/issues/70233) |
+| `copilot` | `Copilot.exe`, `mscopilot.exe` | [Windows event log, 2025](https://learn.microsoft.com/en-us/answers/questions/3878618/microsoft-copilot-does-not-open); [article, April 2026](https://pureinfotech.com/windows-11-copilot-is-edge/) |
+| `gemini` | `Gemini.exe` | Weaker: only other public projects that look for `%LOCALAPPDATA%\Google\Gemini\Gemini.exe` |
+| `perplexity` | `Perplexity.exe` | Weaker: a [file database](https://www.freefixer.com/library/file/Perplexity.exe-322009/), which shows Perplexity's signature |
+| `ollama` | `ollama.exe`, `ollama app.exe` | [Installer script](https://github.com/ollama/ollama/blob/4594b8afa0b82a8ba7eccb87d53c16a7a65ef0af/app/ollama.iss) |
+| `lm-studio` | `LM Studio.exe`, `llmster.exe` | [Bug report, December 2026](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/2767) |
+| `llama-cpp` | `llama-server.exe`, `llama-cli.exe`, `llama.exe` | Build files of the [server](https://github.com/ggml-org/llama.cpp/blob/4aec11771dacb1bb4cdd03a37cfc5021bef799da/tools/server/CMakeLists.txt), the [command line](https://github.com/ggml-org/llama.cpp/blob/868803eb50d0c014f8c68a6ab94a877e90920416/tools/cli/CMakeLists.txt) and the [app](https://github.com/ggml-org/llama.cpp/blob/868803eb50d0c014f8c68a6ab94a877e90920416/app/CMakeLists.txt) |
+| `jan` | `Jan-Desktop.exe`, `jan.exe`, `jan-cli.exe` | [App settings](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tauri.conf.json); [release notes](https://github.com/janhq/jan/releases/tag/v0.8.5); [installer test](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tests/windows_installer_resources.rs) |
+| `koboldcpp` | `koboldcpp.exe`, `koboldcpp-nocuda.exe`, `koboldcpp-oldpc.exe`, `koboldcpp-arm64.exe` | [Build script](https://github.com/LostRuins/koboldcpp/blob/e44117d70a35033d38ba231ba7930f167ead5358/make_pyinstaller.bat); [release notes](https://github.com/LostRuins/koboldcpp/releases/tag/v1.127) |
+
+What a match means:
+
+- The program is running, not that somebody used it. Ollama, for example, adds itself to
+  the Startup folder [the first time it runs](https://github.com/ollama/ollama/blob/4594b8afa0b82a8ba7eccb87d53c16a7a65ef0af/app/cmd/app/app_windows.go), and
+  then starts without a window. Participants should quit such programs before the check.
+- It is a candidate, so it asks an organizer to look. Any program can carry any name.
+- The ID can name the wrong tool. The Claude desktop app is also called `claude.exe`,
+  GitHub's Copilot command line may be `copilot.exe`, and Ollama runs its own
+  `llama-server.exe`. All of these are AI tools as well.
+
+Left out on purpose:
+
+- `chat.exe` is [GPT4All](https://github.com/nomic-ai/gpt4all/blob/b666d16db5aeab8b91aaf7963adcee9c643734d7/gpt4all-chat/CMakeLists.txt),
+  but also any chat program that a participant wrote.
+- `lms.exe` is LM Studio's command line, but also an
+  [Intel service](https://www.pcmatic.com/libraries/process/i/lms.exe.html). LM Studio
+  itself is found by the names in the table.
+- `main.exe` and `server.exe`, the old names of llama.cpp programs, are too common.
+
+Also not found: renamed programs, a model that runs inside Python or another program, AI
+editors such as Cursor (V1-D05), AI browsers, the Microsoft 365 Copilot app, and any app
+that is not in the table. AI websites have to be blocked on the venue's network. An
+installed chat app or local runtime that is not running is not listed either.
+
+To add a program, extend `KNOWN_TOOLS` in [src/processes/mod.rs](../src/processes/mod.rs),
+raise the rule version beside it, and add the source here.

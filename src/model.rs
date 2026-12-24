@@ -180,7 +180,9 @@ impl ProcessInstance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolCategory {
     CodingAssistant,
+    ChatAssistant,
     LocalInferenceRuntime,
+    /// Not an AI tool, so a running one needs no action.
     Other,
 }
 
