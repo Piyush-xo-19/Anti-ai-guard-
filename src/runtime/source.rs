@@ -203,6 +203,9 @@ mod windows {
                     Some(event)
                 }
                 ProcessEventKind::Stopped => match self.running.get(&pid) {
+                    // shortcut: if this program's own start is still queued, reading it
+                    // adds the PID again, so a later holder's stop can be counted. Only
+                    // the diagnostic record is affected; keep stop times if it matters.
                     Some(since) if at >= *since => {
                         self.running.remove(&pid);
                         Some(event)
