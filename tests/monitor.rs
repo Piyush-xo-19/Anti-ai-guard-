@@ -7,6 +7,7 @@ use anti_ai_guard::runtime::{
     SourceError,
 };
 use anti_ai_guard::scan::ScanResult;
+use anti_ai_guard::session::Signal;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -525,4 +526,55 @@ fn observation_failure_remains_failed_in_the_public_report() {
     assert_eq!(public.source_error, Some("Failed"));
     assert_eq!(public.failure_phase, Some("Observation"));
     assert_eq!(public.exit_code(), 3);
+}
+
+#[test]
+fn a_recorded_loss_reaches_the_session_before_the_next_rescan() {
+    let (mut source, mut clock, cancel) = setup();
+    // A boot token that is too long: the reconciler records the event as a loss.
+    source.events.push_back(ProcessEvent {
+        receipt: ReceiptId(1),
+        kind: ProcessEventKind::Started,
+        observed_at: None,
+        instance: ProcessInstance {
+            boot_id: Some("x".repeat(129)),
+            pid: 42,
+            start_time: Some(1),
+        },
+    });
+    let time = source.time.clone();
+    let mut lost_at = None;
+    session::run_observed(
+        config(3, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| {
+            if signal == Signal::MonitoringUnavailable {
+                lost_at.get_or_insert(time.get());
+            }
+        },
+    );
+    // The first rescan is due after one second.
+    assert!(lost_at.unwrap() < Duration::from_secs(1), "{lost_at:?}");
+}
+
+#[test]
+fn a_failure_as_the_run_ends_is_still_a_loss() {
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays.push_back(Duration::from_millis(950));
+    source.poll_errors.push_back(SourceError::Failed);
+    let mut signals = Vec::new();
+    let result = session::run_observed(
+        config(1, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| signals.push(signal),
+    );
+    assert!(result.unavailable);
+    assert!(
+        signals.contains(&Signal::MonitoringUnavailable),
+        "{signals:?}"
+    );
 }
