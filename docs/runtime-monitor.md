@@ -32,7 +32,9 @@ accepts session 0 for stops and compares the shortened names. Such a stop can co
 another session, for example from a second signed-in user. It holds a PID and a time, and
 the monitor counts it only for a program that it saw running or starting in its own
 session, and only if the stop is not older. Starts and stops are read one after the other,
-so a stop that comes first waits for its start.
+so a stop that comes first waits for its start. At most 64 stops wait. If another one
+arrives, the oldest is dropped and the run reports a queue overflow, although monitoring
+goes on, because that stop may have been one of this session's.
 
 Subscription acceptance follows successful access to both event enumerators.
 It remains separate from successful fixture delivery. The source reports unknown
