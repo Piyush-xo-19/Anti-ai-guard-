@@ -177,6 +177,30 @@ fn a_long_outbox_leaves_in_small_messages() {
 }
 
 #[test]
+fn a_message_stays_within_what_the_organizers_accept() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let rule = "r".repeat(1000);
+    for pid in 1..=100 {
+        session.observe(prohibited(pid, &rule)).unwrap();
+    }
+    let mut next = 1;
+    while !session.pending().is_empty() {
+        let text = message(&session);
+        assert!(text.len() <= 64 * 1024, "{}", text.len());
+        let changes = parse(&text)["changes"].as_array().unwrap().clone();
+        assert!(!changes.is_empty());
+        for change in &changes {
+            assert_eq!(change["revision"], next);
+            next += 1;
+        }
+        let reply = json!({"version": 1, "session_id": ID, "acknowledged": next - 1});
+        receive(&mut session, &reply.to_string()).unwrap();
+    }
+    assert_eq!(next, 101);
+}
+
+#[test]
 fn a_reply_outside_the_contract_changes_nothing() {
     let (_folder, path) = new_log();
     let mut session = verified(&path);
