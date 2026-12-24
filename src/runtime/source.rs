@@ -132,7 +132,7 @@ fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use std::collections::HashSet;
+    use std::collections::{HashMap, VecDeque};
     use std::io::{BufRead, BufReader, Read};
     use std::os::windows::ffi::OsStringExt;
     use std::os::windows::process::CommandExt;
@@ -140,7 +140,10 @@ mod windows {
     use std::sync::mpsc::{self, Receiver};
     use std::sync::{atomic::AtomicBool, Arc, OnceLock};
     use std::thread::JoinHandle;
-    use std::time::Instant;
+    use std::time::{Instant, SystemTime};
+
+    /// Stops of other sessions never find a start, so only the newest few wait.
+    const MAX_EARLY_STOPS: usize = 64;
 
     pub struct WmiSource {
         child: Option<Child>,
@@ -148,8 +151,14 @@ mod windows {
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
         receipt: u64,
-        /// Known programs of this session. A stop does not say which session it is from.
-        running: HashSet<u32>,
+        /// Known programs of this session by PID, with the time each was first seen to
+        /// run. A stop does not say which session it is from.
+        running: HashMap<u32, Option<SystemTime>>,
+        /// Stops without such a program. Starts and stops wait in separate queues, so a
+        /// stop can be read before its own start.
+        early: VecDeque<ProcessEvent>,
+        /// A stop to hand over next, after the start that it waited for.
+        ready: Option<ProcessEvent>,
         latest_scan: Option<crate::scan::ScanResult>,
     }
 
@@ -164,13 +173,50 @@ mod windows {
                 input: None,
                 loss: Arc::default(),
                 receipt: 0,
-                running: HashSet::new(),
+                running: HashMap::new(),
+                early: VecDeque::new(),
+                ready: None,
                 latest_scan: None,
             })
         }
     }
 
     impl WmiSource {
+        /// Passes on what belongs to this session.
+        fn admit(&mut self, event: ProcessEvent) -> Option<ProcessEvent> {
+            let (pid, at) = (event.instance.pid, event.observed_at);
+            match event.kind {
+                ProcessEventKind::Started => {
+                    // A stop that was read first is this program's only if it is not older.
+                    self.early
+                        .retain(|stop| stop.instance.pid != pid || stop.observed_at >= at);
+                    let own = self.early.iter().position(|stop| stop.instance.pid == pid);
+                    self.ready = own.and_then(|index| self.early.remove(index));
+                    if self.ready.is_none() {
+                        self.running.insert(pid, at);
+                    } else {
+                        self.running.remove(&pid);
+                    }
+                    Some(event)
+                }
+                ProcessEventKind::Stopped => match self.running.get(&pid) {
+                    Some(since) if at >= *since => {
+                        self.running.remove(&pid);
+                        Some(event)
+                    }
+                    // An earlier holder of the PID, for example in another session.
+                    Some(_) => None,
+                    None => {
+                        if self.early.len() == MAX_EARLY_STOPS {
+                            self.early.pop_front();
+                        }
+                        self.early.push_back(event);
+                        None
+                    }
+                },
+            }
+        }
+
         fn line(&self, wait: Duration) -> Result<Option<String>, SourceError> {
             if let Some(loss) = self.transport_loss() {
                 return Err(match loss {
@@ -239,6 +285,8 @@ mod windows {
             self.loss = Arc::default();
             self.receipt = 0;
             self.running.clear();
+            self.early.clear();
+            self.ready = None;
             let script = include_str!("wmi-source.ps1");
             let names = crate::processes::KNOWN_TOOLS.iter();
             let names: Vec<_> = names.flat_map(|(.., names)| *names).copied().collect();
@@ -301,21 +349,14 @@ mod windows {
         }
 
         fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+            if let Some(stop) = self.ready.take() {
+                return Ok(Some(stop));
+            }
             let Some(line) = self.line(wait)? else {
                 return Ok(None);
             };
             let event = parse_line(&line, &mut self.receipt)?;
-            let pid = event.instance.pid;
-            // shortcut: a stop that is read before its own start is dropped too. Order them
-            // by time before a stop decides anything.
-            let ours = match event.kind {
-                ProcessEventKind::Started => {
-                    self.running.insert(pid);
-                    true
-                }
-                ProcessEventKind::Stopped => self.running.remove(&pid),
-            };
-            Ok(ours.then_some(event))
+            Ok(self.admit(event))
         }
 
         fn snapshot(
@@ -326,8 +367,11 @@ mod windows {
             let instances = processes(&result);
             let finished = finished(&result);
             self.latest_scan = Some(result);
-            self.running
-                .extend(instances.iter().map(|instance| instance.pid));
+            self.running.extend(
+                instances
+                    .iter()
+                    .map(|instance| (instance.pid, instance.start_time.and_then(wall_time))),
+            );
             finished.map(|()| instances)
         }
 
@@ -428,15 +472,26 @@ mod windows {
 
         #[test]
         fn a_stop_counts_only_for_a_program_seen_in_this_session() {
+            use ProcessEventKind::{Started, Stopped};
             let mut source = WmiSource::new(true).unwrap();
             let (send, input) = mpsc::sync_channel(1);
             source.input = Some(input);
-            // The first and the last stop belong to another session.
-            let counted = ["STOP", "START", "STOP", "STOP"].map(|kind| {
-                send.send(format!("{kind} 42 116444736000000001")).unwrap();
-                source.poll(Duration::ZERO).unwrap().is_some()
-            });
-            assert_eq!(counted, [false, true, true, false]);
+            let mut read = |kind: &str, at: u64| {
+                let stamp = 116444736000000000 + at;
+                send.send(format!("{kind} 42 {stamp}")).unwrap();
+                source.poll(Duration::ZERO).unwrap().map(|event| event.kind)
+            };
+            // A stop of another session, then an older one that is read late.
+            assert_eq!(read("STOP", 1), None);
+            assert_eq!(read("START", 2), Some(Started));
+            assert_eq!(read("STOP", 1), None);
+            assert_eq!(read("STOP", 3), Some(Stopped));
+            assert_eq!(read("STOP", 4), None);
+            // A stop that is read before its own start follows it.
+            assert_eq!(read("STOP", 6), None);
+            assert_eq!(read("START", 5), Some(Started));
+            let next = source.poll(Duration::ZERO).unwrap();
+            assert_eq!(next.map(|event| event.kind), Some(Stopped));
         }
 
         #[test]
