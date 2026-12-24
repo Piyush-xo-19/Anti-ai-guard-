@@ -281,6 +281,30 @@ fn a_log_has_one_owner_and_is_never_overwritten() {
 }
 
 #[test]
+fn a_change_too_large_to_send_is_not_saved() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    // Many empty names are small here but large in a message.
+    let list = Signal::PreflightPassed {
+        installed: vec![String::new(); 2000],
+    };
+    assert_eq!(session.observe(list), Err(AuditError::Full));
+    assert!(session.failed() && session.pending().is_empty());
+    drop(session);
+    let mut session = AuditedSession::open(&path, ID).unwrap();
+    let rule = Signal::ProhibitedExecution {
+        tool_id: "t".into(),
+        rule_id: "r".repeat(4096),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 1,
+            start_time: None,
+        },
+    };
+    assert_eq!(session.observe(rule), Err(AuditError::Full));
+}
+
+#[test]
 fn a_full_log_ends_verification_and_keeps_what_was_saved() {
     // The limit counts bytes, so larger pages do not allow a larger log.
     for page_size in [4096, 65536] {

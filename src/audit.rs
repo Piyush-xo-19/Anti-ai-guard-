@@ -19,6 +19,9 @@ const MAX_BYTES: u32 = 1 << 20;
 /// A very long ID would fill its page. A full log would then have no room to save what
 /// the organizers confirm.
 const MAX_ID_BYTES: usize = 128;
+/// The tool and rule IDs and the installed names of one change. A change with much
+/// more could never fit in a message to the organizers.
+const MAX_TEXT_BYTES: usize = 4096;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -74,6 +77,7 @@ pub struct Entry {
 /// The only owner of a session's status and of its file.
 pub struct AuditedSession {
     db: Connection,
+    id: String,
     session: SessionController,
     outbox: Vec<Entry>,
     failed: bool,
@@ -96,6 +100,7 @@ impl AuditedSession {
         setup.commit()?;
         Ok(Self {
             db,
+            id: id.into(),
             session: SessionController::default(),
             outbox: Vec::new(),
             failed: false,
@@ -131,6 +136,7 @@ impl AuditedSession {
         outbox.retain(|entry| entry.transition.revision > acknowledged);
         let mut opened = Self {
             db,
+            id: saved_id,
             session,
             outbox,
             failed: false,
@@ -141,6 +147,10 @@ impl AuditedSession {
             Ok(_) | Err(AuditError::Full) => Ok(opened),
             Err(error) => Err(error),
         }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
     }
 
     /// Read-only. Changes go through `observe` and `decide` so they are saved.
@@ -183,12 +193,17 @@ impl AuditedSession {
                     .as_millis() as u64,
                 transition: transition.clone(),
             };
-            if let Err(error) = save(&self.db, &entry) {
+            let saved = if text_bytes(&entry.transition.cause) > MAX_TEXT_BYTES {
+                Err(AuditError::Full)
+            } else {
+                save(&self.db, &entry).map_err(AuditError::from)
+            };
+            if let Err(error) = saved {
                 // The change is dropped, but verification still ends. Reopening
                 // the file is the only way back.
                 self.failed = true;
                 self.session.audit_failed();
-                return Err(error.into());
+                return Err(error);
             }
             self.outbox.push(entry);
         }
@@ -202,8 +217,8 @@ impl AuditedSession {
         &self.outbox
     }
 
-    /// The organizers saved everything up to `revision`. A repeated or unknown
-    /// revision is ignored, so a wrong reply cannot hide later changes.
+    /// The organizers stored everything up to `revision`. A repeated or unknown
+    /// revision is ignored.
     pub fn acknowledge(&mut self, revision: u64) -> Result<(), AuditError> {
         if let Some(last) = self
             .outbox
@@ -265,37 +280,16 @@ fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError
     Ok((session, entries))
 }
 
+fn text_bytes(cause: &Cause) -> usize {
+    let ids = evidence(cause).map_or(0, |(tool_id, rule_id, _)| tool_id.len() + rule_id.len());
+    // Quotes and a comma count too, so that many empty names are not free.
+    let names = installed(cause).unwrap_or_default();
+    ids + names.iter().map(|name| name.len() + 3).sum::<usize>()
+}
+
 fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
     let transition = &entry.transition;
-    let (cause, evidence) = match &transition.cause {
-        Cause::Signal(signal) => match signal {
-            Signal::PreflightPassed { .. } => ("PreflightPassed", None),
-            Signal::ProhibitedExecution {
-                tool_id,
-                rule_id,
-                instance,
-            } => ("ProhibitedExecution", Some((tool_id, rule_id, instance))),
-            Signal::AmbiguousExecution {
-                tool_id,
-                rule_id,
-                instance,
-            } => ("AmbiguousExecution", Some((tool_id, rule_id, instance))),
-            Signal::MonitoringUnavailable => ("MonitoringUnavailable", None),
-            Signal::AuditUnavailable => ("AuditUnavailable", None),
-            Signal::LeaseExpired => ("LeaseExpired", None),
-            Signal::ParticipantStopped => ("ParticipantStopped", None),
-            Signal::AgentRestarted => ("AgentRestarted", None),
-        },
-        Cause::Decision(OrganizerDecision::GrantVerification) => ("GrantVerification", None),
-        Cause::Decision(OrganizerDecision::OpenReview) => ("OpenReview", None),
-        Cause::Decision(OrganizerDecision::Reinstate) => ("Reinstate", None),
-    };
-    let installed = match &transition.cause {
-        Cause::Signal(Signal::PreflightPassed { installed }) => {
-            Some(serde_json::json!(installed).to_string())
-        }
-        _ => None,
-    };
+    let evidence = evidence(&transition.cause);
     let instance = evidence.map(|(_, _, instance)| instance);
     db.execute(
         "INSERT INTO event VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -303,8 +297,8 @@ fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
             transition.revision as i64,
             entry.at_ms as i64,
             status_name(transition.to),
-            cause,
-            installed,
+            cause_name(&transition.cause),
+            installed(&transition.cause).map(|tools| serde_json::json!(tools).to_string()),
             evidence.map(|(tool_id, _, _)| tool_id),
             evidence.map(|(_, rule_id, _)| rule_id),
             instance.and_then(|instance| instance.boot_id.as_deref()),
@@ -353,12 +347,56 @@ fn read_cause(row: &Row) -> Result<Cause, AuditError> {
     })
 }
 
-fn status_name(status: SessionStatus) -> &'static str {
+pub(crate) fn status_name(status: SessionStatus) -> &'static str {
     match status {
         SessionStatus::NotVerified => "NotVerified",
         SessionStatus::Verified => "Verified",
         SessionStatus::ActionRequired => "ActionRequired",
         SessionStatus::Suspended => "Suspended",
         SessionStatus::UnderReview => "UnderReview",
+    }
+}
+
+pub(crate) fn cause_name(cause: &Cause) -> &'static str {
+    match cause {
+        Cause::Signal(signal) => match signal {
+            Signal::PreflightPassed { .. } => "PreflightPassed",
+            Signal::ProhibitedExecution { .. } => "ProhibitedExecution",
+            Signal::AmbiguousExecution { .. } => "AmbiguousExecution",
+            Signal::MonitoringUnavailable => "MonitoringUnavailable",
+            Signal::AuditUnavailable => "AuditUnavailable",
+            Signal::LeaseExpired => "LeaseExpired",
+            Signal::ParticipantStopped => "ParticipantStopped",
+            Signal::AgentRestarted => "AgentRestarted",
+        },
+        Cause::Decision(OrganizerDecision::GrantVerification) => "GrantVerification",
+        Cause::Decision(OrganizerDecision::OpenReview) => "OpenReview",
+        Cause::Decision(OrganizerDecision::Reinstate) => "Reinstate",
+    }
+}
+
+/// The tool, the rule and the process of a detection.
+pub(crate) fn evidence(cause: &Cause) -> Option<(&str, &str, &ProcessInstance)> {
+    match cause {
+        Cause::Signal(
+            Signal::ProhibitedExecution {
+                tool_id,
+                rule_id,
+                instance,
+            }
+            | Signal::AmbiguousExecution {
+                tool_id,
+                rule_id,
+                instance,
+            },
+        ) => Some((tool_id, rule_id, instance)),
+        _ => None,
+    }
+}
+
+pub(crate) fn installed(cause: &Cause) -> Option<&[String]> {
+    match cause {
+        Cause::Signal(Signal::PreflightPassed { installed }) => Some(installed),
+        _ => None,
     }
 }
