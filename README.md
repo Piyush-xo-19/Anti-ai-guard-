@@ -121,9 +121,9 @@ This is **detection followed by competition-session enforcement**. It is not gua
 
 ## Architecture
 
-The program on the laptop is a **Rust agent running in user mode**, with separate Windows and Linux collectors planned. A custom kernel driver is outside v1.
+The program on the laptop is a **Rust agent running in user mode**. It has collectors for Windows, and those for Linux are planned. A custom kernel driver is outside v1.
 
-The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. Standard-user inspection is the proposed first baseline, with access gaps disclosed and optional elevated diagnostics investigated separately. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
+The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. A scan works for a standard user and says what it could not see. The participant's command needs administrator rights, because Windows tells only administrators which programs start. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
 
 Read the [detailed v1 architecture draft](docs/architecture-v1.md) for module contracts, admission and runtime flows, evidence handling, verification leases, permission boundaries, recovery behavior, and decisions awaiting review.
 
