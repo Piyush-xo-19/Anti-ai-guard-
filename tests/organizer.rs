@@ -290,6 +290,7 @@ fn the_highest_revision_is_stored_like_any_other() {
         );
     }
     assert!(view(&organizer, 0).altered);
+    assert_eq!(organizer.changes(ID).unwrap().len(), 2);
 }
 
 #[test]
