@@ -283,6 +283,8 @@ fn an_event_is_still_there_after_a_restart() {
     drop(organizer);
     assert!(Organizer::create(&database).is_err());
     let organizer = Organizer::open(&database).unwrap();
+    // A second server must not answer for the same event.
+    assert!(Organizer::open(&database).is_err());
     assert_eq!(view(&organizer, 0), before);
     assert_eq!(organizer.changes(ID).unwrap().len(), 1);
 }
@@ -296,4 +298,40 @@ fn only_what_a_message_carried_is_confirmed() {
     let reply = send(&mut organizer, &report(2, false, &[(1, "c")]), 1);
     assert_eq!(reply["acknowledged"], 1);
     assert!(view(&organizer, 1).altered);
+
+    // The laptop drops what is confirmed, so a jump inside a message stops that.
+    let reply = send(&mut organizer, &report(5, false, &[(3, "d"), (5, "e")]), 2);
+    assert_eq!(reply["acknowledged"], 3);
+    assert!(view(&organizer, 2).gap);
+}
+
+#[test]
+fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    let sent: Value = serde_json::from_str(&message(&laptop)).unwrap();
+    send(&mut organizer, &sent, 1000);
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide(ID, 1, grant, 1000).unwrap();
+    // The same report again: the grant is repeated.
+    let reply = send(&mut organizer, &sent, 2000);
+    assert_eq!(reply["decision"]["action"], "GrantVerification");
+    // At the same revision, the laptop now has other rules.
+    let mut other = sent.clone();
+    other["catalog_version"] = json!("old-catalog");
+    assert_eq!(send(&mut organizer, &other, 3000)["decision"], Value::Null);
+    assert_eq!(view(&organizer, 3000).waiting, None);
+
+    // A changed history drops a decision even if the status still allows it.
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let review = OrganizerDecision::OpenReview;
+    send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
+    organizer.decide(ID, 1, review, 0).unwrap();
+    let reply = send(&mut organizer, &report(1, false, &[(1, "a")]), 1);
+    assert_eq!(reply["decision"]["action"], "OpenReview");
+    let reply = send(&mut organizer, &report(1, false, &[(1, "b")]), 2);
+    assert_eq!(reply["decision"], Value::Null);
 }
