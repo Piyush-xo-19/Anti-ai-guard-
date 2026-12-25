@@ -3,14 +3,16 @@
 //! has no scripts.
 
 use crate::audit::cause_name;
-use crate::organizer::{decision_from_name, own_catalog, Organizer, OrganizerError, SessionView};
+use crate::organizer::{
+    decision_from_name, now_ms, own_catalog, Organizer, OrganizerError, SessionView,
+};
 use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const MAX_HEAD_BYTES: usize = 8 * 1024;
 const MAX_BODY_BYTES: usize = 4 * 1024;
@@ -110,10 +112,8 @@ fn connection(
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let request = read_request(&mut stream)?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.unwrap_or_default().as_millis() as u64;
     let answer = match organizer.lock() {
-        Ok(mut organizer) => respond(&mut organizer, &request, key, port, now),
+        Ok(mut organizer) => respond(&mut organizer, &request, key, port, now_ms()),
         Err(_) => error("500 Internal Server Error"),
     };
     stream.write_all(answer.as_bytes())
