@@ -51,7 +51,8 @@ in `src/organizer.rs`.
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
 Each event has one SQLite file, open in one program at a time. It holds what the
-messages hold, and the decisions with their time. More than 20,000 stored changes for one participant are refused.
+messages hold, and every decision with its time, also one that was dropped or replaced.
+All of it can be read again. More than 20,000 stored changes for one participant are refused.
 
 An event must go on with its current file, never with an older copy. A copy misses later
 decisions, and changes that the laptops no longer send because they were confirmed. Nothing may
@@ -69,14 +70,15 @@ must exist. The code is in `src/screen.rs`.
 | A request from this computer with the key in the address | The page |
 | No key or a wrong one, or an address under another name | Refused |
 | A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
-| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it |
+| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only.
 The key changes each time the organizer command starts; anyone who can read this
-computer's screen or browser history can use it until then. Times are the laptop's
-clock, in the time zone of the organizer's computer.
+computer's screen or browser history can use it until then. Times in the table are the
+laptop's clock, and those of decisions the organizer's. Both are in the time zone of the
+organizer's computer.
 
 ## M5.4 rules
 

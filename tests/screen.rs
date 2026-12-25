@@ -80,7 +80,7 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("Installed: codex-cli"));
     assert!(page.contains("value=\"GrantVerification\">Grant verification</button>"));
-    assert!(!page.contains("value=\"Reinstate\""));
+    assert!(!page.contains("value=\"Reinstate\"") && !page.contains("Decided so far"));
     let decision =
         format!("key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification");
     let sent = post(&mut organizer, &decision);
@@ -98,6 +98,8 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(sent.contains("&note=stale"), "{sent}");
     let page = get(&mut organizer, &format!("/?key={KEY}&note=stale"));
     assert!(page.contains("no longer fitted"));
+    // The decision that was made stays in view.
+    assert!(page.contains(":40 Grant verification. The table shows"));
     // The next reload is of the plain address, so the note goes away.
     assert!(page.contains(&format!("content=\"5;url=?key={KEY}\">")));
 }
