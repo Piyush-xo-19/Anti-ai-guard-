@@ -158,7 +158,7 @@ session changes, and alerts into text for the participant.
 | A running tool, confirmed by a rule that is approved as session evidence | A prohibited tool |
 | A running tool known only by its name, matched by any other rule, without a stable process identity, or closed again during the scan | An ambiguous tool, so an organizer has to look |
 | An installed tool that is not running | Information on a passed check |
-| A scan with a gap, or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers |
+| A scan with a gap, or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers. While monitoring, a program that ended during a scan is no gap |
 | The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
 
 A check before the session passes only when the process scan is complete and no AI
