@@ -76,7 +76,7 @@ pub enum OrganizerError {
     /// Too long, malformed, not enrolled, or for another version or session. Nothing
     /// was stored.
     Rejected,
-    /// The decision does not fit what the laptop last reported, or something arrived
+    /// The decision does not fit what the laptop last reported, or a change was stored
     /// after the organizer looked.
     NotAllowed,
     /// The database is missing, damaged, full or in use.
