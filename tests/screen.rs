@@ -194,6 +194,34 @@ fn a_long_history_shows_only_its_newest_changes() {
 }
 
 #[test]
+fn silent_connections_hold_their_places_only_while_they_last() {
+    let (_folder, path) = new_log();
+    let organizer = Arc::new(Mutex::new(Organizer::create(&path).unwrap()));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || serve(listener, organizer, KEY.into()));
+    let answered = || {
+        let mut stream = TcpStream::connect(address).unwrap();
+        // A refused connection may be closed before all of this has happened.
+        let _ = write!(
+            stream,
+            "GET /?key={KEY} HTTP/1.1\r\nHost: {address}\r\n\r\n"
+        );
+        let mut page = String::new();
+        let _ = stream.read_to_string(&mut page);
+        page.starts_with("HTTP/1.1 200 OK")
+    };
+    let silent: Vec<_> = (0..16).map(|_| TcpStream::connect(address)).collect();
+    assert!(!answered());
+    drop(silent);
+    // They end within moments, long before their own 5 seconds are over.
+    assert!((0..200).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        answered()
+    }));
+}
+
+#[test]
 fn the_screen_answers_over_a_connection() {
     let (_folder, path) = new_log();
     let organizer = Arc::new(Mutex::new(Organizer::create(&path).unwrap()));
