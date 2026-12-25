@@ -18,6 +18,7 @@ The [M6 case index](m6.md) covers the privacy checks, the package and the measur
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-25 | [M6.3 measurements](runs/2026-12-25-m6-3-measurements.md) | All limits PASS with harmless programs under known names on Windows Server in CI. No real AI tool, and no Windows 11 as administrator |
 | 2026-12-25 | [M6.2 package and guides](runs/2026-12-25-m6-2-package.md) | The zip, the commands in the guides and settling a case PASS in CI. Nobody has followed the guides yet, and no computer without developer tools was used |
 | 2026-12-25 | [M6.1 privacy checks](runs/2026-12-25-m6-1-privacy.md) | The finished program and everything it writes after a full run PASS as administrator on Windows Server in CI; no desktop as administrator |
 | 2026-12-24 | [M5.5 participant command](runs/2026-12-24-m5-5-join.md) | From join to a flagged program PASS as administrator on Windows Server in CI; no desktop or second computer |
