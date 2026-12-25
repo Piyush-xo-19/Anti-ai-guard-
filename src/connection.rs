@@ -13,7 +13,6 @@ use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -239,19 +238,23 @@ pub fn serve(listener: TcpListener, organizer: Arc<Mutex<Organizer>>) -> io::Res
         )
         .map_err(invalid)?;
     let config = Arc::new(config);
-    let open = Arc::new(AtomicUsize::new(0));
+    // Each connection holds a copy until it ends, however it ends.
+    let open = Arc::new(());
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
+        let Ok(stream) = stream else {
+            // The computer is short of something. Asking again at once would not help.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         // shortcut: a busy or hostile network can fill these. A laptop tries again a few
         // seconds later, and the screen shows the ones that stay silent.
-        if open.load(Ordering::Relaxed) >= MAX_OPEN {
+        if Arc::strong_count(&open) > MAX_OPEN {
             continue;
         }
-        open.fetch_add(1, Ordering::Relaxed);
         let (config, organizer, open) = (config.clone(), organizer.clone(), open.clone());
-        std::thread::spawn(move || {
+        let _ = std::thread::Builder::new().spawn(move || {
             let _ = connection(stream, config, &organizer);
-            open.fetch_sub(1, Ordering::Relaxed);
+            drop(open);
         });
     }
     Ok(())
