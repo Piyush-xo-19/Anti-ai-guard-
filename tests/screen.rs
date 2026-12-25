@@ -162,13 +162,15 @@ fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
 }
 
 #[test]
-fn a_long_history_shows_only_its_newest_changes() {
+fn a_long_history_shows_its_newest_rows_and_one_for_equal_changes() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path).unwrap();
     organizer.enroll(ID).unwrap();
-    let change = |revision| {
+    // 22 tools, and then one app that is three programs, of which the first is the alert.
+    let change = |revision: u64| {
+        let tool = format!("tool-{}", revision.min(23));
         json!({"revision": revision, "at_ms": revision * 1000, "status": "ActionRequired",
-            "cause": "AmbiguousExecution", "alert": true, "tool_id": "ollama",
+            "cause": "AmbiguousExecution", "alert": revision == 23, "tool_id": tool,
             "rule_id": "example.rule", "installed": null})
     };
     let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
@@ -181,15 +183,18 @@ fn a_long_history_shows_only_its_newest_changes() {
     assert!(zone % 900 == 0 && zone.abs() <= 14 * 3600, "{zone}");
     let time = |second: i64| {
         let at = (second + zone).rem_euclid(86_400);
-        format!(
-            "<td>{:02}:{:02}:{:02}</td>",
-            at / 3600,
-            at / 60 % 60,
-            at % 60
-        )
+        format!("{:02}:{:02}:{:02}", at / 3600, at / 60 % 60, at % 60)
     };
-    assert!(page.find(&time(25)).unwrap() < page.find(&time(6)).unwrap());
-    assert!(!page.contains(&time(5)));
+    let app = format!(
+        "<tr class=\"alert\"><td>{} to {}</td><td>Action required</td>\
+         <td>Ambiguous execution (3 times)</td><td>tool-23</td></tr>",
+        time(23),
+        time(25)
+    );
+    assert!(page.contains(&app), "{page}");
+    assert_eq!(page.matches("tool-").count(), 20);
+    let oldest = format!("<tr><td>{}</td>", time(4));
+    assert!(page.find(&app).unwrap() < page.find(&oldest).unwrap());
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
 }
 
