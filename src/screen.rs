@@ -388,8 +388,8 @@ fn participant(
     if !changes.is_empty() {
         *page += "<table><tr><th>Time (laptop's clock)</th><th>Status</th><th>What happened</th>\
                   <th>Tool</th></tr>";
-        // One app can be many programs. Only the first is an alert, and the others must not
-        // push it off the page.
+        // One app can be many processes. Only the first is an alert, and the others must
+        // not push it off the page.
         let same = |a: &ChangeView, b: &ChangeView| {
             (&a.status, &a.cause, &a.tool_id, &a.installed)
                 == (&b.status, &b.cause, &b.tool_id, &b.installed)
@@ -404,7 +404,9 @@ fn participant(
             }
             let mut what = words(&change.cause);
             if changes.len() > 1 {
-                what = format!("{what} ({} times)", changes.len());
+                // Ten processes are usually one app, and not ten uses of it.
+                let counted = if change.tool_id.is_some() { "processes" } else { "times" };
+                what = format!("{what} ({} {counted})", changes.len());
             }
             // Installed tools are information, not an alert.
             let installed = change.installed.as_deref();
