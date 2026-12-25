@@ -44,3 +44,8 @@ A fifth round found that the same decision, sent twice, was recorded twice. It i
 once now, with a check that failed before. The round also asked about an event that goes on
 with an older copy of its file. The plan now says what such a copy misses, and that an event
 must not do that. Full suite: 228 tests and doctests passed, six intentionally ignored.
+
+A sixth round found that an older decision, sent again, could replace a newer one that was
+still waiting. A decision now names how many changes and decisions the organizer had seen,
+with a test that failed before. The plan now also says that nothing may show what an older copy
+of the file misses. Full suite: 229 tests and doctests passed, six intentionally ignored.
