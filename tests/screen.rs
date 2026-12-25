@@ -57,7 +57,7 @@ fn only_this_computer_with_the_key_gets_in() {
         let page = respond(&mut organizer, &request, KEY, 8470, NOW);
         assert!(page.starts_with("HTTP/1.1 403"), "{host}");
     }
-    let decision = "session=example+%3Csession%3E&revision=1&decision=GrantVerification";
+    let decision = "session=example+%3Csession%3E&seen=1&decision=GrantVerification";
     assert!(post(&mut organizer, decision).starts_with("HTTP/1.1 403"));
     assert!(get(&mut organizer, &format!("/decide?key={KEY}")).starts_with("HTTP/1.1 404"));
     let key = new_key().unwrap();
@@ -82,7 +82,7 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(page.contains("value=\"GrantVerification\">Grant verification</button>"));
     assert!(!page.contains("value=\"Reinstate\""));
     let decision =
-        format!("key={KEY}&session=example+%3Csession%3E&revision=1&decision=GrantVerification");
+        format!("key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification");
     let sent = post(&mut organizer, &decision);
     assert!(
         sent.starts_with("HTTP/1.1 303") && sent.contains(&format!("Location: /?key={KEY}\r\n"))
@@ -100,6 +100,29 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(page.contains("no longer fitted"));
     // The next reload is of the plain address, so the note goes away.
     assert!(page.contains(&format!("content=\"5;url=?key={KEY}\">")));
+}
+
+#[test]
+fn a_button_counts_only_for_what_its_page_showed() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let review =
+        |seen| format!("key={KEY}&session=example+%3Csession%3E&seen={seen}&decision=OpenReview");
+    // Two versions of one change: the second arrives while the page shows the first.
+    for tool in ["ollama", "claude-code"] {
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+        "revision": 1, "log_failed": false, "status": "ActionRequired", "changes": [{
+            "revision": 1, "at_ms": 1, "status": "ActionRequired",
+            "cause": "AmbiguousExecution", "alert": true, "tool_id": tool,
+            "rule_id": "example.rule", "installed": null,
+        }]});
+        organizer.receive(ID, &message.to_string(), NOW).unwrap();
+    }
+    assert!(post(&mut organizer, &review(1)).contains("&note=stale"));
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("name=\"seen\" value=\"2\""), "{page}");
+    assert!(!post(&mut organizer, &review(2)).contains("&note=stale"));
 }
 
 #[test]
