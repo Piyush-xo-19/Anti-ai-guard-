@@ -12,12 +12,13 @@ The [monitor case index](m3-monitor.md) covers the experimental source, lifecycl
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
-The [M6 case index](m6.md) covers the privacy checks, the package and the measurements.
+The [M6 case index](m6.md) covers the privacy checks, the package, the measurements and every Windows account.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-26 | [M6.5 every Windows account](runs/2026-12-26-m6-5-every-account.md) | A known name in another Windows session is found, live and by a scan, PASS as administrator on Windows Server in CI. No second person signed in, and no Windows 11 as administrator |
 | 2026-12-25 | [M6.3 measurements](runs/2026-12-25-m6-3-measurements.md) | All limits PASS with harmless programs under known names on Windows Server in CI. No real AI tool, and no Windows 11 as administrator |
 | 2026-12-25 | [M6.2 package and guides](runs/2026-12-25-m6-2-package.md) | The zip, the commands in the guides and settling a case PASS in CI. Nobody has followed the guides yet, and no computer without developer tools was used |
 | 2026-12-25 | [M6.1 privacy checks](runs/2026-12-25-m6-1-privacy.md) | The finished program and everything it writes after a full run PASS as administrator on Windows Server in CI; no desktop as administrator |
