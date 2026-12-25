@@ -40,7 +40,12 @@ impl Drop for Fixture {
         let _ = self.child.wait();
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/process-fixtures");
         assert!(self.path.starts_with(base));
-        fs::remove_dir_all(&self.path).unwrap();
+        // Windows can still read the file of a program that just ended.
+        let until = Instant::now() + Duration::from_secs(20);
+        while let Err(error) = fs::remove_dir_all(&self.path) {
+            assert!(Instant::now() < until, "{error}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
