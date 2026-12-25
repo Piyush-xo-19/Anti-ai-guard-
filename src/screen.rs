@@ -194,12 +194,12 @@ pub fn respond(
 
 fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> String {
     let session = field(form, "session");
-    let revision = field(form, "revision").and_then(|text| text.parse().ok());
+    let seen = field(form, "seen").and_then(|text| text.parse().ok());
     let decision = field(form, "decision").and_then(|name| decision_from_name(&name));
-    let (Some(session), Some(revision), Some(decision)) = (session, revision, decision) else {
+    let (Some(session), Some(seen), Some(decision)) = (session, seen, decision) else {
         return error("400 Bad Request");
     };
-    let note = match organizer.decide(&session, revision, decision, now_ms) {
+    let note = match organizer.decide(&session, seen, decision, now_ms) {
         Ok(()) => "",
         Err(OrganizerError::NotAllowed) => "&note=stale",
         Err(_) => return error("500 Internal Server Error"),
@@ -354,11 +354,11 @@ fn participant(
                 "<form method=\"post\" action=\"/decide\">\
                  <input type=\"hidden\" name=\"key\" value=\"{}\">\
                  <input type=\"hidden\" name=\"session\" value=\"{}\">\
-                 <input type=\"hidden\" name=\"revision\" value=\"{}\">\
+                 <input type=\"hidden\" name=\"seen\" value=\"{}\">\
                  <button name=\"decision\" value=\"{}\">{label}</button></form>",
                 escape(key),
                 escape(&session.id),
-                session.revision,
+                session.stored,
                 cause_name(&Cause::Decision(decision))
             );
         }
