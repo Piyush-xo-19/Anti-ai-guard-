@@ -374,10 +374,10 @@ impl Organizer {
                 id: row.get(0)?,
                 status: status.as_deref().and_then(status_from_name),
                 revision: row.get::<_, i64>(2)? as u64,
-                current: seen.is_some_and(|seen| now_ms.saturating_sub(seen as u64) < LEASE_MS),
+                // A distance in time also works after the clock was set back.
+                current: seen.is_some_and(|seen| now_ms.abs_diff(seen as u64) < LEASE_MS),
                 log_failed: row.get(3)?,
-                log_lost: behind
-                    .is_some_and(|since| now_ms.saturating_sub(since as u64) >= BEHIND_MS),
+                log_lost: behind.is_some_and(|since| now_ms.abs_diff(since as u64) >= BEHIND_MS),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
                 stored: row.get::<_, i64>(10)? as u64,
