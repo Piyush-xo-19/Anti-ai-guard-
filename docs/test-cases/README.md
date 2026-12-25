@@ -12,7 +12,7 @@ The [monitor case index](m3-monitor.md) covers the experimental source, lifecycl
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
-The [M6 case index](m6.md) covers the privacy checks.
+The [M6 case index](m6.md) covers the privacy checks, the package and the measurements.
 
 ## Latest runs
 

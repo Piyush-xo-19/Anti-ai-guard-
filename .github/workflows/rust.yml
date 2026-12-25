@@ -49,8 +49,8 @@ jobs:
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Fetch locked dependencies
         run: cargo fetch --locked
-      - name: Run the optimized program from start to end
-        run: cargo test --release --locked --offline --test end_to_end --test privacy
+      - name: Run the optimized program from start to end, and measure it
+        run: cargo test --release --locked --offline --test end_to_end --test privacy --test measurements -- --nocapture
       - name: Build the package and start it from an unpacked copy
         shell: pwsh
         run: ./scripts/package.ps1
