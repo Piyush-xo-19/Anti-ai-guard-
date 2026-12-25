@@ -16,3 +16,11 @@
 | Full Rust suite | PASS | 218 tests and doctests passed, six intentionally ignored |
 | Format, strict Clippy and strict rustdoc | PASS | No findings |
 | A network, two computers, credentials or a screen | NOT APPLICABLE | M5.2 and M5.3 |
+
+## Rerun after review, 2026-12-25
+
+The pull request review found three faults: a waiting grant could outlive its passed check, a
+message with a jump inside was confirmed past it, and two programs could open one event file.
+Each got a test that failed on the old code and passes with the fix. Full suite: 225 tests and
+doctests passed, six intentionally ignored; format, strict Clippy and strict rustdoc pass. Same
+host and toolchain, with the sources just before they were committed.
