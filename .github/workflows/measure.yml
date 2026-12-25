@@ -1,0 +1,64 @@
+name: Read the measurements
+# Temporary branch, never merged. Shows the measured numbers as the names of jobs.
+on: push
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { copy: 1, os: windows-2022 }
+          - { copy: 2, os: windows-2022 }
+          - { copy: 3, os: windows-2025 }
+          - { copy: 4, os: windows-2025 }
+    name: measure ${{ matrix.copy }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    outputs:
+      r1: ${{ steps.run.outputs.r1 }}
+      r2: ${{ steps.run.outputs.r2 }}
+      r3: ${{ steps.run.outputs.r3 }}
+      r4: ${{ steps.run.outputs.r4 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: cargo fetch --locked
+      - id: run
+        shell: pwsh
+        run: |
+          $lines = @(cargo test --release --locked --offline --test measurements -- --nocapture 2>&1 | ForEach-Object { "$_" })
+          $lines
+          $found = @()
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^(test .+ \.\.\. )?MEASURED (.+)$') { $text = $Matches[2]; for ($at = 0; $at -lt $text.Length; $at += 95) { $found += $text.Substring($at, [Math]::Min(95, $text.Length - $at)) } }
+            if ($lines[$i] -match 'panicked at (.+):$') { $found += ($Matches[1] + ' ' + ($lines[($i + 1)..($i + 6)] -join ' ')) }
+            if ($lines[$i] -match '^(error|test result).*') { $found += $lines[$i] }
+          }
+          $n = 0
+          $found = @($found | ForEach-Object { $n++; $t = "${{ matrix.copy }}.${n}: $_" -replace '[^A-Za-z0-9_ .:=!(){}<>/&?,%+\[\]-]', ' ' -replace ' +', ' '; $t.Substring(0, [Math]::Min(300, $t.Length)) })
+          "r${{ matrix.copy }}=" + (ConvertTo-Json -Compress $found) >> $env:GITHUB_OUTPUT
+          exit 0
+  collect:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.join.outputs.list }}
+    steps:
+      - id: join
+        env:
+          ALL: ${{ toJSON(needs.measure.outputs) }}
+        run: echo "list=$(jq -c '[.[] | select(. != "") | fromjson | .[]]' <<< "$ALL")" >> "$GITHUB_OUTPUT"
+  report:
+    needs: collect
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        result: ${{ fromJSON(needs.collect.outputs.list) }}
+    name: ${{ matrix.result }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

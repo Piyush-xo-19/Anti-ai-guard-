@@ -1,0 +1,301 @@
+//! Measures the real program on one computer: docs/m6-plan.md#m63-measurements.
+//!
+//! The AI programs are stand-ins: harmless copies of this file under the names that the
+//! program knows. They show that a known name is noticed, and how fast. They do not show
+//! that a real tool has that name.
+#![cfg(windows)]
+#[path = "support/program.rs"]
+mod program;
+mod support;
+
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::connection::{enroll, Client, Join};
+use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::session::Signal;
+use anti_ai_guard::sync::{message, receive};
+use program::{free, Event, Running, PROGRAM};
+use std::io::Read;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+/// Every name in docs/process-snapshots.md#known-program-names, by tool.
+const AI: [(&str, &[&str]); 12] = [
+    (
+        "codex-cli",
+        &[
+            "codex.exe",
+            "codex-x86_64-pc-windows-msvc.exe",
+            "codex-aarch64-pc-windows-msvc.exe",
+        ],
+    ),
+    ("claude-code", &["claude.exe"]),
+    ("opencode-unknown-generation", &["opencode.exe"]),
+    ("chatgpt", &["ChatGPT.exe"]),
+    ("copilot", &["Copilot.exe", "mscopilot.exe"]),
+    ("gemini", &["Gemini.exe"]),
+    ("perplexity", &["Perplexity.exe"]),
+    ("ollama", &["ollama.exe", "ollama app.exe"]),
+    ("lm-studio", &["LM Studio.exe", "llmster.exe"]),
+    (
+        "llama-cpp",
+        &["llama-server.exe", "llama-cli.exe", "llama.exe"],
+    ),
+    ("jan", &["Jan-Desktop.exe", "jan.exe", "jan-cli.exe"]),
+    (
+        "koboldcpp",
+        &[
+            "koboldcpp.exe",
+            "koboldcpp-nocuda.exe",
+            "koboldcpp-oldpc.exe",
+            "koboldcpp-arm64.exe",
+        ],
+    ),
+];
+/// 60 starts. If all are noticed, at least 95% are with a confidence of 95%.
+const ROUNDS: usize = 5;
+/// What people start while they program. One line names AI tools without starting one.
+const ORDINARY: [&str; 27] = [
+    "git --version",
+    "git status --short",
+    "node -e 0",
+    "npm --version",
+    "python -c pass",
+    "pip --version",
+    "java -version",
+    "javac -version",
+    "gcc --version",
+    "g++ --version",
+    "gdb --version",
+    "clang --version",
+    "cmake --version",
+    "make --version",
+    "cargo --version",
+    "rustc --version",
+    "go version",
+    "dotnet --version",
+    "php --version",
+    "perl --version",
+    "ruby --version",
+    "powershell -NoProfile -Command exit",
+    "pwsh -NoProfile -Command exit",
+    "curl --version",
+    "tar --version",
+    "where cmd",
+    "echo claude codex ollama",
+];
+/// Without an alert, fewer than 2% cause one with a confidence of 95%.
+const ORDINARY_STARTS: usize = 149;
+const TARGET: Duration = Duration::from_secs(5);
+
+#[test]
+#[ignore = "only started as a stand-in by the measurement"]
+fn stand_in() {
+    if std::env::var_os("GUARD_STAND_IN").is_some() {
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+    }
+}
+
+/// A harmless program under the name of an AI tool.
+struct StandIn(Child);
+
+impl StandIn {
+    fn start(folder: &Path, name: &str) -> Self {
+        let path = folder.join(name);
+        if !path.exists() {
+            std::fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+        }
+        let mut command = Command::new(path);
+        command.args(["--ignored", "--exact", "stand_in"]);
+        command.env("GUARD_STAND_IN", "1");
+        command.stdin(Stdio::piped()).stdout(Stdio::null());
+        Self(command.spawn().unwrap())
+    }
+}
+
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        // `wait` closes its input first, which ends it.
+        let _ = self.0.wait();
+    }
+}
+
+/// Starts ordinary programs, eight at a time, and returns how many ran.
+fn ordinary_work() -> usize {
+    let (next, ran) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| loop {
+                let line = next.fetch_add(1, Ordering::Relaxed);
+                if line >= 7 * ORDINARY.len() {
+                    return;
+                }
+                let mut command = Command::new("cmd");
+                command.args(["/c", ORDINARY[line % ORDINARY.len()]]);
+                command.stdin(Stdio::null());
+                if command.output().unwrap().status.success() {
+                    ran.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    ran.into_inner()
+}
+
+/// Milliseconds of processor time so far, and the most memory in KB.
+fn cost(program: &Running) -> [u64; 2] {
+    let script = format!(
+        "$p = Get-Process -Id {}; [long]$p.TotalProcessorTime.TotalMilliseconds; \
+         [long]($p.PeakWorkingSet64 / 1KB)",
+        program.child.id()
+    );
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let mut numbers = text.lines().map(|line| line.trim().parse().unwrap());
+    [numbers.next().unwrap(), numbers.next().unwrap()]
+}
+
+#[test]
+fn the_participant_program_is_quick_exact_and_small() {
+    // Live process events need administrator rights and a grant needs a computer without
+    // AI tools. CI has both. Only the optimized program is worth measuring.
+    if std::env::var_os("CI").is_none() || cfg!(debug_assertions) {
+        return;
+    }
+    let event = Event::new();
+    let sizes =
+        || ["laptop.db", "event.db"].map(|name| std::fs::metadata(event.file(name)).unwrap().len());
+    let began = Instant::now();
+    let participant = event.join();
+    participant.wait_for("The check passed.");
+    let check = began.elapsed();
+    event.decide("GrantVerification");
+    participant.wait_for("An organizer verified your session.");
+    event.page(&["Verified"]);
+
+    // Ordinary work, for long enough that the laptop reports several times.
+    let before = sizes();
+    let ordinary = ordinary_work();
+    assert!(ordinary >= ORDINARY_STARTS, "only {ordinary} programs ran");
+    let line = participant.next_line(Duration::from_secs(11));
+    assert_eq!(line, None, "a false alert");
+    assert_eq!(sizes(), before, "a quiet session fills the disk");
+
+    let folder = event.file("stand-ins");
+    let folder = Path::new(&folder);
+    std::fs::create_dir(folder).unwrap();
+    let (mut delays, mut shown) = (Vec::new(), Duration::ZERO);
+    for round in 0..ROUNDS {
+        let all = Instant::now();
+        let running = AI.map(|(tool, names)| {
+            let began = Instant::now();
+            let name = names[round % names.len()];
+            (tool, began, StandIn::start(folder, name))
+        });
+        for _ in AI {
+            let (at, line) = participant.next_line(4 * TARGET).expect("a missed program");
+            let tool = line
+                .strip_prefix("A program that looks like ")
+                .and_then(|rest| rest.split(" is running.").next())
+                .unwrap_or_else(|| panic!("not an alert: {line}"));
+            let started = running.iter().find(|(name, ..)| *name == tool);
+            delays.push(at - started.expect("an alert for something else").1);
+        }
+        event.page(&AI.map(|(tool, _)| tool));
+        shown = shown.max(all.elapsed());
+        drop(running);
+        event.decide("OpenReview");
+        participant.wait_for("An organizer is reviewing your session.");
+        event.decide("Reinstate");
+        participant.wait_for("An organizer closed the review.");
+    }
+    delays.sort();
+    let (typical, slowest) = (delays[delays.len() / 2], delays[delays.len() - 1]);
+    let run = began.elapsed();
+    let [laptop, organizer] = [&participant, &event.organizer].map(|program| {
+        let [busy, memory] = cost(program);
+        (100.0 * busy as f64 / run.as_millis() as f64, memory / 1024)
+    });
+    let after = sizes();
+    let changes = 2 + ROUNDS * (AI.len() + 2);
+    println!(
+        "MEASURED check {check:.1?}, ordinary {ordinary} with 0 alerts, AI {} with typical \
+         {typical:.1?} and slowest {slowest:.1?}, screen {shown:.1?}, laptop {:.2}% {} MB, \
+         organizer {:.2}% {} MB, files {before:?} to {after:?} bytes with {changes} changes in \
+         {run:.0?}",
+        delays.len(),
+        laptop.0,
+        laptop.1,
+        organizer.0,
+        organizer.1,
+    );
+    participant.stop();
+    participant.wait_for("Monitoring has ended.");
+    assert!(slowest <= TARGET && shown <= TARGET, "too slow");
+    for (busy, memory) in [laptop, organizer] {
+        assert!(busy < 5.0 && memory < 100, "too heavy");
+    }
+}
+
+#[test]
+fn one_organizer_serves_a_full_hall() {
+    const LAPTOPS: usize = 40;
+    const MESSAGES: usize = 10;
+    let (_folder, log) = support::new_log();
+    let database = log.with_file_name("event.db");
+    let address = free();
+    let mut organizer = Organizer::create(&database).unwrap();
+    let laptops: Vec<_> = (0..LAPTOPS)
+        .map(|laptop| {
+            let file = log.with_file_name(format!("{laptop}.json"));
+            let id = enroll(&mut organizer, address, &file).unwrap();
+            let session = AuditedSession::create(&file.with_extension("db"), &id).unwrap();
+            (Client::new(&Join::read(&file).unwrap()).unwrap(), session)
+        })
+        .collect();
+    drop(organizer);
+    let port = free().port().to_string();
+    let listen = address.to_string();
+    let program = Running::start(
+        PROGRAM,
+        &[
+            "organizer",
+            "--database",
+            database.to_str().unwrap(),
+            "--port",
+            &port,
+            "--listen",
+            &listen,
+        ],
+    );
+    program.wait_for("Laptops connect to");
+    let began = Instant::now();
+    let slowest = std::thread::scope(|scope| {
+        let laptops: Vec<_> = laptops
+            .into_iter()
+            .map(|(client, mut session)| {
+                scope.spawn(move || {
+                    let passed = Signal::PreflightPassed { installed: vec![] };
+                    session.observe(passed).unwrap();
+                    let exchange = |_| {
+                        let began = Instant::now();
+                        let reply = client.exchange(&message(&session)).expect("no reply");
+                        receive(&mut session, &reply).unwrap();
+                        began.elapsed()
+                    };
+                    (0..MESSAGES).map(exchange).max().unwrap()
+                })
+            })
+            .collect();
+        let slowest = laptops.into_iter().map(|laptop| laptop.join().unwrap());
+        slowest.max().unwrap()
+    });
+    // A laptop sends one message every five seconds.
+    let served = (LAPTOPS * MESSAGES) as f64 / began.elapsed().as_secs_f64() * 5.0;
+    println!("MEASURED one organizer serves {served:.0} laptops, slowest reply {slowest:.1?}");
+    assert!(served >= 200.0, "{served:.0} laptops");
+}
