@@ -13,6 +13,7 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
 use std::cell::Cell;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_ID_BYTES: usize = 128;
@@ -212,7 +213,8 @@ impl Organizer {
     }
 
     /// A time that goes on when the computer's clock is set back. It measures how long
-    /// something lasts, and is not for people to read.
+    /// something lasts, and is not for people to read. Any time before the last one counts
+    /// as such a change, so callers must read the clock while they hold the organizer.
     fn steady(&self, now_ms: u64) -> u64 {
         let (latest, ahead) = self.time.get();
         let now = now_ms.saturating_add(ahead).max(latest);
@@ -602,6 +604,13 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
     Ok(db)
+}
+
+/// This computer's clock, for the calls of `Organizer`. Read it only while holding the
+/// organizer: connections that wait for it would otherwise bring their times out of order.
+pub(crate) fn now_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.unwrap_or_default().as_millis() as u64
 }
 
 /// The rules that this build of the organizer knows.
