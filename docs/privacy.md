@@ -64,7 +64,7 @@ source.
 | For | Functions |
 | --- | --- |
 | Listing the running programs | `CreateToolhelp32Snapshot`, `Process32FirstW`, `Process32NextW`, `ProcessIdToSessionId` |
-| Looking at one program. The access that it asks for cannot read memory, stop the program or change it | `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`, `WaitForSingleObject`, `CloseHandle` |
+| Looking at one program. The access that it asks for cannot read memory, stop the program or change it | `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`, `WaitForSingleObject`, `GetExitCodeProcess`, `CloseHandle` |
 | Whether a file is the one that a program runs (class 44), and the start of Windows from the program's own record (class 64) | `NtQueryInformationProcess`, `GetCurrentProcess` |
 | Hearing of programs that start and stop | `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
 | Fingerprints of program files, and random numbers | `BCryptOpenAlgorithmProvider`, `BCryptCreateHash`, `BCryptHashData`, `BCryptFinishHash`, `BCryptDestroyHash`, `BCryptCloseAlgorithmProvider`, `BCryptGenRandom` |

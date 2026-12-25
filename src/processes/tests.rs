@@ -406,6 +406,7 @@ fn exited_denied_and_changed_processes_remain_distinct() {
 fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
     let mut newer = Fake::new();
     newer.start = Some(1001);
+    newer.image = None;
     let mut replaced = Fake::new();
     replaced.image = Some(PathBuf::from("replacement.exe"));
     let mut malformed = Fake::new();
@@ -418,6 +419,19 @@ fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
             .gaps
             .contains(&GapReason::ProcessIdentityChanged));
     }
+}
+
+#[test]
+fn a_known_program_that_starts_during_the_scan_is_found() {
+    let mut fake = Fake::new();
+    fake.boot_id = Some("fixture.boot".into());
+    fake.start = Some(1001);
+    let result = run(&mut fake);
+    assert_eq!(result.coverage.gaps, vec![]);
+    let ObservationKind::Process { instance, .. } = &result.findings[0].observation.kind else {
+        panic!("expected a program");
+    };
+    assert_eq!(instance.start_time, Some(1001));
 }
 
 #[test]
