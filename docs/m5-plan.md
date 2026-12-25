@@ -107,6 +107,7 @@ The participant's loop in `src/participant.rs`. It uses the check of
 | Nothing new | A message at a fixed interval, shorter than the organizers' 30 seconds |
 | The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
+| The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
 
 One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event
