@@ -56,6 +56,10 @@ The ignored local tracker is optional maintainer context. All contributor-facing
 
 ## Next work
 
+Next are the [runs on real computers](docs/m6-plan.md#m64-what-is-left-to-run) (M6.4), which
+include the open desktop cases of M2 and M3. The rest of this section is the state of those
+two milestones.
+
 The [complete handoff](docs/handoff/PROJECT-HANDOFF.md) covers every milestone,
 the v1 scope, future-version proposals and the existing architecture diagrams.
 The [experimental runtime command](docs/runtime-monitor.md) is implemented while
