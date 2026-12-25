@@ -28,7 +28,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const HELP:&str="Anti-AI Guard
-Read-only competition preflight tooling (early development).
+Monitoring for programming competitions that ban AI help (early development).
 
 Usage: anti-ai-guard [OPTION]
        anti-ai-guard inventory --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]

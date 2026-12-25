@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-24 (Asia/Calcutta)
+Updated: 2026-12-26 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -17,7 +17,7 @@ Updated: 2026-12-24 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4) and the participant's command (M5.5) exist; no run with two computers has happened. An installer remains planned. Installed inventory never proves execution, and eligibility stays NotIssued.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4) and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 

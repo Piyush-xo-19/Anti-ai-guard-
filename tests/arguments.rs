@@ -38,7 +38,8 @@ fn request(
 fn every_command_in_the_guides_is_accepted() {
     let guides = concat!(
         include_str!("../docs/guide-organizer.md"),
-        include_str!("../docs/guide-participant.md")
+        include_str!("../docs/guide-participant.md"),
+        include_str!("../README.md")
     );
     let mut commands = 0;
     for line in guides.lines() {
@@ -49,7 +50,7 @@ fn every_command_in_the_guides_is_accepted() {
         assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
         commands += 1;
     }
-    assert_eq!(commands, 5);
+    assert_eq!(commands, 8);
 }
 
 #[test]
