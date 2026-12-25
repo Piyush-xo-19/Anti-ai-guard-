@@ -18,6 +18,7 @@ The [M6 case index](m6.md) covers the privacy checks.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-25 | [M6.2 package and guides](runs/2026-12-25-m6-2-package.md) | The zip, the commands in the guides and settling a case PASS in CI. Nobody has followed the guides yet, and no computer without developer tools was used |
 | 2026-12-25 | [M6.1 privacy checks](runs/2026-12-25-m6-1-privacy.md) | The finished program and everything it writes after a full run PASS as administrator on Windows Server in CI; no desktop as administrator |
 | 2026-12-24 | [M5.5 participant command](runs/2026-12-24-m5-5-join.md) | From join to a flagged program PASS as administrator on Windows Server in CI; no desktop or second computer |
 | 2026-12-24 | [M5.2 encrypted connection](runs/2026-12-24-m5-2-connection.md) | Exchange, refusals and commands PASS on this computer's own address; no second computer |
