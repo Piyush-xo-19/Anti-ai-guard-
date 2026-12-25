@@ -441,11 +441,7 @@ fn an_organizer_decides_only_on_all_that_is_stored() {
     // A second click on the same button is not a second decision.
     organizer.decide(ID, read + 1, review, 3).unwrap();
     assert_eq!(view(&organizer, 3).waiting, Some(review));
-    drop(organizer);
-    let database = Connection::open(path.with_file_name("event.db")).unwrap();
-    let count = "SELECT count(*) FROM decision";
-    let recorded: i64 = database.query_row(count, [], |row| row.get(0)).unwrap();
-    assert_eq!(recorded, 1);
+    assert_eq!(organizer.decisions(ID).unwrap().len(), 1);
 }
 
 #[test]
@@ -466,4 +462,11 @@ fn an_older_decision_sent_again_does_not_replace_a_newer_one() {
     assert_eq!(again, Err(OrganizerError::NotAllowed));
     let reply = send(&mut organizer, &suspended, 4);
     assert_eq!(reply["decision"]["action"], "OpenReview");
+    // The replaced one can still be read.
+    let made = organizer.decisions(ID).unwrap();
+    let made: Vec<_> = made
+        .iter()
+        .map(|made| (made.at_ms, &*made.action))
+        .collect();
+    assert_eq!(made, [(1, "Reinstate"), (2, "OpenReview")]);
 }
