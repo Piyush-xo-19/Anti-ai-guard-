@@ -154,9 +154,9 @@ fn a_participant_is_checked_verified_and_flagged() {
     assert!(arrived.contains("Preflight passed"));
     let ready = page(screen, key, &["value=\"GrantVerification\""]);
     let body = format!(
-        "key={key}&session={}&revision={}&decision=GrantVerification",
+        "key={key}&session={}&seen={}&decision=GrantVerification",
         field(&ready, "session"),
-        field(&ready, "revision")
+        field(&ready, "seen")
     );
     let request = format!(
         "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{screen}\r\nContent-Length: {}\r\n\r\n{body}",
