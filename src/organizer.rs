@@ -5,14 +5,14 @@
 //! caller must encrypt the connection and know which enrolled session it belongs to.
 //! A message is still a claim from the participant's own laptop, not proof.
 
-use crate::audit::{cause_name, names_bytes, status_from_name, MAX_TEXT_BYTES};
+use crate::audit::{cause_name, clock_ms, names_bytes, status_from_name, MAX_TEXT_BYTES};
 use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use crate::sync::{Action, Decision, Reply, MAX_CHANGES, VERSION};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
-use std::cell::Cell;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::OnceLock;
+use std::time::Instant;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_ID_BYTES: usize = 128;
@@ -166,11 +166,16 @@ pub struct DecisionView {
     pub action: String,
 }
 
+/// The time for every `now_ms` below. It only goes on while this program runs, and nobody can
+/// set it, unlike the computer's clock.
+pub fn now_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
 /// The only writer of the event's database.
 pub struct Organizer {
     db: Connection,
-    /// The latest `steady` time, and how far that is ahead of the computer's clock.
-    time: Cell<(u64, u64)>,
 }
 
 impl Organizer {
@@ -183,10 +188,7 @@ impl Organizer {
         let setup = db.transaction()?;
         setup.execute_batch(SCHEMA)?;
         setup.commit()?;
-        Ok(Self {
-            db,
-            time: Cell::default(),
-        })
+        Ok(Self { db })
     }
 
     /// Continues an event. A missing file is an error, not a clean new event.
@@ -195,26 +197,13 @@ impl Organizer {
         if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
             return Err(OrganizerError::Storage);
         }
-        // The clock may have been changed since. Nobody was heard from yet, and a log that was
-        // behind counts as lost until it has caught up.
+        // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
+        // was behind counts as lost from the first moment until it has caught up.
         db.execute(
-            "UPDATE session SET last_seen_ms = NULL, behind_since_ms = min(behind_since_ms, 0)",
-            [],
+            "UPDATE session SET last_seen_ms = NULL, behind_since_ms = min(behind_since_ms, ?1)",
+            [-(BEHIND_MS as i64)],
         )?;
-        Ok(Self {
-            db,
-            time: Cell::default(),
-        })
-    }
-
-    /// A time that goes on when the computer's clock is set back. It measures how long
-    /// something lasts, and is not for people to read. Any time before the last one counts
-    /// as such a change, so callers must read the clock while they hold the organizer.
-    fn steady(&self, now_ms: u64) -> u64 {
-        let (latest, ahead) = self.time.get();
-        let now = now_ms.saturating_add(ahead).max(latest);
-        self.time.set((now, now - now_ms));
-        now
+        Ok(Self { db })
     }
 
     /// Adds a participant. The ID must be random, not a name.
@@ -238,7 +227,6 @@ impl Organizer {
         now_ms: u64,
     ) -> Result<String, OrganizerError> {
         let message = parse(session_id, message)?;
-        let now = self.steady(now_ms);
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
@@ -299,7 +287,7 @@ impl Organizer {
                     change.tool_id,
                     change.rule_id,
                     installed,
-                    now_ms as i64,
+                    clock_ms() as i64,
                 ],
             )?;
             rows += 1;
@@ -327,7 +315,7 @@ impl Organizer {
             "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
                  behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
              WHERE id = ?1",
-            params![session_id, now as i64, gap, altered, claimed, revision],
+            params![session_id, now_ms as i64, gap, altered, claimed, revision],
         )?;
         // A decision is repeated until the revision moves on. A changed history takes
         // away what it rested on.
@@ -338,7 +326,7 @@ impl Organizer {
         )?;
         // Before the report is stored for good, so that a crash cannot keep a decision which
         // this report takes the ground from.
-        let decision = Self::decision_to_send(&save, session_id, now)?;
+        let decision = Self::decision_to_send(&save, session_id, now_ms)?;
         save.commit()?;
         // A decision goes out only to a laptop at its revision, with a report that leaves it
         // nothing unsent. An older copy of its log can reach the same revision with other
@@ -368,9 +356,9 @@ impl Organizer {
     fn decision_to_send(
         db: &Connection,
         session_id: &str,
-        now: u64,
+        now_ms: u64,
     ) -> Result<Option<Decision>, OrganizerError> {
-        let Some(session) = Self::views(db, Some(session_id), now)?.pop() else {
+        let Some(session) = Self::views(db, Some(session_id), now_ms)?.pop() else {
             return Ok(None);
         };
         let Some(waiting) = session.waiting else {
@@ -392,15 +380,17 @@ impl Organizer {
 
     /// Every participant of the event, in the order of enrollment.
     pub fn sessions(&self, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
-        Self::views(&self.db, None, self.steady(now_ms))
+        Self::views(&self.db, None, now_ms)
     }
 
-    /// Everyone's view, or only that of the participant named. `now` is a `steady` time.
+    /// Everyone's view, or only that of the participant named.
     fn views(
         db: &Connection,
         only: Option<&str>,
-        now: u64,
+        now_ms: u64,
     ) -> Result<Vec<SessionView>, OrganizerError> {
+        // Signed, because a start before this program is below zero.
+        let lasts = |since: i64| now_ms as i64 - since;
         let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
@@ -417,9 +407,9 @@ impl Organizer {
                 id: row.get(0)?,
                 status: status.as_deref().and_then(status_from_name),
                 revision: row.get::<_, i64>(2)? as u64,
-                current: seen.is_some_and(|seen| now - (seen as u64) < LEASE_MS),
+                current: seen.is_some_and(|seen| lasts(seen) < LEASE_MS as i64),
                 log_failed: row.get(3)?,
-                log_lost: behind.is_some_and(|since| now - (since as u64) >= BEHIND_MS),
+                log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
                 stored: row.get::<_, i64>(10)? as u64,
@@ -533,7 +523,7 @@ impl Organizer {
         decision: OrganizerDecision,
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
-        let session = Self::views(&self.db, Some(session_id), self.steady(now_ms))?.pop();
+        let session = Self::views(&self.db, Some(session_id), now_ms)?.pop();
         let Some(session) = session.filter(|session| self.fits(session, decision)) else {
             return Err(OrganizerError::NotAllowed);
         };
@@ -549,7 +539,7 @@ impl Organizer {
         let save = self.db.transaction()?;
         save.execute(
             "INSERT INTO decision VALUES (?1, ?2, ?3, ?4)",
-            params![session_id, now_ms as i64, revision, name],
+            params![session_id, clock_ms() as i64, revision, name],
         )?;
         save.execute(
             "UPDATE session SET decision = ?2, decision_revision = ?3 WHERE id = ?1",
@@ -568,13 +558,6 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
     Ok(db)
-}
-
-/// This computer's clock, for the calls of `Organizer`. Read it only while holding the
-/// organizer: connections that wait for it would otherwise bring their times out of order.
-pub(crate) fn now_ms() -> u64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    now.unwrap_or_default().as_millis() as u64
 }
 
 /// The rules that this build of the organizer knows.
