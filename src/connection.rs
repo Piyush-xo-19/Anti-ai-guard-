@@ -5,7 +5,7 @@
 //! can pose as the organizer. The organizer knows each laptop by the secret token in its
 //! join file. Each exchange is one connection: the hello and one message, then the reply.
 
-use crate::organizer::Organizer;
+use crate::organizer::{now_ms, Organizer};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// The name in every event's certificate. The laptop connects to an address and checks
 /// this name, so the certificate does not depend on the network.
@@ -275,14 +275,11 @@ fn connection(
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let message = take(&mut stream, MAX_MESSAGE_BYTES)?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.unwrap_or_default().as_millis() as u64;
-    let reply = organizer
-        .lock()
-        .map_err(invalid)?
-        .receive(&hello.session_id, &message, now)
-        .map_err(invalid)?;
-    send(&mut stream, reply.as_bytes())?;
+    let reply = {
+        let mut organizer = organizer.lock().map_err(invalid)?;
+        organizer.receive(&hello.session_id, &message, now_ms())
+    };
+    send(&mut stream, reply.map_err(invalid)?.as_bytes())?;
     stream.conn.send_close_notify();
     stream.flush()
 }
