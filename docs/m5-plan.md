@@ -50,7 +50,8 @@ in `src/organizer.rs`.
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
 Each event has one SQLite file, open in one program at a time. It holds what the
-messages hold, and the decisions with their time. More than 20,000 stored changes for one participant are refused.
+messages hold, and every decision with its time, also one that was dropped or replaced.
+All of it can be read again. More than 20,000 stored changes for one participant are refused.
 
 An event must go on with its current file, never with an older copy. A copy misses later
 decisions, and changes that the laptops no longer send because they were confirmed. Nothing may
