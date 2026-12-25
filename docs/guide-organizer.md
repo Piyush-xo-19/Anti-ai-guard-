@@ -9,7 +9,8 @@ No competition has used it yet. Try all of this with two computers before the da
 
 - AI websites in a browser. Block them on the venue's network, through DNS. A phone
   hotspot or a VPN still gets around that.
-- AI features inside a code editor.
+- AI features inside other programs, such as a code editor.
+- AI tools that run under another Windows account of the laptop, or as a Windows service.
 - AI tools that are not on its list:
   <https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/process-snapshots.md>
 - A tool under another name, and a participant who hides one with administrator rights.
