@@ -72,6 +72,7 @@ const SCHEMA: &str = "
         revision INTEGER NOT NULL,
         action TEXT NOT NULL
     ) STRICT;
+    CREATE INDEX decision_order ON decision (session_id);
     PRAGMA user_version = 2;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,8 +80,8 @@ pub enum OrganizerError {
     /// Too long, malformed, not enrolled, or for another version or session. Nothing
     /// was stored.
     Rejected,
-    /// The decision does not fit what the laptop last reported, or a change was stored
-    /// after the organizer looked.
+    /// The decision does not fit what the laptop last reported, or a change or another
+    /// decision was stored after the organizer looked.
     NotAllowed,
     /// The database is missing, damaged, full or in use.
     Storage,
@@ -109,8 +110,8 @@ pub struct SessionView {
     pub gap: bool,
     /// A change arrived again with other content.
     pub altered: bool,
-    /// How many changes are stored. Every new one raises it, also another version of an
-    /// old one.
+    /// How many changes and decisions are stored. Every new one raises it, also another
+    /// version of an old change.
     pub stored: u64,
     pub catalog_version: Option<String>,
     pub waiting: Option<OrganizerDecision>,
@@ -397,6 +398,7 @@ impl Organizer {
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
+                     + (SELECT count(*) FROM decision WHERE session_id = session.id)
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -496,9 +498,9 @@ impl Organizer {
         }
     }
 
-    /// Queues a decision for the laptop. `seen` is how many stored changes the organizer
-    /// was looking at, so nothing that arrived since is decided unread. The caller must
-    /// have authenticated the organizer.
+    /// Queues a decision for the laptop. `seen` is the `stored` that the organizer was
+    /// looking at, so nothing that arrived since is decided unread, and no newer decision
+    /// is replaced. The caller must have authenticated the organizer.
     pub fn decide(
         &mut self,
         session_id: &str,
@@ -507,14 +509,15 @@ impl Organizer {
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
         let session = self.views(Some(session_id), now_ms)?.pop();
-        let Some(session) =
-            session.filter(|session| session.stored == seen && self.fits(session, decision))
-        else {
+        let Some(session) = session.filter(|session| self.fits(session, decision)) else {
             return Err(OrganizerError::NotAllowed);
         };
         // The same decision again, such as a second click, is already on its way.
         if session.waiting == Some(decision) {
             return Ok(());
+        }
+        if session.stored != seen {
+            return Err(OrganizerError::NotAllowed);
         }
         let revision = session.revision as i64;
         let name = cause_name(&Cause::Decision(decision));
