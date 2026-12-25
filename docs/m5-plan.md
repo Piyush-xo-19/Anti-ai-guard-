@@ -48,10 +48,14 @@ in `src/organizer.rs`.
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds | The status is no longer current |
-| A decision | Offered only if the laptop would accept it and the change behind its status has arrived. Refused if a report stored a change or moved the laptop's revision after the organizer looked; a repeat does neither. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
+| A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if a report stored a change or moved the laptop's revision after the organizer looked; a repeat does neither. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
 Each event has one SQLite file, open in one program at a time. It holds what the
 messages hold, and the decisions with their time. More than 20,000 stored changes for one participant are refused.
+
+An event must go on with its current file, never with an older copy. A copy misses later
+decisions, and changes that the laptops no longer send because they were confirmed. If it
+misses changes, the session is marked as having a gap; the laptop's own log still holds them.
 
 ## M5.2 rules
 
@@ -128,6 +132,7 @@ The participant's loop in `src/participant.rs`. It uses the check of
 | Nothing new | A message at a fixed interval, shorter than the organizers' 30 seconds |
 | The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
+| The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
 
 One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event

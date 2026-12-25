@@ -42,19 +42,36 @@ pub fn run(
     link: Link,
     cancelled: &AtomicBool,
 ) -> ResultSummary {
+    let Link {
+        exchange,
+        tell,
+        every,
+    } = link;
+    // Selecting text in a console window can hold up whoever writes to it. A thread of its
+    // own writes, so that this cannot hold up the reports.
+    let (lines, shown) = mpsc::channel::<String>();
+    let mut say = move |line: &str| drop(lines.send(line.to_owned()));
     for signal in check {
-        record(session, signal, link.tell);
+        record(session, signal, &mut say);
     }
     let (send, signals) = mpsc::channel();
     std::thread::scope(|scope| {
+        scope.spawn(move || shown.iter().for_each(|line| tell(&line)));
         // The monitor stays on this thread. A slow connection must not hold it up.
-        scope.spawn(move || keep(session, signals, link));
+        scope.spawn(move || {
+            let link = Link {
+                exchange,
+                tell: &mut say,
+                every,
+            };
+            keep(session, signals, link);
+        });
         let mut forward = move |signal| {
             let _ = send.send(signal);
         };
         let mut clock = RealtimeClock::default();
         let summary = run_observed(config, source, &mut clock, cancelled, &mut forward);
-        // Closing the channel ends the other thread.
+        // Closing the channel ends the other threads.
         drop(forward);
         summary
     })
