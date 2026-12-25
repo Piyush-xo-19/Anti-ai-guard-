@@ -12,7 +12,7 @@ use anti_ai_guard::runtime::{
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use support::new_log;
 
 const ID: &str = "example-session";
@@ -89,7 +89,16 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
         Some(reply)
     };
     let mut told = Vec::new();
-    let mut tell = |line: &str| told.push(line.to_owned());
+    // Selecting text in a console window can hold up whoever writes to it. Here that lasts
+    // until the organizers know of the tool.
+    let mut tell = |line: &str| {
+        let limit = Instant::now() + Duration::from_secs(10);
+        while !cancelled.load(Ordering::Relaxed) {
+            assert!(Instant::now() < limit, "the window held up the reports");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        told.push(line.to_owned());
+    };
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,

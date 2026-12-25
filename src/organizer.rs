@@ -506,6 +506,10 @@ impl Organizer {
         else {
             return Err(OrganizerError::NotAllowed);
         };
+        // The same decision again, such as a second click, is already on its way.
+        if session.waiting == Some(decision) {
+            return Ok(());
+        }
         let revision = session.revision as i64;
         let name = cause_name(&Cause::Decision(decision));
         let save = self.db.transaction()?;
