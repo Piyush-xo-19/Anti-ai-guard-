@@ -66,8 +66,9 @@ So you still need people in the room.
   the program was stopped. Go and look.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
   - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
-    name of one. A name alone proves nothing. If you do not see the tool, it may run in
-    another Windows account that is signed in on the laptop, or without a window.
+    name of one. A name alone proves nothing. "(10 processes)" is usually one app that was
+    started once. If you do not see the tool, it may run in another Windows account that is
+    signed in on the laptop, or without a window.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.
