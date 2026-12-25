@@ -180,7 +180,8 @@ fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
         "alert": false, "tool_id": null, "rule_id": null, "installed": [],
     }]);
     send(&mut organizer, &old, 2000);
-    assert_eq!(organizer.decide(ID, 2, grant, 2000), refused);
+    let read = view(&organizer, 2000).stored;
+    assert_eq!(organizer.decide(ID, read, grant, 2000), refused);
 }
 
 #[test]
@@ -406,4 +407,24 @@ fn an_organizer_decides_only_on_all_that_is_stored() {
     let count = "SELECT count(*) FROM decision";
     let recorded: i64 = database.query_row(count, [], |row| row.get(0)).unwrap();
     assert_eq!(recorded, 1);
+}
+
+#[test]
+fn an_older_decision_sent_again_does_not_replace_a_newer_one() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut suspended = report(1, false, &[(1, "a")]);
+    suspended["status"] = json!("Suspended");
+    send(&mut organizer, &suspended, 0);
+    let looked_at = view(&organizer, 0).stored;
+    let reinstate = OrganizerDecision::Reinstate;
+    organizer.decide(ID, looked_at, reinstate, 1).unwrap();
+    let newer = view(&organizer, 2).stored;
+    let review = OrganizerDecision::OpenReview;
+    organizer.decide(ID, newer, review, 2).unwrap();
+    // A browser can repeat a request, and another window can still show the older page.
+    let again = organizer.decide(ID, looked_at, reinstate, 3);
+    assert_eq!(again, Err(OrganizerError::NotAllowed));
+    let reply = send(&mut organizer, &suspended, 4);
+    assert_eq!(reply["decision"]["action"], "OpenReview");
 }
