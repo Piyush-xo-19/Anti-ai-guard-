@@ -16,3 +16,7 @@
 | Full Rust suite | PASS | 235 tests and doctests passed, six intentionally ignored |
 | Format, strict Clippy and strict rustdoc | PASS | No findings |
 | Two computers on a network | NOT RUN | No participant command yet |
+
+On 2026-12-25 the time limit of a connection began to cover sending as well as receiving. Two
+tests were added: one for this limit, which failed on the older code, and one for the limit of
+64 connections, which fails if that limit is raised. The suite passed (247, six ignored).

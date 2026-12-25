@@ -110,35 +110,40 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-/// A connection that fails once its time is up, however slowly the other side sends.
+/// A connection that fails once its time is up, however slowly the other side sends or
+/// reads.
 struct Timed {
     stream: TcpStream,
     deadline: Instant,
 }
 
 impl Timed {
-    fn new(stream: TcpStream) -> io::Result<Self> {
-        stream.set_write_timeout(Some(PATIENCE))?;
-        Ok(Self {
+    fn new(stream: TcpStream) -> Self {
+        Self {
             stream,
             deadline: Instant::now() + PATIENCE,
-        })
+        }
+    }
+
+    fn left(&self) -> io::Result<Option<Duration>> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(Some(left))
     }
 }
 
 impl Read for Timed {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let left = self.deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        self.stream.set_read_timeout(Some(left))?;
+        self.stream.set_read_timeout(self.left()?)?;
         self.stream.read(buffer)
     }
 }
 
 impl Write for Timed {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.stream.set_write_timeout(self.left()?)?;
         self.stream.write(buffer)
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -212,7 +217,7 @@ impl Client {
         let tcp = TcpStream::connect_timeout(&self.address, PATIENCE / 2)?;
         let name = ServerName::try_from(NAME).map_err(invalid)?;
         let tls = ClientConnection::new(self.config.clone(), name).map_err(invalid)?;
-        let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp)?);
+        let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp));
         send(&mut stream, self.hello.as_bytes())?;
         send(&mut stream, message.as_bytes())?;
         stream.flush()?;
@@ -259,7 +264,7 @@ fn connection(
     organizer: &Mutex<Organizer>,
 ) -> io::Result<()> {
     let tls = ServerConnection::new(config).map_err(invalid)?;
-    let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp)?);
+    let mut stream = rustls::StreamOwned::new(tls, Timed::new(tcp));
     let hello = take(&mut stream, MAX_HELLO_BYTES)?;
     let hello: Hello = serde_json::from_str(&hello).map_err(invalid)?;
     let known = organizer
@@ -280,4 +285,29 @@ fn connection(
     send(&mut stream, reply.as_bytes())?;
     stream.conn.send_close_notify();
     stream.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_connection_ends_when_its_time_is_up_although_bytes_still_arrive() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut slow = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut timed = Timed {
+            stream: listener.accept().unwrap().0,
+            deadline: Instant::now() + Duration::from_millis(300),
+        };
+        std::thread::spawn(move || {
+            while slow.write_all(b"x").is_ok() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        // At this pace it would take 20 seconds.
+        assert!(timed.read_exact(&mut [0; 1000]).is_err());
+        assert!(timed.deadline.elapsed() < Duration::from_secs(5));
+        // Nothing can be sent any more either.
+        assert!(timed.write(b"x").is_err());
+    }
 }
