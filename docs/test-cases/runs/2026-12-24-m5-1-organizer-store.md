@@ -34,3 +34,8 @@ A third round found that a decision could go to a laptop at an older revision, w
 refuse it, and that reviews were still offered for a lost log. Both are withheld now. Bytes per
 change got the laptop log's own limit, so one laptop cannot fill the event's file. Each has a
 check that failed before. Full suite: 226 tests and doctests passed, six intentionally ignored.
+
+A fourth round found that a decision could be taken before the change behind the status had
+arrived, or after another version of it had replaced what the organizer read, and that the
+highest possible revision could stop the program. All three are closed, with two tests that
+failed before. Full suite: 228 tests and doctests passed, six intentionally ignored.
