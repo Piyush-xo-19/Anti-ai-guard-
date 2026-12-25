@@ -405,7 +405,11 @@ fn participant(
             let mut what = words(&change.cause);
             if changes.len() > 1 {
                 // Ten processes are usually one app, and not ten uses of it.
-                let counted = if change.tool_id.is_some() { "processes" } else { "times" };
+                let counted = if change.tool_id.is_some() {
+                    "processes"
+                } else {
+                    "times"
+                };
                 what = format!("{what} ({} {counted})", changes.len());
             }
             // Installed tools are information, not an alert.
