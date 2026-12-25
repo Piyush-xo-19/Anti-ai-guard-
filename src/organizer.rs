@@ -155,6 +155,16 @@ struct Change {
     installed: Option<Vec<String>>,
 }
 
+/// One decision of the organizers, also one that was dropped or replaced later.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionView {
+    /// The clock of the organizers' computer.
+    pub at_ms: u64,
+    /// The laptop's revision that it was about.
+    pub revision: u64,
+    pub action: String,
+}
+
 /// The only writer of the event's database.
 pub struct Organizer {
     db: Connection,
@@ -433,6 +443,21 @@ impl Organizer {
                 tool_id: row.get(5)?,
                 rule_id: row.get(6)?,
                 installed: row.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every decision for a participant, oldest first.
+    pub fn decisions(&self, session_id: &str) -> Result<Vec<DecisionView>, OrganizerError> {
+        let mut query = self.db.prepare(
+            "SELECT at_ms, revision, action FROM decision WHERE session_id = ?1 ORDER BY rowid",
+        )?;
+        let rows = query.query_map([session_id], |row| {
+            Ok(DecisionView {
+                at_ms: row.get::<_, i64>(0)? as u64,
+                revision: row.get::<_, i64>(1)? as u64,
+                action: row.get(2)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
