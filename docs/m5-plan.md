@@ -72,7 +72,7 @@ must exist. The code is in `src/screen.rs`.
 | A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
-| The same change several times in a row, for example because one app is many programs | One line with the first and the last time and the number |
+| The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
 | Text from a laptop | Shown as text, never as part of the page |
 
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
