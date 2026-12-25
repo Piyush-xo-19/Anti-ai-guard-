@@ -69,23 +69,20 @@ pub(super) fn processes(scan: &crate::scan::ScanResult) -> Vec<ProcessInstance> 
     processes.collect()
 }
 
-/// Why a scan did not finish, if it did not.
+/// Why a scan did not finish, if it did not. A program that ended while it was looked at is
+/// no reason: it does not run any more, and the scan went on with the next one.
 #[cfg(windows)]
 pub(super) fn finished(scan: &crate::scan::ScanResult) -> Result<(), SourceError> {
+    use crate::model::{GapReason, ScanExecution};
     let snapshot = &scan.diagnostic.snapshot;
-    if snapshot.execution == crate::model::ScanExecution::Finished {
-        return Ok(());
+    let gaps = snapshot.coverage.iter();
+    let gaps: Vec<_> = gaps.flat_map(|coverage| coverage.gaps.clone()).collect();
+    match snapshot.execution {
+        ScanExecution::Finished => Ok(()),
+        ScanExecution::Partial if gaps == [GapReason::ProcessExited] => Ok(()),
+        _ if gaps.contains(&GapReason::AccessDenied) => Err(SourceError::AccessDenied),
+        _ => Err(SourceError::Failed),
     }
-    let denied = snapshot.coverage.iter().any(|coverage| {
-        coverage
-            .gaps
-            .contains(&crate::model::GapReason::AccessDenied)
-    });
-    Err(if denied {
-        SourceError::AccessDenied
-    } else {
-        SourceError::Failed
-    })
 }
 
 #[cfg(any(windows, test))]
@@ -579,6 +576,36 @@ impl EventSource for WmiSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_program_that_ends_during_a_scan_does_not_spoil_it() {
+        use crate::model::GapReason::*;
+        use crate::model::ScanExecution::{Cancelled as Stopped, Failed, Finished, Partial};
+        // Cancelled before it starts, so that it looks at nothing.
+        let mut scan = scan(&std::sync::atomic::AtomicBool::new(true)).unwrap();
+        for (execution, gaps, expected) in [
+            (Finished, vec![], Ok(())),
+            (Partial, vec![ProcessExited], Ok(())),
+            (Partial, vec![], Err(SourceError::Failed)),
+            (
+                Partial,
+                vec![ProcessExited, ProcessIdentityChanged],
+                Err(SourceError::Failed),
+            ),
+            (
+                Partial,
+                vec![ProcessExited, AccessDenied],
+                Err(SourceError::AccessDenied),
+            ),
+            (Failed, vec![ProcessExited], Err(SourceError::Failed)),
+            (Stopped, vec![Cancelled], Err(SourceError::Failed)),
+        ] {
+            scan.diagnostic.snapshot.execution = execution;
+            scan.diagnostic.snapshot.coverage[0].gaps = gaps;
+            assert_eq!(finished(&scan), expected, "{:?}", scan.diagnostic.snapshot);
+        }
+    }
 
     #[test]
     fn helper_errors_preserve_failure_kind_without_receipts() {
