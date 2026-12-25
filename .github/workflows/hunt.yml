@@ -10,19 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { copy: 1, what: real, noise: '' }
-          - { copy: 2, what: real, noise: '' }
-          - { copy: 3, what: real, noise: '' }
-          - { copy: 4, what: real, noise: '' }
-          - { copy: 5, what: real, noise: '' }
-          - { copy: 6, what: real, noise: '' }
-          - { copy: 7, what: real, noise: '' }
-          - { copy: 8, what: real, noise: '' }
-          - { copy: 9, what: real, noise: '' }
-          - { copy: 10, what: real, noise: '' }
-          - { copy: 11, what: real, noise: '' }
-          - { copy: 12, what: real, noise: '' }
-          - { copy: 13, what: probe, noise: '' }
+          - { copy: 13, what: probe, noise: '1' }
           - { copy: 14, what: probe, noise: '1' }
     name: hunt ${{ matrix.copy }} (${{ matrix.what }})
     runs-on: windows-2022
