@@ -168,9 +168,10 @@ fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
     assert!(view(&organizer, later - 1).current);
     assert!(!view(&organizer, later).current);
     assert_eq!(organizer.decide(ID, 1, grant, later), refused);
-    assert_eq!(organizer.decide(ID, 0, grant, 1000), refused);
-    assert_eq!(organizer.decide("nobody", 1, grant, 1000), refused);
-    organizer.decide(ID, 1, grant, 1000).unwrap();
+    exchange(&mut organizer, &mut laptop, later);
+    assert_eq!(organizer.decide(ID, 0, grant, later), refused);
+    assert_eq!(organizer.decide("nobody", 1, grant, later), refused);
+    organizer.decide(ID, 1, grant, later).unwrap();
 
     // Another catalog may not know a newer tool.
     let mut old = report(2, false, &[]);
@@ -184,9 +185,11 @@ fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
     let read = view(&organizer, now).stored;
     assert_eq!(organizer.decide(ID, read, grant, now), refused);
 
-    // A laptop that went silent must not look current because the clock was set back.
-    assert!(view(&organizer, now - 1).current);
-    assert!(!view(&organizer, now - LEASE_MS).current);
+    // After the clock was set back, time still goes on: a silent laptop stops being current,
+    // and stays so when the clock shows the old time again.
+    assert!(view(&organizer, 0).current);
+    assert!(!view(&organizer, LEASE_MS).current);
+    assert!(!view(&organizer, now).current);
 }
 
 #[test]
@@ -274,10 +277,13 @@ fn missing_changed_and_lost_changes_are_shown() {
     assert!(seen.log_failed);
     assert!(!organizer.fits(&seen, review));
 
-    // A clock that is set back must not hide for longer that the log is behind.
+    // A clock that is set back must not hide that the log is behind, nor must a restart.
     send(&mut organizer, &report(1, false, &[]), 15_000);
-    assert!(!view(&organizer, 15_000).log_lost);
-    assert!(view(&organizer, 5000).log_lost);
+    assert!(!view(&organizer, 5000).log_lost);
+    assert!(view(&organizer, 15_000).log_lost);
+    drop(organizer);
+    let organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+    assert!(view(&organizer, 10_000).log_lost);
 }
 
 #[test]
@@ -312,7 +318,9 @@ fn an_event_is_still_there_after_a_restart() {
     assert!(Organizer::open(&database).is_err());
     let mut organizer = event(&path);
     send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
-    let before = view(&organizer, 0);
+    // Nobody is current before the next message.
+    let mut before = view(&organizer, 0);
+    before.current = false;
     drop(organizer);
     assert!(Organizer::create(&database).is_err());
     let organizer = Organizer::open(&database).unwrap();
@@ -367,6 +375,27 @@ fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
     assert_eq!(reply["decision"]["action"], "OpenReview");
     let reply = send(&mut organizer, &report(1, false, &[(1, "b")]), 2);
     assert_eq!(reply["decision"], Value::Null);
+}
+
+#[test]
+fn a_report_is_stored_only_together_with_the_end_of_a_decision() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let review = OrganizerDecision::OpenReview;
+    send(&mut organizer, &report(1, false, &[(1, "a")]), 0);
+    organizer.decide(ID, 1, review, 0).unwrap();
+    drop(organizer);
+    // This stands for a crash at the moment when the decision has to be dropped.
+    let database = path.with_file_name("event.db");
+    let crash = "CREATE TRIGGER crash BEFORE UPDATE OF decision ON session
+        BEGIN SELECT RAISE(ABORT, 'crash'); END";
+    let changed = Connection::open(&database).unwrap().execute_batch(crash);
+    changed.unwrap();
+    let mut organizer = Organizer::open(&database).unwrap();
+    let failed = organizer.receive(ID, &report(1, true, &[]).to_string(), 1);
+    assert_eq!(failed, Err(OrganizerError::Storage));
+    let seen = view(&organizer, 1);
+    assert_eq!((seen.log_failed, seen.waiting), (false, Some(review)));
 }
 
 #[test]
