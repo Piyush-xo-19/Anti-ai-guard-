@@ -291,8 +291,9 @@ fn page(
         page += "<p class=\"warn\">That decision no longer fitted. Look at the current state \
                  and decide again.</p>";
     }
+    let zone = organizer.time_zone()?;
     for session in &sessions {
-        participant(&mut page, organizer, session, key)?;
+        participant(&mut page, organizer, session, key, zone)?;
     }
     page += "</body></html>";
     Ok(page)
@@ -303,6 +304,7 @@ fn participant(
     organizer: &Organizer,
     session: &SessionView,
     key: &str,
+    zone: i64,
 ) -> Result<(), OrganizerError> {
     let class = if needs_attention(session) {
         " class=\"attention\""
@@ -366,7 +368,7 @@ fn participant(
     }
     let changes = organizer.newest_changes(&session.id, SHOWN_CHANGES)?;
     if !changes.is_empty() {
-        *page += "<table><tr><th>Time (laptop, UTC)</th><th>Status</th><th>What happened</th>\
+        *page += "<table><tr><th>Time (laptop's clock)</th><th>Status</th><th>What happened</th>\
                   <th>Tool</th></tr>";
         for change in &changes {
             let class = if change.alert { " class=\"alert\"" } else { "" };
@@ -379,7 +381,7 @@ fn participant(
             if !installed.is_empty() {
                 tool = format!("Installed: {}", installed.join(", "));
             }
-            let seconds = change.at_ms / 1000 % 86_400;
+            let seconds = (change.at_ms as i64 / 1000 + zone).rem_euclid(86_400);
             let _ = write!(
                 page,
                 "<tr{class}><td>{:02}:{:02}:{:02}</td><td>{}</td><td>{}</td><td>{}</td></tr>",

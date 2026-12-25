@@ -418,6 +418,12 @@ impl Organizer {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// The time zone of this computer, in seconds to add to UTC.
+    pub fn time_zone(&self) -> Result<i64, OrganizerError> {
+        let seconds = "SELECT strftime('%s', 'now', 'localtime') - strftime('%s', 'now')";
+        Ok(self.db.query_row(seconds, [], |row| row.get(0))?)
+    }
+
     /// Whether the organizers may send this decision now. The laptop refuses one that
     /// does not fit, without saying so, so only these should be offered. `session` must
     /// be a view of now: an old view still says that the laptop is current.

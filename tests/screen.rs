@@ -174,8 +174,20 @@ fn a_long_history_shows_only_its_newest_changes() {
         "changes": (1..=25).map(change).collect::<Vec<_>>()});
     organizer.receive(ID, &message.to_string(), NOW).unwrap();
     let page = get(&mut organizer, &format!("/?key={KEY}"));
-    assert!(page.find("00:00:25").unwrap() < page.find("00:00:06").unwrap());
-    assert!(!page.contains("00:00:05"));
+    // Times are those of this computer's time zone, wherever the test runs.
+    let zone = organizer.time_zone().unwrap();
+    assert!(zone % 900 == 0 && zone.abs() <= 14 * 3600, "{zone}");
+    let time = |second: i64| {
+        let at = (second + zone).rem_euclid(86_400);
+        format!(
+            "<td>{:02}:{:02}:{:02}</td>",
+            at / 3600,
+            at / 60 % 60,
+            at % 60
+        )
+    };
+    assert!(page.find(&time(25)).unwrap() < page.find(&time(6)).unwrap());
+    assert!(!page.contains(&time(5)));
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
 }
 

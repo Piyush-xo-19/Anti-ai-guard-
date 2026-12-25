@@ -74,7 +74,7 @@ must exist. The code is in `src/screen.rs`.
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only.
 The key changes each time the organizer command starts; anyone who can read this
 computer's screen or browser history can use it until then. Times are the laptop's
-clock, in UTC.
+clock, in the time zone of the organizer's computer.
 
 ## M5.4 rules
 
