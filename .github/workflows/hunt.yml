@@ -1,0 +1,109 @@
+name: Hunt for an unstable test
+# Temporary branch, never merged. Repeats the real CI job with a fresh build each time and
+# shows each failure as the name of a job.
+on: push
+permissions:
+  contents: read
+jobs:
+  hunt:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { copy: 1, what: real, noise: '' }
+          - { copy: 2, what: real, noise: '' }
+          - { copy: 3, what: real, noise: '' }
+          - { copy: 4, what: real, noise: '' }
+          - { copy: 5, what: real, noise: '' }
+          - { copy: 6, what: real, noise: '' }
+          - { copy: 7, what: real, noise: '' }
+          - { copy: 8, what: real, noise: '' }
+          - { copy: 9, what: real, noise: '' }
+          - { copy: 10, what: real, noise: '' }
+          - { copy: 11, what: real, noise: '' }
+          - { copy: 12, what: real, noise: '' }
+          - { copy: 13, what: probe, noise: '' }
+          - { copy: 14, what: probe, noise: '1' }
+    name: hunt ${{ matrix.copy }} (${{ matrix.what }})
+    runs-on: windows-2022
+    timeout-minutes: 40
+    outputs:
+      r1: ${{ steps.run.outputs.r1 }}
+      r2: ${{ steps.run.outputs.r2 }}
+      r3: ${{ steps.run.outputs.r3 }}
+      r4: ${{ steps.run.outputs.r4 }}
+      r5: ${{ steps.run.outputs.r5 }}
+      r6: ${{ steps.run.outputs.r6 }}
+      r7: ${{ steps.run.outputs.r7 }}
+      r8: ${{ steps.run.outputs.r8 }}
+      r9: ${{ steps.run.outputs.r9 }}
+      r10: ${{ steps.run.outputs.r10 }}
+      r11: ${{ steps.run.outputs.r11 }}
+      r12: ${{ steps.run.outputs.r12 }}
+      r13: ${{ steps.run.outputs.r13 }}
+      r14: ${{ steps.run.outputs.r14 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo fetch --locked
+      - id: run
+        shell: pwsh
+        env:
+          WHAT: ${{ matrix.what }}
+          NOISE_WANTED: ${{ matrix.noise }}
+        run: |
+          if ($env:NOISE_WANTED) { $env:NOISE = '1' }
+          $found = @(); $runs = 0
+          function Clear-Text($text) {
+            $text = $text -replace '[^A-Za-z0-9_ .:=!(){}<>/&?,-]', ' ' -replace ' +', ' '
+            $text.Substring(0, [Math]::Min(330, $text.Length))
+          }
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          if ($env:WHAT -eq 'probe') {
+            cargo test --locked --offline --test probe -- --ignored
+            $found += "probe exit $LASTEXITCODE"
+            if (Test-Path probe.txt) { $found += Get-Content probe.txt | ForEach-Object { Clear-Text $_ } }
+          }
+          while ($env:WHAT -eq 'real' -and $clock.Elapsed.TotalMinutes -lt 17) {
+            $runs++
+            cargo clean -p anti-ai-guard
+            Remove-Item "$env:RUNNER_TEMP\raw-*.txt" -ErrorAction Ignore
+            pwsh -NoProfile -File ./scripts/validate-windows.ps1 -Consent -OutputPath reports/validation/hunt.json | Out-Null
+            $record = Get-Content -Raw reports/validation/hunt.json | ConvertFrom-Json
+            foreach ($check in @($record.checks | Where-Object status -ne 'PASS')) {
+              $why = ''
+              $raw = "$env:RUNNER_TEMP\raw-$($check.name).txt"
+              if (Test-Path $raw) {
+                $lines = @(Get-Content $raw)
+                for ($i = 0; $i -lt $lines.Count; $i++) {
+                  if ($lines[$i] -match 'panicked at (.+):$') { $why = $Matches[1] + ' ' + ($lines[($i + 1)..($i + 14)] -join ' '); break }
+                }
+              }
+              $found += Clear-Text "run $runs $($check.name) exit $($check.exit_code) $($check.failed_tests -join ' ') $why"
+            }
+          }
+          if ($runs) { $found += "$runs real runs" }
+          "r${{ matrix.copy }}=" + (ConvertTo-Json -Compress @($found | ForEach-Object { "${{ matrix.copy }}: $_" })) >> $env:GITHUB_OUTPUT
+          exit 0
+  collect:
+    needs: hunt
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.join.outputs.list }}
+    steps:
+      - id: join
+        env:
+          ALL: ${{ toJSON(needs.hunt.outputs) }}
+        run: echo "list=$(jq -c '[.[] | select(. != "") | fromjson | .[]]' <<< "$ALL")" >> "$GITHUB_OUTPUT"
+  report:
+    needs: collect
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        result: ${{ fromJSON(needs.collect.outputs.list) }}
+    name: ${{ matrix.result }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: "true"

@@ -148,6 +148,7 @@ function Invoke-ValidationCheck {
     $script:validationPhase = $Name
     $checkWatch = [Diagnostics.Stopwatch]::StartNew()
     $checkResult = Invoke-ValidationProgram $Executable $ProgramArguments
+    [IO.File]::WriteAllText("$env:RUNNER_TEMP\raw-$Name.txt", $checkResult.Out + "`n" + $checkResult.Err)
     $summaries = [regex]::Matches(($checkResult.Out + "`n" + $checkResult.Err), 'test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored;')
     $passed = 0; $failed = 0; $ignored = 0
     $failedTests = @([regex]::Matches(($checkResult.Out + "`n" + $checkResult.Err), '(?m)^test ([A-Za-z0-9_:]+) \.\.\. FAILED\r?$') | ForEach-Object { $_.Groups[1].Value })
