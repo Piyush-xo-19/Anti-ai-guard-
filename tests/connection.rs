@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use support::{new_log, Folder};
 
 const ID: &str = "laptop-1";
@@ -115,6 +115,22 @@ fn a_stranger_gets_no_reply_and_stores_nothing() {
     join.version = 1;
     join.certificate = "not hex".into();
     assert!(Client::new(&join).is_err());
+}
+
+#[test]
+fn a_crowd_of_silent_connections_keeps_laptops_out_only_while_it_lasts() {
+    let event = event();
+    let client = changed(&event.join, |_| {});
+    let report = message(&AuditedSession::create(&event.log, ID).unwrap());
+    let crowd: Vec<_> = (0..64)
+        .map(|_| TcpStream::connect(event.join.address).unwrap())
+        .collect();
+    assert_eq!(client.exchange(&report), None);
+    drop(crowd);
+    let limit = Instant::now() + Duration::from_secs(5);
+    while client.exchange(&report).is_none() {
+        assert!(Instant::now() < limit);
+    }
 }
 
 #[test]
