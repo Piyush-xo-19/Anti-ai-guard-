@@ -218,12 +218,23 @@ mod windows {
                 _ => return Err(SourceError::Failed),
             }
             let consumed = Handle(handle);
-            let consumer = std::thread::spawn(move || {
+            let consumer = std::thread::Builder::new().spawn(move || {
                 let consumed = consumed;
                 // SAFETY: the handle is freed only after this thread has ended.
                 unsafe { guard_etw_run(consumed.0) };
                 drop(context);
             });
+            let Ok(consumer) = consumer else {
+                let (mut events, mut buffers) = (0, 0);
+                // SAFETY: an open handle that no thread uses. The trace would otherwise
+                // stay in Windows after this program.
+                unsafe {
+                    guard_etw_stop(handle, &mut events, &mut buffers);
+                    guard_etw_close(handle);
+                    guard_etw_free(handle);
+                }
+                return Err(SourceError::Failed);
+            };
             self.trace = Some(Trace { handle, consumer });
             self.events = Some(events);
             Ok(LossReporting::Observable)
