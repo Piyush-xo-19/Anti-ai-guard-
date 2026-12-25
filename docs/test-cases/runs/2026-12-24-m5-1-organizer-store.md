@@ -29,3 +29,8 @@ A second review round found that a report with only the oldest changes of an old
 could still receive a waiting decision. A decision now goes out only when a report leaves
 nothing unsent, with a test that failed before. Full suite: 226 tests and doctests passed, six
 intentionally ignored.
+
+A third round found that a decision could go to a laptop at an older revision, which would
+refuse it, and that reviews were still offered for a lost log. Both are withheld now. Bytes per
+change got the laptop log's own limit, so one laptop cannot fill the event's file. Each has a
+check that failed before. Full suite: 226 tests and doctests passed, six intentionally ignored.

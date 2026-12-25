@@ -21,7 +21,7 @@ const MAX_BYTES: u32 = 1 << 20;
 const MAX_ID_BYTES: usize = 128;
 /// The tool and rule IDs and the installed names of one change. A change with much
 /// more could never fit in a message to the organizers.
-const MAX_TEXT_BYTES: usize = 4096;
+pub(crate) const MAX_TEXT_BYTES: usize = 4096;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -282,9 +282,13 @@ fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError
 
 fn text_bytes(cause: &Cause) -> usize {
     let ids = evidence(cause).map_or(0, |(tool_id, rule_id, _)| tool_id.len() + rule_id.len());
-    // Quotes and a comma count too, so that many empty names are not free.
-    let names = installed(cause).unwrap_or_default();
-    ids + names.iter().map(|name| name.len() + 3).sum::<usize>()
+    ids + names_bytes(installed(cause).unwrap_or_default())
+}
+
+/// What installed names count towards `MAX_TEXT_BYTES`. Quotes and a comma count too, so
+/// that many empty names are not free.
+pub(crate) fn names_bytes(names: &[String]) -> usize {
+    names.iter().map(|name| name.len() + 3).sum()
 }
 
 fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
