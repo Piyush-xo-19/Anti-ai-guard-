@@ -96,13 +96,14 @@ unknown field, or names another version or session.
    `revision`. For equal revisions, `log_failed: true` is the newer one. If the
    revision stays below the last stored one for 10 seconds, part of the laptop's
    log is gone: show that, do not trust the status, and offer no decision.
-5. Repeat a decision until a change with it arrives or the revision moves on. A
-   repeated decision is harmless, because the agent rejects an old revision. Drop it
-   sooner if the laptop's history changed, or a later report would no longer allow
-   it to be offered. Send it only with a message that has its revision and leaves
-   the agent nothing unsent: one without changes, or whose last change has that
-   revision. An older copy of a log can reach the same revision with other content,
-   which shows only as its changes arrive.
+5. Take a decision only when the change at the agent's revision is stored, and the
+   organizer has seen every stored change. Repeat it until a change with it arrives
+   or the revision moves on. A repeated decision is harmless, because the agent
+   rejects an old revision. Drop it sooner if the laptop's history changed, or a
+   later report would no longer allow it to be offered. Send it only with a message
+   that has its revision and leaves the agent nothing unsent: one without changes,
+   or whose last change has that revision. An older copy of a log can reach the same
+   revision with other content, which shows only as its changes arrive.
 6. Silence is not good news. A status must expire when messages stop.
 7. A message is a claim from the participant's own laptop, not proof.
 8. Check `catalog_version` before granting verification. An agent with older rules

@@ -118,8 +118,8 @@ fn a_session_runs_to_reinstatement_and_only_fitting_decisions_are_offered() {
         match step {
             Step::Found(signal) => drop(laptop.observe(signal).unwrap()),
             Step::Organizer(decision) => {
-                let revision = laptop.session().revision();
-                organizer.decide(ID, revision, decision, now).unwrap();
+                let read = view(&organizer, now).stored;
+                organizer.decide(ID, read, decision, now).unwrap();
                 assert_eq!(view(&organizer, now).waiting, Some(decision));
                 exchange(&mut organizer, &mut laptop, now);
             }
@@ -278,6 +278,21 @@ fn a_change_that_the_laptop_says_is_stored_must_be_here() {
 }
 
 #[test]
+fn the_highest_revision_is_stored_like_any_other() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let highest = i64::MAX as u64;
+    for tool in ["a", "b"] {
+        send(
+            &mut organizer,
+            &report(highest, false, &[(highest, tool)]),
+            0,
+        );
+    }
+    assert!(view(&organizer, 0).altered);
+}
+
+#[test]
 fn an_event_is_still_there_after_a_restart() {
     let (_folder, path) = new_log();
     let database = path.with_file_name("event.db");
@@ -363,4 +378,21 @@ fn a_decision_waits_until_the_laptop_has_nothing_left_to_send() {
     let reply = send(&mut organizer, &report(2, false, &[(2, "c")]), 4);
     assert_eq!(reply["decision"], Value::Null);
     assert_eq!(view(&organizer, 4).waiting, None);
+}
+
+#[test]
+fn an_organizer_decides_only_on_all_that_is_stored() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let review = OrganizerDecision::OpenReview;
+    // The change behind the status is still on its way, after an older one.
+    send(&mut organizer, &report(2, false, &[(1, "a")]), 0);
+    assert!(!organizer.fits(&view(&organizer, 0), review));
+    send(&mut organizer, &report(2, false, &[(2, "b")]), 1);
+    let read = organizer.changes(ID).unwrap().len() as u64;
+    // Another version of it arrives while the organizer reads the first one.
+    send(&mut organizer, &report(2, false, &[(2, "c")]), 2);
+    let refused = Err(OrganizerError::NotAllowed);
+    assert_eq!(organizer.decide(ID, read, review, 2), refused);
+    organizer.decide(ID, read + 1, review, 2).unwrap();
 }

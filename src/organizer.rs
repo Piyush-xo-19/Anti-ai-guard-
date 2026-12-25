@@ -76,7 +76,8 @@ pub enum OrganizerError {
     /// Too long, malformed, not enrolled, or for another version or session. Nothing
     /// was stored.
     Rejected,
-    /// The decision does not fit what the laptop last reported.
+    /// The decision does not fit what the laptop last reported, or something arrived
+    /// after the organizer looked.
     NotAllowed,
     /// The database is missing, damaged, full or in use.
     Storage,
@@ -105,6 +106,9 @@ pub struct SessionView {
     pub gap: bool,
     /// A change arrived again with other content.
     pub altered: bool,
+    /// How many changes are stored. Every new one raises it, also another version of an
+    /// old one.
+    pub stored: u64,
     pub catalog_version: Option<String>,
     pub waiting: Option<OrganizerDecision>,
 }
@@ -241,7 +245,7 @@ impl Organizer {
             }
             // Another version of a stored change is kept too, so no alert is lost.
             altered |= same_revision > 0;
-            gap |= number > newest + 1;
+            gap |= number - newest > 1;
             if rows >= MAX_ROWS {
                 return Err(OrganizerError::Storage);
             }
@@ -355,7 +359,8 @@ impl Organizer {
     fn views(&self, only: Option<&str>, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
-                 behind_since_ms, gap, altered, decision
+                 behind_since_ms, gap, altered, decision,
+                 (SELECT count(*) FROM change WHERE session_id = session.id)
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -373,6 +378,7 @@ impl Organizer {
                     .is_some_and(|since| now_ms.saturating_sub(since as u64) >= BEHIND_MS),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
+                stored: row.get::<_, i64>(10)? as u64,
                 catalog_version: row.get(4)?,
                 waiting: waiting.as_deref().and_then(decision_from_name),
             })
@@ -405,8 +411,16 @@ impl Organizer {
     /// be a view of now: an old view still says that the laptop is current.
     pub fn fits(&self, session: &SessionView, decision: OrganizerDecision) -> bool {
         use SessionStatus::*;
+        // The change behind the status can still be on its way, after older ones.
+        let Ok((versions, cause)) = self.db.query_row(
+            "SELECT count(*), min(cause) FROM change WHERE session_id = ?1 AND revision = ?2",
+            params![session.id, session.revision as i64],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+        ) else {
+            return false;
+        };
         // A laptop with a lost log is at an older revision and would refuse any decision.
-        if session.log_failed || session.log_lost {
+        if versions == 0 || session.log_failed || session.log_lost {
             return false;
         }
         match decision {
@@ -415,7 +429,9 @@ impl Organizer {
                     && session.current
                     // An older catalog does not know newer tools.
                     && own_catalog().is_some_and(|own| session.catalog_version.as_deref() == Some(own))
-                    && self.passed_check(&session.id, session.revision)
+                    // It is a passed check, and nothing else claims to be that change.
+                    && versions == 1
+                    && cause.as_deref() == Some("PreflightPassed")
             }
             OrganizerDecision::OpenReview => {
                 matches!(session.status, Some(ActionRequired | Suspended))
@@ -426,45 +442,35 @@ impl Organizer {
         }
     }
 
-    /// Queues a decision for the laptop. `revision` is the one the organizer was
-    /// looking at. The caller must have authenticated the organizer.
+    /// Queues a decision for the laptop. `seen` is how many stored changes the organizer
+    /// was looking at, so nothing that arrived since is decided unread. The caller must
+    /// have authenticated the organizer.
     pub fn decide(
         &mut self,
         session_id: &str,
-        revision: u64,
+        seen: u64,
         decision: OrganizerDecision,
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
         let session = self.views(Some(session_id), now_ms)?.pop();
-        if !session
-            .is_some_and(|session| session.revision == revision && self.fits(&session, decision))
-        {
+        let Some(session) =
+            session.filter(|session| session.stored == seen && self.fits(session, decision))
+        else {
             return Err(OrganizerError::NotAllowed);
-        }
+        };
+        let revision = session.revision as i64;
         let name = cause_name(&Cause::Decision(decision));
         let save = self.db.transaction()?;
         save.execute(
             "INSERT INTO decision VALUES (?1, ?2, ?3, ?4)",
-            params![session_id, now_ms as i64, revision as i64, name],
+            params![session_id, now_ms as i64, revision, name],
         )?;
         save.execute(
             "UPDATE session SET decision = ?2, decision_revision = ?3 WHERE id = ?1",
-            params![session_id, name, revision as i64],
+            params![session_id, name, revision],
         )?;
         save.commit()?;
         Ok(())
-    }
-
-    /// The change at `revision` is a passed check, and nothing else claims to be.
-    fn passed_check(&self, session_id: &str, revision: u64) -> bool {
-        self.db
-            .query_row(
-                "SELECT count(*) = 1 AND min(cause) = 'PreflightPassed' FROM change
-                 WHERE session_id = ?1 AND revision = ?2",
-                params![session_id, revision as i64],
-                |row| row.get::<_, Option<bool>>(0),
-            )
-            .is_ok_and(|passed| passed == Some(true))
     }
 }
 
