@@ -366,6 +366,19 @@ fn participant(
             );
         }
     }
+    let decisions = organizer.decisions(&session.id)?;
+    if !decisions.is_empty() {
+        let decisions: Vec<_> = decisions
+            .iter()
+            .map(|made| format!("{} {}", time(made.at_ms, zone), words(&made.action)))
+            .collect();
+        let _ = write!(
+            page,
+            "<p>Decided so far (this computer's clock): {}. The table shows which ones the \
+             laptop took.</p>",
+            escape(&decisions.join(", "))
+        );
+    }
     let changes = organizer.newest_changes(&session.id, SHOWN_CHANGES)?;
     if !changes.is_empty() {
         *page += "<table><tr><th>Time (laptop's clock)</th><th>Status</th><th>What happened</th>\
@@ -381,13 +394,10 @@ fn participant(
             if !installed.is_empty() {
                 tool = format!("Installed: {}", installed.join(", "));
             }
-            let seconds = (change.at_ms as i64 / 1000 + zone).rem_euclid(86_400);
             let _ = write!(
                 page,
-                "<tr{class}><td>{:02}:{:02}:{:02}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                seconds / 3600,
-                seconds / 60 % 60,
-                seconds % 60,
+                "<tr{class}><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                time(change.at_ms, zone),
                 escape(&words(&change.status)),
                 escape(&words(&change.cause)),
                 escape(&tool)
@@ -397,6 +407,13 @@ fn participant(
     }
     *page += "</section>";
     Ok(())
+}
+
+/// The time of day, `zone` seconds ahead of UTC.
+fn time(at_ms: u64, zone: i64) -> String {
+    let seconds = (at_ms as i64 / 1000 + zone).rem_euclid(86_400);
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    format!("{hours:02}:{minutes:02}:{:02}", seconds % 60)
 }
 
 /// `ActionRequired` as "Action required".
