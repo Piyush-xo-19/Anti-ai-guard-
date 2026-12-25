@@ -10,8 +10,6 @@ No competition has used it yet. Try all of this with two computers before the da
 - AI websites in a browser. Block them on the venue's network, through DNS. A phone
   hotspot or a VPN still gets around that.
 - AI features inside other programs, such as a code editor.
-- AI tools of a second Windows account that is signed in at the same time, and AI tools
-  that run as a Windows service.
 - AI tools that are not on its list:
   <https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/process-snapshots.md>
 - A tool under another name, and a participant who hides one with administrator rights.
@@ -68,7 +66,8 @@ So you still need people in the room.
   the program was stopped. Go and look.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
   - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
-    name of one. A name alone proves nothing.
+    name of one. A name alone proves nothing. If you do not see the tool, it may run in
+    another Windows account that is signed in on the laptop, or without a window.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.

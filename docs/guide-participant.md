@@ -36,7 +36,8 @@ Do not change your security settings for it.
 ## Start
 
 1. Close AI tools. Look near the clock too: chat apps and Ollama can keep running there.
-   A tool that is installed and does not run is fine.
+   A tool that is installed and does not run is fine. If another Windows account is signed
+   in on the laptop, sign it out: its AI tools count as well.
 2. Put `laptop.json` in the folder with `anti-ai-guard.exe`.
 3. Right-click that folder and choose "Copy as path".
 4. Right-click the Start button, choose "Terminal (Admin)" and agree when Windows asks.
@@ -52,9 +53,9 @@ Do not change your security settings for it.
 
 - "An organizer verified your session. Monitoring is on." All is well.
 - "... is running", or "A program that looks like ... is running". Close that program. If
-  you were not verified yet, press Ctrl+C and type the command again. Otherwise an
-  organizer comes to you. If it is not an AI tool, show them: a person decides, never the
-  program.
+  you do not see it, sign out every other Windows account, or restart the laptop. If you
+  were not verified yet, press Ctrl+C and type the command again. Otherwise an organizer
+  comes to you. If it is not an AI tool, show them: a person decides, never the program.
 - "The organizers cannot be reached." Keep the window open and look at your Wi-Fi. Your
   record stays on the laptop and is sent later.
 - "Monitoring is not working." Tell an organizer.

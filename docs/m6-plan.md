@@ -1,8 +1,8 @@
 # M6 plan: controlled validation and release
 
-Updated: 2026-12-25 (Asia/Calcutta)
-State: M6.1 (privacy checks), M6.2 (package and guides) and M6.3 (measurements) are
-implemented. M6.4 is planned.
+Updated: 2026-12-26 (Asia/Calcutta)
+State: M6.1 (privacy checks), M6.2 (package and guides), M6.3 (measurements) and M6.5
+(every Windows account) are implemented. M6.4 is planned.
 
 [Status](../PROJECT_STATUS.md) | [M5 plan](m5-plan.md) | [Privacy](privacy.md) | [Handoff](handoff/PROJECT-HANDOFF.md#10-m6-controlled-validation-and-release)
 
@@ -10,7 +10,8 @@ implemented. M6.4 is planned.
 
 A version that a real competition can try: checked for what it reads and keeps, easy to
 copy to a laptop, explained on one page for each side, measured, and with its limits
-written down. M6 adds no new way of detecting anything.
+written down. M6 adds no new way of detecting anything. It only looks in every Windows
+account instead of one.
 
 ## Chunks
 
@@ -20,9 +21,10 @@ written down. M6 adds no new way of detecting anything.
 | M6.2 | Package and guides | **Implemented.** One zip with the program, the licenses and a short guide for [organizers](guide-organizer.md) and for [participants](guide-participant.md), built by CI. The program needs no library that does not belong to Windows. Removing it means deleting the folder |
 | M6.3 | Measurements | **Implemented.** On a declared list of programs: the time from start to alert, missed and false alerts, processor time, memory, the time of the check and how the files grow. The tests fail when a target is missed |
 | M6.4 | Acceptance and release | The postponed runs on real computers: Windows 11 as administrator, two computers on one network, and the open M2 and M3 desktop cases. Then the exact tested setups and the known limits are published |
+| M6.5 | Every Windows account | **Implemented.** A known AI tool raises an alert in whichever Windows account it runs, and also if it runs as a Windows service |
 
-M6.1 to M6.3 need no administrator rights on a desktop and no second computer. CI runs the
-parts that need an administrator, on Windows Server. That is not evidence for Windows 11.
+Only M6.4 needs administrator rights on a desktop or a second computer. CI runs the parts
+that need an administrator, on Windows Server. That is not evidence for Windows 11.
 
 The targets for M6.3 come from the [README](../README.md#development-roadmap): at least
 95% of supported tools noticed, less than 2% false alerts in ordinary use, and an alert
@@ -75,6 +77,21 @@ The numbers do not show:
   browser open. That belongs to M6.4.
 - What a real network with many laptops does.
 
+## M6.5: every Windows account
+
+Before, only the AI tools of the participant's own Windows account counted. The maintainer
+[decided](decisions.md#ai-tools-of-every-windows-account-count-2026-12-26) that all count.
+
+| Situation | Behavior |
+| --- | --- |
+| A known AI tool runs in another account that is signed in, or as a Windows service | The same alert as in the participant's account. It does not say which account |
+| Windows does not let the program open that tool. This is usual for another account, even as administrator | Its name and its start time from Windows' own list of programs are enough. Its file is not looked at |
+| Such a tool starts | Noticed at once. If Windows does not name its file, the next scan finds it, within 10 seconds |
+| A laptop still has a program from before this change | It cannot be verified, because it looks for less |
+
+Shown in CI, on Windows Server: a stand-in that Windows itself runs in another session. A
+second person who is signed in on Windows 11 is part of run 3 below.
+
 ## M6.4: what is left to run
 
 Each of these needs a person at a real computer. In this order, because each builds on the
@@ -84,7 +101,7 @@ one before:
 | --- | --- | --- |
 | 1. The tests as administrator, below | One Windows 11 computer on which no AI tool runs | Live events, the whole run and the measurements on Windows 11 |
 | 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, and a real connection that breaks and returns |
-| 3. Real AI tools: start each one that is at hand, look at the alert, close it | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones |
+| 3. Real AI tools: start each one that is at hand, look at the alert, close it. Start one of them in a second Windows account too, and switch back to the first | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones, and that every account counts |
 | 4. A code editor with AI features | The same | What the program sees of it, for the decision on editors (V1-D05) |
 | 5. The open cases of the [M2 checklist](m2-completion.md) and the [M3 plan](m3-plan.md) | A computer that may be restarted | Boot identity and the remaining variants |
 
@@ -96,7 +113,8 @@ cargo test --release --locked --test processes --test end_to_end --test measurem
 ```
 
 With `CI` set, the tests do not skip what needs an administrator. They take about three
-minutes and start harmless programs under the names of AI tools.
+minutes and start harmless programs under the names of AI tools. One of them runs as a
+temporary scheduled task, which the test deletes. Windows starts it only on mains power.
 
 After these runs, the exact tested setups and the known limits are published.
 
@@ -104,9 +122,6 @@ After these runs, the exact tested setups and the known limits are published.
 
 - **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
   proposal is a first release for Windows only.
-- **Other Windows sessions.** An AI tool of a second account that is signed in at the same
-  time, or one that runs as a Windows service, raises no alert. That limit comes from M2,
-  which had no administrator rights. The proposal is to report these tools too.
 - **How long the organizers keep an event's data, and who may read it** (V1-D07).
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows

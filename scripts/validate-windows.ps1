@@ -82,7 +82,7 @@ function Invoke-ValidationRuntime {
 # Dot-sourcing without consent loads only the helpers for synthetic tests.
 if ($MyInvocation.InvocationName -eq '.' -and -not $Consent) { return }
 $ErrorActionPreference = 'Stop'
-if (-not $Consent) { throw 'Explicit -Consent is required for controlled fixtures and current-session metadata.' }
+if (-not $Consent) { throw 'Explicit -Consent is required for controlled fixtures and process metadata.' }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows fixture validation requires Windows.' }
 $validationRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $validationReports = [IO.Path]::GetFullPath((Join-Path $validationRoot 'reports'))

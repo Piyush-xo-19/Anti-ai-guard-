@@ -13,7 +13,7 @@ Updated: 2026-12-24 (Asia/Calcutta)
 - M2.1: pinned Rust CLI foundation and reproducible checks.
 - M2.2: separate installation/process observations, evidence classes, coverage and diagnostic Policy A.
 - M2.3: explicit consent and bounded bin/npm-prefix/PATH inventory, no-reparse/sharing guards, minimized output, candidate-only identity.
-- M2.4: current-session known native process-name candidates, limited metadata queries, PID/image races and weak same-location installation linkage. Missing boot identity stays a gap.
+- M2.4: known native process-name candidates (since M6.5 in every Windows session), limited metadata queries, PID/image races and weak same-location installation linkage. Missing boot identity stays a gap.
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
@@ -29,7 +29,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
 | M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests, and used by the participant's command of M5. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
 | M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.2 connection and enrollment, M5.3 screen, M5.4 live events and M5.5 participant command](docs/m5-plan.md), implemented with tests | A two-computer run |
-| M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides and M6.3 measurements](docs/m6-plan.md) implemented | The runs on real computers |
+| M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides, M6.3 measurements and M6.5 every Windows account](docs/m6-plan.md) implemented | The runs on real computers |
 
 Linux remains a later v1 target. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 

@@ -295,6 +295,23 @@ The connection uses rustls with the ring library, and rcgen makes each event's
 certificate (the maintainer approved downloading them on 2026-12-24). rustls marks
 ring as lacking post-quantum key exchange; the alternative needs more build tools.
 
+## AI tools of every Windows account count (2026-12-26)
+
+M2 looked only at the Windows session in which the program itself runs. An AI tool in a
+second account that is signed in at the same time, or one that runs as a Windows service,
+raised no proper alert.
+
+- **Decision.** Such a tool raises the same alert as one in the participant's own account.
+  An organizer looks at the laptop and decides.
+- **How.** Scans and live events cover every session. Windows does not let the program open
+  most programs of another account. Of these it takes the name and the start time from
+  Windows' own list of programs.
+- **Not used.** The debug privilege would open them. It would also allow reading and
+  changing every program.
+- **Accepted risk.** Microsoft does not document where the start time is in that list and
+  can change it. A test compares it with the documented one. If the list cannot be read,
+  the tool is still named, and the monitoring reports a gap.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy

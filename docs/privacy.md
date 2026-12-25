@@ -1,6 +1,6 @@
 # What the program reads, keeps and sends
 
-Updated: 2026-12-25 (Asia/Calcutta)
+Updated: 2026-12-26 (Asia/Calcutta)
 
 For participants and organizers. It describes the `join`, `enroll` and `organizer`
 commands.
@@ -21,8 +21,8 @@ commands.
 
 | What | Why |
 | --- | --- |
-| The names of the running programs. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
-| Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself | To tell the real tool from another program with that name |
+| The names of the running programs, in every Windows account that is signed in and of Windows itself. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
+| Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself. Where Windows refuses this, as for most programs of another account, only when it started | To tell the real tool from another program with that name |
 | In the folders that you name with `--bin-root`, `--npm-prefix` or `--include-path`: whether known AI tools are there, and the name and version in their package description | To list installed AI tools. This is information, not an alert |
 | The version of Windows, whether the program runs as administrator, and Windows' own number for the time since it last started | To know what the check could see, and to tell two programs with the same number apart |
 
@@ -35,10 +35,10 @@ commands.
 | The event's database on the organizer's computer | The messages, when they arrived, the organizers' decisions, and the secrets that let the laptops connect |
 | The join file | The random ID, a secret, the organizer's address and the event's certificate |
 
-None of these holds a name of a person or computer, a file path, or a command line. The
-organizers need their own list of who got which join file, and that list is not part of
-the program. While a laptop is connected, the organizer's computer sees its network
-address. It is not kept.
+None of these holds a name of a person or computer, a file path, a command line, or the
+Windows account in which a tool ran. The organizers need their own list of who got which
+join file, and that list is not part of the program. While a laptop is connected, the
+organizer's computer sees its network address. It is not kept.
 
 The program deletes nothing. The log and the database stay until someone deletes the
 files. How long the organizers may keep them has
@@ -63,10 +63,11 @@ source.
 
 | For | Functions |
 | --- | --- |
-| Listing the running programs | `CreateToolhelp32Snapshot`, `Process32FirstW`, `Process32NextW`, `ProcessIdToSessionId` |
+| Listing the running programs | `CreateToolhelp32Snapshot`, `Process32FirstW`, `Process32NextW` |
 | Looking at one program. The access that it asks for cannot read memory, stop the program or change it | `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`, `WaitForSingleObject`, `GetExitCodeProcess`, `CloseHandle` |
+| When a program started that Windows does not let it open. It asks for Windows' list of all programs (class 5) and takes the start time of that one | `NtQuerySystemInformation` |
 | Whether a file is the one that a program runs (class 44), and the start of Windows from the program's own record (class 64) | `NtQueryInformationProcess`, `GetCurrentProcess` |
-| Hearing of programs that start and stop | `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
+| Hearing of programs that start and stop, and whether one runs in the same Windows session | `ProcessIdToSessionId`, `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
 | Fingerprints of program files, and random numbers | `BCryptOpenAlgorithmProvider`, `BCryptCreateHash`, `BCryptHashData`, `BCryptFinishHash`, `BCryptDestroyHash`, `BCryptCloseAlgorithmProvider`, `BCryptGenRandom` |
 | The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
 | Whether a folder is on a disk of this computer | `GetDriveTypeW` |
@@ -74,4 +75,4 @@ source.
 
 Files, the console and the network are used through Rust's standard library. The older
 `monitor` command also starts Windows PowerShell with a fixed script that asks Windows
-for the process number, session and time of starts and stops.
+for the process number and time of starts and stops.

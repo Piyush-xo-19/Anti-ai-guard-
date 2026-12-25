@@ -12,7 +12,7 @@ Anti-AI Guard exists so participants can enjoy coding the manual way. During a c
 
 The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
 
-> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. The process scan also finds common AI chat apps and local AI runtimes by [program name](docs/process-snapshots.md#known-program-names). M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. An event tracing source that counts lost events, an organizers' screen, an encrypted connection and the participant's [`join` command](docs/m5-plan.md#m55-rules) exist; they have not run on two computers. An installer and a supported release remain pending.
+> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and process-name candidates of every Windows session work with text/JSON output. The process scan also finds common AI chat apps and local AI runtimes by [program name](docs/process-snapshots.md#known-program-names). M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. An event tracing source that counts lost events, an organizers' screen, an encrypted connection and the participant's [`join` command](docs/m5-plan.md#m55-rules) exist; they have not run on two computers. An installer and a supported release remain pending.
 
 The reports use [JSON schema v2](docs/report-schema-v2.md), preserving FILETIME
 identity as a decimal string and distinguishing operational gaps from expected
@@ -39,7 +39,7 @@ Windows 11 delivery trial is deferred.
 - [Build, run and test the CLI](docs/development.md)
 - [Shared contracts and synthetic diagnostic example](docs/shared-contracts.md)
 - [Bounded Windows installation inventory](docs/installation-inventory.md)
-- [Current-session process snapshots](docs/process-snapshots.md)
+- [Process snapshots](docs/process-snapshots.md)
 - [Pinned native artifact identity pilot](docs/artifact-identity.md)
 - [Guarded boot identity and limits](docs/boot-identity.md)
 - [Combined scans and text/JSON reports](docs/diagnostic-reports.md)
