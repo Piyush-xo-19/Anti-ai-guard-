@@ -9,10 +9,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { copy: 1, os: windows-2022 }
-          - { copy: 2, os: windows-2022 }
-          - { copy: 3, os: windows-2025 }
-          - { copy: 4, os: windows-2025 }
+          - { copy: 1, os: windows-2022, from: '', to: '' }
+          - { copy: 2, os: windows-2025, from: '', to: '' }
+          - { copy: 3, os: windows-2022, from: '"Gemini.exe"', to: '"Gemini-new.exe"' }
+          - { copy: 4, os: windows-2022, from: '"Gemini.exe"', to: '"Gemini.exe", "git.exe"' }
     name: measure ${{ matrix.copy }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -25,10 +25,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.99.1 --profile minimal
       - run: cargo fetch --locked
+      - if: matrix.from != ''
+        shell: pwsh
+        run: |
+          $path = 'src/processes/mod.rs'
+          $text = [IO.File]::ReadAllText($path)
+          if (-not $text.Contains('${{ matrix.from }}')) { exit 1 }
+          [IO.File]::WriteAllText($path, $text.Replace('${{ matrix.from }}', '${{ matrix.to }}'))
       - id: run
         shell: pwsh
         run: |
-          $lines = @(cargo test --release --locked --offline --test measurements -- --nocapture 2>&1 | ForEach-Object { "$_" })
+          $lines = @(cargo test --release --locked --offline --test measurements --test end_to_end -- --nocapture 2>&1 | ForEach-Object { "$_" })
           $lines
           $found = @()
           for ($i = 0; $i -lt $lines.Count; $i++) {

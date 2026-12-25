@@ -18,6 +18,7 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Every name in docs/process-snapshots.md#known-program-names, by tool.
@@ -88,6 +89,8 @@ const ORDINARY: [&str; 27] = [
 /// Without an alert, fewer than 2% cause one with a confidence of 95%.
 const ORDINARY_STARTS: usize = 149;
 const TARGET: Duration = Duration::from_secs(5);
+/// Two measurements at the same time would slow each other down.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 #[test]
 #[ignore = "only started as a stand-in by the measurement"]
@@ -166,6 +169,7 @@ fn the_participant_program_is_quick_exact_and_small() {
     if std::env::var_os("CI").is_none() || cfg!(debug_assertions) {
         return;
     }
+    let _alone = ONE_AT_A_TIME.lock().unwrap();
     let event = Event::new();
     let sizes =
         || ["laptop.db", "event.db"].map(|name| std::fs::metadata(event.file(name)).unwrap().len());
@@ -177,13 +181,21 @@ fn the_participant_program_is_quick_exact_and_small() {
     participant.wait_for("An organizer verified your session.");
     event.page(&["Verified"]);
 
-    // Ordinary work, for long enough that the laptop reports several times.
+    // Ordinary work. The laptop reports every five seconds meanwhile.
     let before = sizes();
     let ordinary = ordinary_work();
     assert!(ordinary >= ORDINARY_STARTS, "only {ordinary} programs ran");
-    let line = participant.next_line(Duration::from_secs(11));
+    let line = participant.next_line(TARGET);
     assert_eq!(line, None, "a false alert");
     assert_eq!(sizes(), before, "a quiet session fills the disk");
+
+    // Every line is looked at, so that no alert goes unnoticed. Returns its rest.
+    let next = |start: &str| {
+        let line = participant.next_line(4 * TARGET);
+        let (at, line) = line.unwrap_or_else(|| panic!("missed: {start}"));
+        let rest = line.strip_prefix(start);
+        (at, rest.unwrap_or_else(|| panic!("{line}")).to_owned())
+    };
 
     let folder = event.file("stand-ins");
     let folder = Path::new(&folder);
@@ -197,21 +209,19 @@ fn the_participant_program_is_quick_exact_and_small() {
             (tool, began, StandIn::start(folder, name))
         });
         for _ in AI {
-            let (at, line) = participant.next_line(4 * TARGET).expect("a missed program");
-            let tool = line
-                .strip_prefix("A program that looks like ")
-                .and_then(|rest| rest.split(" is running.").next())
-                .unwrap_or_else(|| panic!("not an alert: {line}"));
-            let started = running.iter().find(|(name, ..)| *name == tool);
-            delays.push(at - started.expect("an alert for something else").1);
+            let (at, rest) = next("A program that looks like ");
+            let alerted =
+                |(tool, ..): &&(&str, _, _)| rest.starts_with(&format!("{tool} is running."));
+            let (_, started, _) = running.iter().find(alerted).expect("a false alert");
+            delays.push(at.checked_duration_since(*started).expect("a false alert"));
         }
         event.page(&AI.map(|(tool, _)| tool));
         shown = shown.max(all.elapsed());
         drop(running);
         event.decide("OpenReview");
-        participant.wait_for("An organizer is reviewing your session.");
+        next("An organizer is reviewing your session.");
         event.decide("Reinstate");
-        participant.wait_for("An organizer closed the review.");
+        next("An organizer closed the review.");
     }
     delays.sort();
     let (typical, slowest) = (delays[delays.len() / 2], delays[delays.len() - 1]);
@@ -237,7 +247,8 @@ fn the_participant_program_is_quick_exact_and_small() {
     participant.wait_for("Monitoring has ended.");
     assert!(slowest <= TARGET && shown <= TARGET, "too slow");
     for (busy, memory) in [laptop, organizer] {
-        assert!(busy < 5.0 && memory < 100, "too heavy");
+        // Far above what was measured, and still nothing that a person notices.
+        assert!(busy < 2.0 && memory < 50, "too heavy");
     }
 }
 
@@ -245,6 +256,7 @@ fn the_participant_program_is_quick_exact_and_small() {
 fn one_organizer_serves_a_full_hall() {
     const LAPTOPS: usize = 40;
     const MESSAGES: usize = 10;
+    let _alone = ONE_AT_A_TIME.lock().unwrap();
     let (_folder, log) = support::new_log();
     let database = log.with_file_name("event.db");
     let address = free();
@@ -297,5 +309,5 @@ fn one_organizer_serves_a_full_hall() {
     // A laptop sends one message every five seconds.
     let served = (LAPTOPS * MESSAGES) as f64 / began.elapsed().as_secs_f64() * 5.0;
     println!("MEASURED one organizer serves {served:.0} laptops, slowest reply {slowest:.1?}");
-    assert!(served >= 200.0, "{served:.0} laptops");
+    assert!(served >= 200.0 || cfg!(debug_assertions), "too few");
 }

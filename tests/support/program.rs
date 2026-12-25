@@ -172,7 +172,8 @@ impl Event {
             if expected.iter().all(|text| page.contains(text)) {
                 return page;
             }
-            assert!(Instant::now() < end, "no {expected:?} in {page}");
+            let said = &self.organizer.seen;
+            assert!(Instant::now() < end, "no {expected:?} in {page}; {said:?}");
             std::thread::sleep(Duration::from_millis(200));
         }
     }
