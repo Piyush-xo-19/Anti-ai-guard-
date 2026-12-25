@@ -5,7 +5,7 @@
 //! caller must encrypt the connection and know which enrolled session it belongs to.
 //! A message is still a claim from the participant's own laptop, not proof.
 
-use crate::audit::{cause_name, status_from_name};
+use crate::audit::{cause_name, names_bytes, status_from_name, MAX_TEXT_BYTES};
 use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use crate::sync::{Action, Decision, Reply, MAX_CHANGES, VERSION};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -295,9 +295,9 @@ impl Organizer {
             params![session_id, altered],
         )?;
         save.commit()?;
-        // A decision goes out only with a report that leaves the laptop nothing unsent. An
-        // older copy of its log can reach the same revision with other content, which shows
-        // only as the changes arrive.
+        // A decision goes out only to a laptop at its revision, with a report that leaves it
+        // nothing unsent. An older copy of its log can reach the same revision with other
+        // content, which shows only as the changes arrive.
         let last = message.changes.last();
         let all_sent = last.is_none_or(|change| change.revision == message.revision);
         let decision = self.decision_to_send(session_id, now_ms)?;
@@ -315,7 +315,7 @@ impl Organizer {
             version: VERSION,
             session_id: session_id.into(),
             acknowledged: (confirmed > 0).then_some(confirmed as u64),
-            decision: decision.filter(|_| all_sent),
+            decision: decision.filter(|offer| all_sent && offer.revision == message.revision),
         })
         .expect("fixed reply fields serialize"))
     }
@@ -405,14 +405,14 @@ impl Organizer {
     /// be a view of now: an old view still says that the laptop is current.
     pub fn fits(&self, session: &SessionView, decision: OrganizerDecision) -> bool {
         use SessionStatus::*;
-        if session.log_failed {
+        // A laptop with a lost log is at an older revision and would refuse any decision.
+        if session.log_failed || session.log_lost {
             return false;
         }
         match decision {
             OrganizerDecision::GrantVerification => {
                 session.status == Some(NotVerified)
                     && session.current
-                    && !session.log_lost
                     // An older catalog does not know newer tools.
                     && own_catalog().is_some_and(|own| session.catalog_version.as_deref() == Some(own))
                     && self.passed_check(&session.id, session.revision)
@@ -500,6 +500,7 @@ fn parse(session_id: &str, text: &str) -> Result<Message, OrganizerError> {
             && fits(change.at_ms)
             && known(&change.status)
             && CAUSES.contains(&change.cause.as_str())
+            && text_fits(change)
     });
     if message.version != VERSION
         || message.session_id != session_id
@@ -511,6 +512,14 @@ fn parse(session_id: &str, text: &str) -> Result<Message, OrganizerError> {
         return Err(OrganizerError::Rejected);
     }
     Ok(message)
+}
+
+/// The limit of the laptop's own log, so no honest change is refused. Without it one
+/// laptop could fill the event's file with its `MAX_ROWS` changes.
+fn text_fits(change: &Change) -> bool {
+    let id = |id: &Option<String>| id.as_ref().map_or(0, String::len);
+    let names = change.installed.as_deref().unwrap_or_default();
+    id(&change.tool_id) + id(&change.rule_id) + names_bytes(names) <= MAX_TEXT_BYTES
 }
 
 fn action(decision: OrganizerDecision) -> Action {
