@@ -15,3 +15,8 @@
 | Format, strict Clippy and strict rustdoc | PASS | No findings |
 | With the live event source | NOT RUN | It needs administrator rights |
 | A command, and two computers | NOT APPLICABLE | M5.2 |
+
+On 2026-12-25 the lines for the participant got a thread of their own. Before that, a window
+that takes no output held up the reports to the organizers. Selecting text in a console window
+can do that. The flow test now has such a window, made up like the event source, and it failed
+on the older code. The suite passed (241, six ignored).

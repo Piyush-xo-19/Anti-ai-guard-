@@ -39,3 +39,8 @@ A fourth round found that a decision could be taken before the change behind the
 arrived, or after another version of it had replaced what the organizer read, and that the
 highest possible revision could stop the program. All three are closed, with two tests that
 failed before. Full suite: 228 tests and doctests passed, six intentionally ignored.
+
+A fifth round found that the same decision, sent twice, was recorded twice. It is recorded
+once now, with a check that failed before. The round also asked about an event that goes on
+with an older copy of its file. The plan now says what such a copy misses, and that an event
+must not do that. Full suite: 228 tests and doctests passed, six intentionally ignored.
