@@ -335,3 +335,24 @@ fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
     let reply = send(&mut organizer, &report(1, false, &[(1, "b")]), 2);
     assert_eq!(reply["decision"], Value::Null);
 }
+
+#[test]
+fn a_decision_waits_until_the_laptop_has_nothing_left_to_send() {
+    // An older copy of a log can reach the same revision with other content. One message
+    // holds only the oldest changes, which can all be ones that both copies share.
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    send(&mut organizer, &report(2, false, &[(1, "a"), (2, "b")]), 0);
+    let review = OrganizerDecision::OpenReview;
+    organizer.decide(ID, 2, review, 0).unwrap();
+    let part = report(2, false, &[(1, "a")]);
+    assert_eq!(send(&mut organizer, &part, 1)["decision"], Value::Null);
+    // The same history: the rest arrives, and the decision with it.
+    let reply = send(&mut organizer, &report(2, false, &[(2, "b")]), 2);
+    assert_eq!(reply["decision"]["action"], "OpenReview");
+    // Another history: other content arrives, and the decision is gone.
+    send(&mut organizer, &part, 3);
+    let reply = send(&mut organizer, &report(2, false, &[(2, "c")]), 4);
+    assert_eq!(reply["decision"], Value::Null);
+    assert_eq!(view(&organizer, 4).waiting, None);
+}

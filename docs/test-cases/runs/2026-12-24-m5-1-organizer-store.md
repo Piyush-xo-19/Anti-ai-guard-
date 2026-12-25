@@ -24,3 +24,8 @@ message with a jump inside was confirmed past it, and two programs could open on
 Each got a test that failed on the old code and passes with the fix. Full suite: 225 tests and
 doctests passed, six intentionally ignored; format, strict Clippy and strict rustdoc pass. Same
 host and toolchain, with the sources just before they were committed.
+
+A second review round found that a report with only the oldest changes of an older log copy
+could still receive a waiting decision. A decision now goes out only when a report leaves
+nothing unsent, with a test that failed before. Full suite: 226 tests and doctests passed, six
+intentionally ignored.

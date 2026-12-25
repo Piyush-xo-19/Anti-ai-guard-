@@ -331,6 +331,11 @@ impl Organizer {
             params![session_id, altered],
         )?;
         save.commit()?;
+        // A decision goes out only with a report that leaves the laptop nothing unsent. An
+        // older copy of its log can reach the same revision with other content, which shows
+        // only as the changes arrive.
+        let last = message.changes.last();
+        let all_sent = last.is_none_or(|change| change.revision == message.revision);
         let decision = self.decision_to_send(session_id, now_ms)?;
         // Confirm only what this message carried, and stop at a jump inside it: the laptop
         // drops every change up to the confirmed one. A rolled-back log reuses revisions,
@@ -346,7 +351,7 @@ impl Organizer {
             version: VERSION,
             session_id: session_id.into(),
             acknowledged: (confirmed > 0).then_some(confirmed as u64),
-            decision,
+            decision: decision.filter(|_| all_sent),
         })
         .expect("fixed reply fields serialize"))
     }
@@ -357,12 +362,13 @@ impl Organizer {
         session_id: &str,
         now_ms: u64,
     ) -> Result<Option<Decision>, OrganizerError> {
-        let sessions = self.sessions(now_ms)?;
-        let session = sessions.iter().find(|session| session.id == session_id);
-        let Some((session, waiting)) = session.and_then(|s| Some((s, s.waiting?))) else {
+        let Some(session) = self.views(Some(session_id), now_ms)?.pop() else {
             return Ok(None);
         };
-        if !self.fits(session, waiting) {
+        let Some(waiting) = session.waiting else {
+            return Ok(None);
+        };
+        if !self.fits(&session, waiting) {
             self.db.execute(
                 "UPDATE session SET decision = NULL, decision_revision = NULL WHERE id = ?1",
                 [session_id],
@@ -378,12 +384,17 @@ impl Organizer {
 
     /// Every participant of the event, in the order of enrollment.
     pub fn sessions(&self, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
+        self.views(None, now_ms)
+    }
+
+    /// Everyone's view, or only that of the participant named.
+    fn views(&self, only: Option<&str>, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision
-             FROM session ORDER BY rowid",
+             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
-        let rows = query.query_map([], |row| {
+        let rows = query.query_map([only], |row| {
             let status = row.get::<_, Option<String>>(1)?;
             let seen = row.get::<_, Option<i64>>(5)?;
             let behind = row.get::<_, Option<i64>>(6)?;
@@ -460,10 +471,9 @@ impl Organizer {
         decision: OrganizerDecision,
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
-        let sessions = self.sessions(now_ms)?;
-        let session = sessions.iter().find(|session| session.id == session_id);
+        let session = self.views(Some(session_id), now_ms)?.pop();
         if !session
-            .is_some_and(|session| session.revision == revision && self.fits(session, decision))
+            .is_some_and(|session| session.revision == revision && self.fits(&session, decision))
         {
             return Err(OrganizerError::NotAllowed);
         }
