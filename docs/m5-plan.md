@@ -70,14 +70,15 @@ must exist. The code is in `src/screen.rs`.
 | A request from this computer with the key in the address | The page |
 | No key or a wrong one, or an address under another name | Refused |
 | A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
-| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it |
+| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only.
 The key changes each time the organizer command starts; anyone who can read this
-computer's screen or browser history can use it until then. Times are the laptop's
-clock, in the time zone of the organizer's computer.
+computer's screen or browser history can use it until then. Times in the table are the
+laptop's clock, and those of decisions the organizer's. Both are in the time zone of the
+organizer's computer.
 
 ## M5.4 rules
 
