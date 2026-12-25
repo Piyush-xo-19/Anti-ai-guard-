@@ -45,9 +45,10 @@ in `src/organizer.rs`.
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
-| The laptop's revision stays below the stored one for 10 seconds | The session is marked as a lost log, the older status is not taken, and no decision is offered |
-| No message for 30 seconds, or none since the organizer's clock was set back by that much | The status is no longer current |
-| A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
+| The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
+| No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
+| The clock of the organizer's computer is changed | Setting it back does not make these times longer. Setting it forward ends them at once, until the next message |
+| A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
 Each event has one SQLite file, open in one program at a time. It holds what the
 messages hold, and the decisions with their time. More than 20,000 stored changes for one participant are refused.

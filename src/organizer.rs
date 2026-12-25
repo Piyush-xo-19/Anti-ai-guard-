@@ -10,6 +10,7 @@ use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use crate::sync::{Action, Decision, Reply, MAX_CHANGES, VERSION};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
+use std::cell::Cell;
 use std::path::Path;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
@@ -157,6 +158,8 @@ struct Change {
 /// The only writer of the event's database.
 pub struct Organizer {
     db: Connection,
+    /// The latest `steady` time, and how far that is ahead of the computer's clock.
+    time: Cell<(u64, u64)>,
 }
 
 impl Organizer {
@@ -169,7 +172,10 @@ impl Organizer {
         let setup = db.transaction()?;
         setup.execute_batch(SCHEMA)?;
         setup.commit()?;
-        Ok(Self { db })
+        Ok(Self {
+            db,
+            time: Cell::default(),
+        })
     }
 
     /// Continues an event. A missing file is an error, not a clean new event.
@@ -178,7 +184,25 @@ impl Organizer {
         if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
             return Err(OrganizerError::Storage);
         }
-        Ok(Self { db })
+        // The clock may have been changed since. Nobody was heard from yet, and a log that was
+        // behind counts as lost until it has caught up.
+        db.execute(
+            "UPDATE session SET last_seen_ms = NULL, behind_since_ms = min(behind_since_ms, 0)",
+            [],
+        )?;
+        Ok(Self {
+            db,
+            time: Cell::default(),
+        })
+    }
+
+    /// A time that goes on when the computer's clock is set back. It measures how long
+    /// something lasts, and is not for people to read.
+    fn steady(&self, now_ms: u64) -> u64 {
+        let (latest, ahead) = self.time.get();
+        let now = now_ms.saturating_add(ahead).max(latest);
+        self.time.set((now, now - now_ms));
+        now
     }
 
     /// Adds a participant. The ID must be random, not a name.
@@ -202,6 +226,7 @@ impl Organizer {
         now_ms: u64,
     ) -> Result<String, OrganizerError> {
         let message = parse(session_id, message)?;
+        let now = self.steady(now_ms);
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
@@ -290,7 +315,7 @@ impl Organizer {
             "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
                  behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
              WHERE id = ?1",
-            params![session_id, now_ms as i64, gap, altered, claimed, revision],
+            params![session_id, now as i64, gap, altered, claimed, revision],
         )?;
         // A decision is repeated until the revision moves on. A changed history takes
         // away what it rested on.
@@ -299,13 +324,15 @@ impl Organizer {
              WHERE id = ?1 AND (revision > decision_revision OR ?2)",
             params![session_id, altered],
         )?;
+        // Before the report is stored for good, so that a crash cannot keep a decision which
+        // this report takes the ground from.
+        let decision = Self::decision_to_send(&save, session_id, now)?;
         save.commit()?;
         // A decision goes out only to a laptop at its revision, with a report that leaves it
         // nothing unsent. An older copy of its log can reach the same revision with other
         // content, which shows only as the changes arrive.
         let last = message.changes.last();
         let all_sent = last.is_none_or(|change| change.revision == message.revision);
-        let decision = self.decision_to_send(session_id, now_ms)?;
         // Confirm only what this message carried, and stop at a jump inside it: the laptop
         // drops every change up to the confirmed one. A rolled-back log reuses revisions,
         // so the stored ones say nothing about what it has not sent yet.
@@ -327,18 +354,18 @@ impl Organizer {
 
     /// The waiting decision for a reply. One that could not be offered now is dropped.
     fn decision_to_send(
-        &self,
+        db: &Connection,
         session_id: &str,
-        now_ms: u64,
+        now: u64,
     ) -> Result<Option<Decision>, OrganizerError> {
-        let Some(session) = self.views(Some(session_id), now_ms)?.pop() else {
+        let Some(session) = Self::views(db, Some(session_id), now)?.pop() else {
             return Ok(None);
         };
         let Some(waiting) = session.waiting else {
             return Ok(None);
         };
-        if !self.fits(&session, waiting) {
-            self.db.execute(
+        if !Self::allowed(db, &session, waiting) {
+            db.execute(
                 "UPDATE session SET decision = NULL, decision_revision = NULL WHERE id = ?1",
                 [session_id],
             )?;
@@ -353,12 +380,16 @@ impl Organizer {
 
     /// Every participant of the event, in the order of enrollment.
     pub fn sessions(&self, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
-        self.views(None, now_ms)
+        Self::views(&self.db, None, self.steady(now_ms))
     }
 
-    /// Everyone's view, or only that of the participant named.
-    fn views(&self, only: Option<&str>, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
-        let mut query = self.db.prepare(
+    /// Everyone's view, or only that of the participant named. `now` is a `steady` time.
+    fn views(
+        db: &Connection,
+        only: Option<&str>,
+        now: u64,
+    ) -> Result<Vec<SessionView>, OrganizerError> {
+        let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
@@ -374,10 +405,9 @@ impl Organizer {
                 id: row.get(0)?,
                 status: status.as_deref().and_then(status_from_name),
                 revision: row.get::<_, i64>(2)? as u64,
-                // A distance in time also works after the clock was set back.
-                current: seen.is_some_and(|seen| now_ms.abs_diff(seen as u64) < LEASE_MS),
+                current: seen.is_some_and(|seen| now - (seen as u64) < LEASE_MS),
                 log_failed: row.get(3)?,
-                log_lost: behind.is_some_and(|since| now_ms.abs_diff(since as u64) >= BEHIND_MS),
+                log_lost: behind.is_some_and(|since| now - (since as u64) >= BEHIND_MS),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
                 stored: row.get::<_, i64>(10)? as u64,
@@ -430,9 +460,13 @@ impl Organizer {
     /// does not fit, without saying so, so only these should be offered. `session` must
     /// be a view of now: an old view still says that the laptop is current.
     pub fn fits(&self, session: &SessionView, decision: OrganizerDecision) -> bool {
+        Self::allowed(&self.db, session, decision)
+    }
+
+    fn allowed(db: &Connection, session: &SessionView, decision: OrganizerDecision) -> bool {
         use SessionStatus::*;
         // The change behind the status can still be on its way, after older ones.
-        let Ok((versions, cause)) = self.db.query_row(
+        let Ok((versions, cause)) = db.query_row(
             "SELECT count(*), min(cause) FROM change WHERE session_id = ?1 AND revision = ?2",
             params![session.id, session.revision as i64],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
@@ -472,7 +506,7 @@ impl Organizer {
         decision: OrganizerDecision,
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
-        let session = self.views(Some(session_id), now_ms)?.pop();
+        let session = Self::views(&self.db, Some(session_id), self.steady(now_ms))?.pop();
         let Some(session) = session.filter(|session| self.fits(session, decision)) else {
             return Err(OrganizerError::NotAllowed);
         };
