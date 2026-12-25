@@ -166,7 +166,7 @@ fn a_long_history_shows_its_newest_rows_and_one_for_equal_changes() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path).unwrap();
     organizer.enroll(ID).unwrap();
-    // 22 tools, and then one app that is three programs, of which the first is the alert.
+    // 22 tools, and then one app that is three processes. The first of them is the alert.
     let change = |revision: u64| {
         let tool = format!("tool-{}", revision.min(23));
         json!({"revision": revision, "at_ms": revision * 1000, "status": "ActionRequired",
@@ -187,7 +187,7 @@ fn a_long_history_shows_its_newest_rows_and_one_for_equal_changes() {
     };
     let app = format!(
         "<tr class=\"alert\"><td>{} to {}</td><td>Action required</td>\
-         <td>Ambiguous execution (3 times)</td><td>tool-23</td></tr>",
+         <td>Ambiguous execution (3 processes)</td><td>tool-23</td></tr>",
         time(23),
         time(25)
     );
