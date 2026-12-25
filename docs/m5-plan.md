@@ -74,7 +74,8 @@ must exist. The code is in `src/screen.rs`.
 | A decision from a page that is out of date | Not taken, and the page says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
-The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only.
+The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
+at most 16 connections at once.
 The key changes each time the organizer command starts; anyone who can read this
 computer's screen or browser history can use it until then. Times in the table are the
 laptop's clock, and those of decisions the organizer's. Both are in the time zone of the

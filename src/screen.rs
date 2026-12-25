@@ -10,7 +10,6 @@ use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -85,19 +84,23 @@ pub fn serve(
     if !address.ip().is_loopback() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let open = Arc::new(AtomicUsize::new(0));
+    // Each connection holds a copy until it ends, however it ends.
+    let open = Arc::new(());
     let key = Arc::new(key);
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
+        let Ok(stream) = stream else {
+            // The computer is short of something. Asking again at once would not help.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         // Browsers open spare connections, so each gets its own thread, up to a limit.
-        if open.load(Ordering::Relaxed) >= MAX_OPEN {
+        if Arc::strong_count(&open) > MAX_OPEN {
             continue;
         }
-        open.fetch_add(1, Ordering::Relaxed);
         let (organizer, key, open) = (organizer.clone(), key.clone(), open.clone());
-        std::thread::spawn(move || {
+        let _ = std::thread::Builder::new().spawn(move || {
             let _ = connection(stream, &organizer, &key, address.port());
-            open.fetch_sub(1, Ordering::Relaxed);
+            drop(open);
         });
     }
     Ok(())
