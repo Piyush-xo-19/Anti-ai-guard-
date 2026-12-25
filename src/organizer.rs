@@ -422,12 +422,24 @@ impl Organizer {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// All changes of a participant, oldest first.
     pub fn changes(&self, session_id: &str) -> Result<Vec<ChangeView>, OrganizerError> {
+        let mut changes = self.newest_changes(session_id, MAX_ROWS)?;
+        changes.reverse();
+        Ok(changes)
+    }
+
+    /// The newest changes of a participant, newest first.
+    pub fn newest_changes(
+        &self,
+        session_id: &str,
+        count: i64,
+    ) -> Result<Vec<ChangeView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT revision, at_ms, status, cause, alert, tool_id, rule_id, installed
-             FROM change WHERE session_id = ?1 ORDER BY revision, rowid",
+             FROM change WHERE session_id = ?1 ORDER BY revision DESC, rowid DESC LIMIT ?2",
         )?;
-        let rows = query.query_map([session_id], |row| {
+        let rows = query.query_map(params![session_id, count], |row| {
             Ok(ChangeView {
                 revision: row.get::<_, i64>(0)? as u64,
                 at_ms: row.get::<_, i64>(1)? as u64,
@@ -494,6 +506,10 @@ impl Organizer {
         else {
             return Err(OrganizerError::NotAllowed);
         };
+        // The same decision again, such as a second click, is already on its way.
+        if session.waiting == Some(decision) {
+            return Ok(());
+        }
         let revision = session.revision as i64;
         let name = cause_name(&Cause::Decision(decision));
         let save = self.db.transaction()?;

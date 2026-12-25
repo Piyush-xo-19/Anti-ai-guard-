@@ -80,6 +80,8 @@ press "Grant verification" again.
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
 
+Always go on with the same `event.db`. An older copy misses later reports and decisions.
+
 ## Afterwards
 
 Stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
