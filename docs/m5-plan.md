@@ -42,16 +42,16 @@ in `src/organizer.rs`.
 | Situation | Result |
 | --- | --- |
 | A message that is over 64 KiB, malformed, with an unknown field or value, for another session or version, or from a participant who is not enrolled | Refused. Nothing is stored |
-| A change arrives | It is stored before it is confirmed, and nothing past what the message carried is confirmed |
+| A change arrives | It is stored before it is confirmed. Nothing past what the message carried, or past a jump inside it, is confirmed |
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds | The session is marked as a lost log, and the older status is not taken |
 | No message for 30 seconds | The status is no longer current |
-| A decision | Offered only if the laptop would accept it. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on, and dropped when the laptop's log has failed |
+| A decision | Offered only if the laptop would accept it. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered |
 
-Each event has one SQLite file. It holds what the messages hold, and the decisions
-with their time. More than 20,000 stored changes for one participant are refused.
+Each event has one SQLite file, open in one program at a time. It holds what the
+messages hold, and the decisions with their time. More than 20,000 stored changes for one participant are refused.
 
 ## M5.2 rules
 

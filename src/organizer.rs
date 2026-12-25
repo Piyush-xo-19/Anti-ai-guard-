@@ -323,43 +323,57 @@ impl Organizer {
              WHERE id = ?1",
             params![session_id, now_ms as i64, gap, altered, claimed, revision],
         )?;
-        // A decision is repeated until the revision moves on. A laptop whose log failed
-        // refuses every decision.
+        // A decision is repeated until the revision moves on. A changed history takes
+        // away what it rested on.
         save.execute(
             "UPDATE session SET decision = NULL, decision_revision = NULL
-             WHERE id = ?1 AND (log_failed OR revision > decision_revision)",
-            [session_id],
-        )?;
-        let waiting = save.query_row(
-            "SELECT decision, decision_revision FROM session WHERE id = ?1",
-            [session_id],
-            |row| {
-                Ok((
-                    row.get::<_, Option<String>>(0)?,
-                    row.get::<_, Option<i64>>(1)?,
-                ))
-            },
+             WHERE id = ?1 AND (revision > decision_revision OR ?2)",
+            params![session_id, altered],
         )?;
         save.commit()?;
-        // Confirm only what this message carried. A rolled-back log reuses revisions, so the
-        // stored ones say nothing about what it has not sent yet.
-        let carried = message.changes.last().map(|change| change.revision as i64);
+        let decision = self.decision_to_send(session_id, now_ms)?;
+        // Confirm only what this message carried, and stop at a jump inside it: the laptop
+        // drops every change up to the confirmed one. A rolled-back log reuses revisions,
+        // so the stored ones say nothing about what it has not sent yet.
+        let unbroken = message
+            .changes
+            .iter()
+            .zip(0..)
+            .take_while(|(change, place)| change.revision == message.changes[0].revision + place);
+        let carried = unbroken.last().map(|(change, _)| change.revision as i64);
         let confirmed = carried.unwrap_or_else(|| newest.min(claimed));
         Ok(serde_json::to_string(&Reply {
             version: VERSION,
             session_id: session_id.into(),
             acknowledged: (confirmed > 0).then_some(confirmed as u64),
-            decision: match waiting {
-                (Some(name), Some(revision)) => Some(Decision {
-                    revision: revision as u64,
-                    action: decision_from_name(&name)
-                        .map(action)
-                        .ok_or(OrganizerError::Storage)?,
-                }),
-                _ => None,
-            },
+            decision,
         })
         .expect("fixed reply fields serialize"))
+    }
+
+    /// The waiting decision for a reply. One that could not be offered now is dropped.
+    fn decision_to_send(
+        &self,
+        session_id: &str,
+        now_ms: u64,
+    ) -> Result<Option<Decision>, OrganizerError> {
+        let sessions = self.sessions(now_ms)?;
+        let session = sessions.iter().find(|session| session.id == session_id);
+        let Some((session, waiting)) = session.and_then(|s| Some((s, s.waiting?))) else {
+            return Ok(None);
+        };
+        if !self.fits(session, waiting) {
+            self.db.execute(
+                "UPDATE session SET decision = NULL, decision_revision = NULL WHERE id = ?1",
+                [session_id],
+            )?;
+            return Ok(None);
+        }
+        // It is for the current revision: a higher one drops it.
+        Ok(Some(Decision {
+            revision: session.revision,
+            action: action(waiting),
+        }))
     }
 
     /// Every participant of the event, in the order of enrollment.
@@ -412,7 +426,8 @@ impl Organizer {
     }
 
     /// Whether the organizers may send this decision now. The laptop refuses one that
-    /// does not fit, without saying so, so only these should be offered.
+    /// does not fit, without saying so, so only these should be offered. `session` must
+    /// be a view of now: an old view still says that the laptop is current.
     pub fn fits(&self, session: &SessionView, decision: OrganizerDecision) -> bool {
         use SessionStatus::*;
         if session.log_failed {
@@ -481,8 +496,11 @@ impl Organizer {
 
 fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | create)?;
-    // A second server must not answer for the same event.
+    // A second server must not answer for the same event, and there is nothing to wait
+    // for. The mode alone takes no lock; this transaction takes it, and it is then kept.
+    db.busy_timeout(std::time::Duration::ZERO)?;
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
     Ok(db)
 }
 

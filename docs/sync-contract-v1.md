@@ -74,7 +74,7 @@ holds a path, file name, user name or command line.
 
 | Field | Meaning |
 | --- | --- |
-| `acknowledged` | Every change up to this revision is stored. Optional |
+| `acknowledged` | Every change the agent sent up to this revision is stored. Optional |
 | `decision` | GrantVerification, OpenReview or Reinstate, with the revision the organizer was looking at. Optional |
 
 The agent refuses a whole reply that is longer than 4 KiB, malformed, has an
@@ -89,14 +89,16 @@ unknown field, or names another version or session.
    is already stored, ignore an equal change. A different one means that the
    laptop's log was changed: show that too.
 3. Confirm a revision only after storing it, and nothing past the last change of a
-   message that carries changes. The agent repeats unconfirmed changes and never
-   sends confirmed ones again.
+   message that carries changes, or past a jump between its changes. The agent
+   repeats unconfirmed changes and never sends confirmed ones again.
 4. Messages can arrive late. Take the status from the one with the highest
    `revision`. For equal revisions, `log_failed: true` is the newer one. If the
    revision stays below the last stored one for 10 seconds, part of the laptop's
    log is gone: show that, and do not trust the status.
 5. Repeat a decision until a change with it arrives or the revision moves on. A
-   repeated decision is harmless, because the agent rejects an old revision.
+   repeated decision is harmless, because the agent rejects an old revision. Drop it
+   sooner if the laptop's history changed, or a later report would no longer allow
+   it to be offered.
 6. Silence is not good news. A status must expire when messages stop.
 7. A message is a claim from the participant's own laptop, not proof.
 8. Check `catalog_version` before granting verification. An agent with older rules
