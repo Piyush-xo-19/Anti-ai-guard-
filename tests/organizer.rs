@@ -6,6 +6,7 @@ use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::organizer::{Organizer, OrganizerError, SessionView, LEASE_MS};
 use anti_ai_guard::session::{OrganizerDecision, Outcome, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
+use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::path::Path;
 use support::new_log;
@@ -396,4 +397,13 @@ fn an_organizer_decides_only_on_all_that_is_stored() {
     let refused = Err(OrganizerError::NotAllowed);
     assert_eq!(organizer.decide(ID, read, review, 2), refused);
     organizer.decide(ID, read + 1, review, 2).unwrap();
+
+    // A second click on the same button is not a second decision.
+    organizer.decide(ID, read + 1, review, 3).unwrap();
+    assert_eq!(view(&organizer, 3).waiting, Some(review));
+    drop(organizer);
+    let database = Connection::open(path.with_file_name("event.db")).unwrap();
+    let count = "SELECT count(*) FROM decision";
+    let recorded: i64 = database.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(recorded, 1);
 }
