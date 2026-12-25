@@ -205,6 +205,9 @@ fn a_refused_message_stores_nothing() {
         changed("/changes/1/revision", json!(1)),
         changed("/changes/1/revision", json!(3)),
         changed("/revision", json!(u64::MAX)),
+        // More text in one change than a laptop's log saves.
+        changed("/changes/0/tool_id", json!("x".repeat(4096))),
+        changed("/changes/0/installed", json!(vec!["x"; 1024])),
         unknown.to_string(),
         too_long,
         "{".into(),
@@ -249,6 +252,8 @@ fn missing_changed_and_lost_changes_are_shown() {
     let seen = view(&organizer, 11_000);
     assert!(seen.log_lost);
     assert_eq!(seen.revision, 3);
+    // Such a laptop would refuse any decision for revision 3.
+    assert!(!organizer.fits(&seen, OrganizerDecision::OpenReview));
     send(&mut organizer, &report(3, false, &[]), 12_000);
     assert!(!view(&organizer, 30_000).log_lost);
 
@@ -347,6 +352,9 @@ fn a_decision_waits_until_the_laptop_has_nothing_left_to_send() {
     organizer.decide(ID, 2, review, 0).unwrap();
     let part = report(2, false, &[(1, "a")]);
     assert_eq!(send(&mut organizer, &part, 1)["decision"], Value::Null);
+    // A laptop at an older revision would refuse it, so it does not go out either.
+    let older = report(1, false, &[]);
+    assert_eq!(send(&mut organizer, &older, 1)["decision"], Value::Null);
     // The same history: the rest arrives, and the decision with it.
     let reply = send(&mut organizer, &report(2, false, &[(2, "b")]), 2);
     assert_eq!(reply["decision"]["action"], "OpenReview");
