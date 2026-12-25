@@ -207,7 +207,8 @@ impl Organizer {
     }
 
     /// A time that goes on when the computer's clock is set back. It measures how long
-    /// something lasts, and is not for people to read.
+    /// something lasts, and is not for people to read. Any time before the last one counts
+    /// as such a change, so callers must read the clock while they hold the organizer.
     fn steady(&self, now_ms: u64) -> u64 {
         let (latest, ahead) = self.time.get();
         let now = now_ms.saturating_add(ahead).max(latest);
