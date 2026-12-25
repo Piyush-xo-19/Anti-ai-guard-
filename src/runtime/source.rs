@@ -1,4 +1,4 @@
-//! Where process events come from, and the experimental current-session WMI source.
+//! Where process events come from, and the experimental WMI source.
 //! The WMI source cannot tell what it missed; `etw` can.
 use super::{Loss, LossReporting, ProcessEvent, SourceError};
 #[cfg(any(windows, test))]
@@ -142,7 +142,7 @@ mod windows {
     use std::thread::JoinHandle;
     use std::time::{Instant, SystemTime};
 
-    /// Stops of other sessions never find a start, so only the newest few wait.
+    /// Stops of other programs never find a start, so only the newest few wait.
     const MAX_EARLY_STOPS: usize = 64;
 
     pub struct WmiSource {
@@ -151,8 +151,8 @@ mod windows {
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
         receipt: u64,
-        /// Known programs of this session by PID, with the time each was first seen to
-        /// run. A stop does not say which session it is from.
+        /// Known programs by PID, with the time each was first seen to run. A stop has only
+        /// the first letters of a name, so it can be another program's.
         running: HashMap<u32, Option<SystemTime>>,
         /// Stops without such a program. Starts and stops wait in separate queues, so a
         /// stop can be read before its own start.
@@ -185,7 +185,7 @@ mod windows {
     }
 
     impl WmiSource {
-        /// Passes on what belongs to this session.
+        /// Passes on what belongs to a known program.
         fn admit(&mut self, event: ProcessEvent) -> Option<ProcessEvent> {
             let (pid, at) = (event.instance.pid, event.observed_at);
             match event.kind {
@@ -210,7 +210,7 @@ mod windows {
                         self.running.remove(&pid);
                         Some(event)
                     }
-                    // An earlier holder of the PID, for example in another session.
+                    // An earlier holder of the PID.
                     Some(_) => None,
                     None => {
                         if self.early.len() == MAX_EARLY_STOPS {
@@ -498,7 +498,7 @@ mod windows {
         }
 
         #[test]
-        fn a_stop_counts_only_for_a_program_seen_in_this_session() {
+        fn a_stop_counts_only_for_a_program_that_was_seen() {
             use ProcessEventKind::{Started, Stopped};
             let mut source = WmiSource::new(true).unwrap();
             let (send, input) = mpsc::sync_channel(1);
@@ -508,7 +508,7 @@ mod windows {
                 send.send(format!("{kind} 42 {stamp}")).unwrap();
                 source.poll(Duration::ZERO).unwrap().map(|event| event.kind)
             };
-            // A stop of another session, then an older one that is read late.
+            // A stop of another program, then an older one that is read late.
             assert_eq!(read("STOP", 1), None);
             assert_eq!(read("START", 2), Some(Started));
             assert_eq!(read("STOP", 1), None);

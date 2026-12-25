@@ -9,11 +9,11 @@ use super::ProcessEventKind;
 #[cfg(any(windows, test))]
 use std::collections::HashSet;
 
-/// Known programs of this Windows session that are running, by PID and creation time. A
-/// stop names neither a program nor a session, so it counts only for one of these.
+/// Known programs that are running, by PID and creation time. A stop names no program, so
+/// it counts only for one of these.
 #[cfg(any(windows, test))]
+#[derive(Default)]
 struct Watched {
-    session: u32,
     running: HashSet<(u32, u64)>,
 }
 
@@ -26,7 +26,6 @@ impl Watched {
         start: bool,
         pid: u32,
         created: u64,
-        session: u32,
         image: &[u16],
     ) -> Option<(ProcessEventKind, Option<&'static str>)> {
         if !start {
@@ -36,10 +35,8 @@ impl Watched {
         let path = String::from_utf16_lossy(image);
         let name = path.rsplit('\\').next().unwrap_or_default();
         let (tool, _) = crate::processes::known_tool(name.as_ref())?;
-        (session == self.session).then(|| {
-            self.running.insert((pid, created));
-            (ProcessEventKind::Started, Some(tool))
-        })
+        self.running.insert((pid, created));
+        Some((ProcessEventKind::Started, Some(tool)))
     }
 }
 
@@ -95,6 +92,8 @@ mod windows {
     /// What the callback works with, on the consumer thread.
     struct Context {
         send: SyncSender<Raw>,
+        /// The Windows session of this program itself.
+        session: u32,
         watched: Arc<Mutex<Watched>>,
         loss: Arc<OnceLock<Loss>>,
     }
@@ -121,12 +120,14 @@ mod windows {
             let _ = context.loss.set(Loss::TransportFailed);
             return;
         };
-        // A start of this Windows session without a program path could be anything.
-        if kind == 0 || (kind == 1 && image.is_empty() && session == watched.session) {
+        // A start without a program path could be anything. shortcut: in another Windows
+        // session it is not a loss, because Windows may start such programs there by itself.
+        // The next scan sees it if it still runs.
+        if kind == 0 || (kind == 1 && image.is_empty() && session == context.session) {
             let _ = context.loss.set(Loss::InvalidMetadata);
             return;
         }
-        let Some((kind, tool)) = watched.read(kind == 1, pid, created, session, image) else {
+        let Some((kind, tool)) = watched.read(kind == 1, pid, created, image) else {
             return;
         };
         let raw = Raw {
@@ -169,10 +170,7 @@ mod windows {
             Ok(Self {
                 trace: None,
                 events: None,
-                watched: Arc::new(Mutex::new(Watched {
-                    session: 0,
-                    running: HashSet::new(),
-                })),
+                watched: Arc::default(),
                 loss: Arc::default(),
                 boot_id: None,
                 receipt: 0,
@@ -194,13 +192,11 @@ mod windows {
             self.receipt = 0;
             self.signals.clear();
             self.loss = Arc::default();
-            self.watched = Arc::new(Mutex::new(Watched {
-                session,
-                running: HashSet::new(),
-            }));
+            self.watched = Arc::default();
             let (send, events) = mpsc::sync_channel(1024);
             let context = Arc::new(Context {
                 send,
+                session,
                 watched: self.watched.clone(),
                 loss: self.loss.clone(),
             });
@@ -392,29 +388,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_known_programs_of_this_windows_session_are_followed() {
-        let mut watched = Watched {
-            session: 1,
-            running: HashSet::new(),
-        };
-        let mut read = |start, pid, created, session, path: &str| {
+    fn only_known_programs_are_followed() {
+        let mut watched = Watched::default();
+        let mut read = |start, pid, created, path: &str| {
             let image: Vec<u16> = path.encode_utf16().collect();
-            watched.read(start, pid, created, session, &image)
+            watched.read(start, pid, created, &image)
         };
-        // Another user's session, and a program that is not an AI tool.
-        assert_eq!(read(true, 10, 100, 2, r"\Device\Volume\ollama.exe"), None);
-        assert_eq!(read(true, 11, 100, 1, r"\Device\Volume\notepad.exe"), None);
+        assert_eq!(read(true, 11, 100, r"\Device\Volume\notepad.exe"), None);
         assert_eq!(
-            read(true, 12, 100, 1, r"\Device\Volume\Tools\OLLAMA App.exe"),
+            read(true, 12, 100, r"\Device\Volume\Tools\OLLAMA App.exe"),
             Some((ProcessEventKind::Started, Some("ollama")))
         );
         // A stop counts once, and only with the same creation time.
-        assert_eq!(read(false, 10, 100, 0, ""), None);
-        assert_eq!(read(false, 12, 101, 0, ""), None);
+        assert_eq!(read(false, 11, 100, ""), None);
+        assert_eq!(read(false, 12, 101, ""), None);
         assert_eq!(
-            read(false, 12, 100, 0, ""),
+            read(false, 12, 100, ""),
             Some((ProcessEventKind::Stopped, None))
         );
-        assert_eq!(read(false, 12, 100, 0, ""), None);
+        assert_eq!(read(false, 12, 100, ""), None);
     }
 }

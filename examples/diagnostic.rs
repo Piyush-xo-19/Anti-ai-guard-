@@ -38,7 +38,7 @@ fn main() {
             },
             DeclaredScope {
                 id: processes,
-                kind: ScopeKind::CurrentSessionProcesses,
+                kind: ScopeKind::AllSessionProcesses,
                 label: "fixture session".into(),
             },
         ],

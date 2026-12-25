@@ -1,5 +1,6 @@
-//! Bounded current-session native selectors with a reviewed artifact identity pilot. Never reads command lines,
-//! environment, memory, modules or terminal contents; never controls processes.
+//! Bounded native selectors for the programs of every Windows session, with a reviewed
+//! artifact identity pilot. Never reads command lines, environment, memory, modules or
+//! terminal contents; never controls processes.
 mod windows;
 
 use crate::{inventory, model::*};
@@ -69,7 +70,6 @@ pub struct ProcessResult {
     pub execution: ScanExecution,
     pub enumerated: usize,
     pub queried: usize,
-    pub skipped_other_sessions: usize,
 }
 
 struct Row {
@@ -79,7 +79,6 @@ struct Row {
 struct Context {
     checkpoint: u64,
     boot_id: Option<String>,
-    session: u32,
 }
 // Artifact enrichment is currently implemented only by the Windows adapter.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -116,7 +115,6 @@ struct Metadata {
 trait Provider {
     fn capture(&mut self) -> Result<Context, GapReason>;
     fn next(&mut self) -> Result<Option<Row>, GapReason>;
-    fn session(&mut self, pid: u32) -> Result<u32, GapReason>;
     fn metadata(
         &mut self,
         pid: u32,
@@ -124,8 +122,9 @@ trait Provider {
     ) -> Result<Metadata, GapReason>;
 }
 
-/// The rule behind a finding by program name. Change it together with `KNOWN_TOOLS`.
-pub(crate) const NAME_RULE_ID: &str = "process-basename-indicators-v2";
+/// The rule behind a finding by program name. Change it together with `KNOWN_TOOLS`, or
+/// with where these names are looked for. Version 3 looks in every Windows session.
+pub(crate) const NAME_RULE_ID: &str = "process-basename-indicators-v3";
 /// Tool, category and program names, compared without regard to case. A name proves
 /// nothing, so it only asks an organizer to look. The sources, and the names that were
 /// left out on purpose, are in docs/process-snapshots.md.
@@ -224,8 +223,8 @@ fn collect_selected(
     let mut result = ProcessResult {
         scope: DeclaredScope {
             id: request.scope,
-            kind: ScopeKind::CurrentSessionProcesses,
-            label: "current Windows session; known native name indicators".into(),
+            kind: ScopeKind::AllSessionProcesses,
+            label: "every Windows session; known native name indicators".into(),
         },
         coverage: CollectorCoverage {
             target: CoverageTarget {
@@ -239,7 +238,6 @@ fn collect_selected(
         execution: ScanExecution::Finished,
         enumerated: 0,
         queried: 0,
-        skipped_other_sessions: 0,
     };
     let began = Instant::now();
     let mut remaining_artifact_bytes = 1024_u64 * 1024 * 1024;
@@ -305,21 +303,6 @@ fn collect_selected(
                 if row.pid == 0 {
                     add_gap(&mut result, GapReason::InvalidMetadata);
                     continue;
-                }
-                match provider.session(row.pid) {
-                    Ok(session) if session != context.session => {
-                        result.skipped_other_sessions += 1;
-                        continue;
-                    }
-                    Ok(_) => {}
-                    Err(reason) => {
-                        add_gap(&mut result, reason);
-                        continue;
-                    }
-                }
-                if let Some(reason) = stop(0, 0) {
-                    add_gap(&mut result, reason);
-                    break;
                 }
                 result.queried += 1;
                 let mut budget = EnrichmentBudget {
@@ -429,7 +412,7 @@ pub fn collect(
 mod tests;
 
 /// Test-only selector fixture. The caller must establish its owned population
-/// independently; a successful result says nothing about the full session.
+/// independently; a successful result says nothing about the whole computer.
 #[cfg(all(windows, test))]
 pub(crate) fn collect_lab_population(request: &ProcessRequest, expected: &[u32]) -> ProcessResult {
     assert!(!expected.is_empty() && expected.windows(2).all(|pair| pair[0] < pair[1]));
@@ -453,10 +436,6 @@ pub(crate) fn collect_lab_population(request: &ProcessRequest, expected: &[u32])
             .into_iter()
             .eq(expected.iter().copied()),
         "snapshot did not contain the entire owned population"
-    );
-    assert_eq!(
-        result.skipped_other_sessions, 0,
-        "owned job crossed session boundary"
     );
     result.scope.label = "test-owned process population only".into();
     result

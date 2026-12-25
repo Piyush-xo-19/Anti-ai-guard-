@@ -97,7 +97,7 @@ fn the_documented_messages_are_the_real_ones() {
     sent["changes"][0]["at_ms"] = documented["changes"][0]["at_ms"].clone();
     let catalog = parse(include_str!("../catalog/windows-artifacts.json"));
     let builds = catalog["catalog_version"].as_str().unwrap();
-    let rules = format!("{builds}.process-basename-indicators-v2");
+    let rules = format!("{builds}.process-basename-indicators-v3");
     assert_eq!(sent["catalog_version"].take(), json!(rules));
     sent["catalog_version"] = documented["catalog_version"].clone();
     assert_eq!(&sent, documented);

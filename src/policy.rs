@@ -163,8 +163,8 @@ fn target_is_declared(snapshot: &Snapshot, target: CoverageTarget) -> bool {
     matches!(scopes.as_slice(), [scope] if matches!(
         (target.collector, scope.kind),
         (Collector::InstallationInventory, ScopeKind::InstallationRoot)
-            | (Collector::ProcessSnapshot, ScopeKind::CurrentSessionProcesses)
-            | (Collector::RuntimeEvents, ScopeKind::CurrentSessionProcesses)
+            | (Collector::ProcessSnapshot, ScopeKind::AllSessionProcesses)
+            | (Collector::RuntimeEvents, ScopeKind::AllSessionProcesses)
     ))
 }
 
