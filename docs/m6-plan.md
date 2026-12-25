@@ -104,9 +104,9 @@ After these runs, the exact tested setups and the known limits are published.
 
 - **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
   proposal is a first release for Windows only.
-- **Other Windows accounts.** An AI tool that runs under a second account of the laptop, or
-  as a Windows service, raises no alert. That limit comes from M2, which had no
-  administrator rights. The proposal is to report these tools too.
+- **Other Windows sessions.** An AI tool of a second account that is signed in at the same
+  time, or one that runs as a Windows service, raises no alert. That limit comes from M2,
+  which had no administrator rights. The proposal is to report these tools too.
 - **How long the organizers keep an event's data, and who may read it** (V1-D07).
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
