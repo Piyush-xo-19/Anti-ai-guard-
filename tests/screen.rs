@@ -160,6 +160,26 @@ fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
 }
 
 #[test]
+fn a_long_history_shows_only_its_newest_changes() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    organizer.enroll(ID).unwrap();
+    let change = |revision| {
+        json!({"revision": revision, "at_ms": revision * 1000, "status": "ActionRequired",
+            "cause": "AmbiguousExecution", "alert": true, "tool_id": "ollama",
+            "rule_id": "example.rule", "installed": null})
+    };
+    let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+        "revision": 25, "log_failed": false, "status": "ActionRequired",
+        "changes": (1..=25).map(change).collect::<Vec<_>>()});
+    organizer.receive(ID, &message.to_string(), NOW).unwrap();
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.find("00:00:25").unwrap() < page.find("00:00:06").unwrap());
+    assert!(!page.contains("00:00:05"));
+    assert_eq!(organizer.changes(ID).unwrap().len(), 25);
+}
+
+#[test]
 fn the_screen_answers_over_a_connection() {
     let (_folder, path) = new_log();
     let organizer = Arc::new(Mutex::new(Organizer::create(&path).unwrap()));
