@@ -12,6 +12,7 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
 use std::cell::Cell;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_ID_BYTES: usize = 128;
@@ -567,6 +568,13 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
     Ok(db)
+}
+
+/// This computer's clock, for the calls of `Organizer`. Read it only while holding the
+/// organizer: connections that wait for it would otherwise bring their times out of order.
+pub(crate) fn now_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.unwrap_or_default().as_millis() as u64
 }
 
 /// The rules that this build of the organizer knows.
