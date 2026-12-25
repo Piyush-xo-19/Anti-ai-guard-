@@ -110,9 +110,12 @@ fn assert_nothing_private(name: &str, text: &[u8]) {
     }
 }
 
+/// `logman` fails when any trace ends while it lists them, so this asks again.
 fn traces() -> String {
-    let output = Command::new("logman").args(["query", "-ets"]).output();
-    String::from_utf8_lossy(&output.unwrap().stdout).into_owned()
+    let list = || Command::new("logman").args(["query", "-ets"]).output();
+    let mut lists = std::iter::repeat_with(|| list().unwrap()).take(20);
+    let list = lists.find(|list| list.status.success());
+    String::from_utf8_lossy(&list.expect("logman fails").stdout).into_owned()
 }
 
 #[test]
