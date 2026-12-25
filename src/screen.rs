@@ -4,7 +4,7 @@
 
 use crate::audit::cause_name;
 use crate::organizer::{
-    decision_from_name, now_ms, own_catalog, Organizer, OrganizerError, SessionView,
+    decision_from_name, now_ms, own_catalog, ChangeView, Organizer, OrganizerError, SessionView,
 };
 use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use std::fmt::Write as _;
@@ -18,9 +18,11 @@ const MAX_BODY_BYTES: usize = 4 * 1024;
 const MAX_OPEN: usize = 16;
 /// How long one request may take to arrive, however slowly it comes.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// The newest changes shown for each participant. The database keeps them all, and one
-/// laptop with a long history must not slow the page down.
-const SHOWN_CHANGES: i64 = 20;
+/// The rows shown for each participant, newest first. The database keeps every change.
+const SHOWN_ROWS: usize = 20;
+/// shortcut: a row counts only changes among this many, so that one laptop with a long
+/// history cannot slow the page down. Raise it if one tool gets near.
+const READ_CHANGES: i64 = 1000;
 const DECISIONS: [(OrganizerDecision, &str); 3] = [
     (OrganizerDecision::GrantVerification, "Grant verification"),
     (OrganizerDecision::OpenReview, "Open a review"),
@@ -382,12 +384,28 @@ fn participant(
             escape(&decisions.join(", "))
         );
     }
-    let changes = organizer.newest_changes(&session.id, SHOWN_CHANGES)?;
+    let changes = organizer.newest_changes(&session.id, READ_CHANGES)?;
     if !changes.is_empty() {
         *page += "<table><tr><th>Time (laptop's clock)</th><th>Status</th><th>What happened</th>\
                   <th>Tool</th></tr>";
-        for change in &changes {
-            let class = if change.alert { " class=\"alert\"" } else { "" };
+        // One app can be many programs. Only the first is an alert, and the others must not
+        // push it off the page.
+        let same = |a: &ChangeView, b: &ChangeView| {
+            (&a.status, &a.cause, &a.tool_id, &a.installed)
+                == (&b.status, &b.cause, &b.tool_id, &b.installed)
+        };
+        for changes in changes.chunk_by(same).take(SHOWN_ROWS) {
+            let (change, first) = (&changes[0], &changes[changes.len() - 1]);
+            let alert = changes.iter().any(|change| change.alert);
+            let class = if alert { " class=\"alert\"" } else { "" };
+            let (mut at, last) = (time(first.at_ms, zone), time(change.at_ms, zone));
+            if at != last {
+                at = format!("{at} to {last}");
+            }
+            let mut what = words(&change.cause);
+            if changes.len() > 1 {
+                what = format!("{what} ({} times)", changes.len());
+            }
             // Installed tools are information, not an alert.
             let installed = change.installed.as_deref();
             let installed: Vec<String> = installed
@@ -400,9 +418,9 @@ fn participant(
             let _ = write!(
                 page,
                 "<tr{class}><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                time(change.at_ms, zone),
+                at,
                 escape(&words(&change.status)),
-                escape(&words(&change.cause)),
+                escape(&what),
                 escape(&tool)
             );
         }
