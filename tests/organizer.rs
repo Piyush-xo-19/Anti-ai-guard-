@@ -179,9 +179,14 @@ fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
         "revision": 2, "at_ms": 1, "status": "NotVerified", "cause": "PreflightPassed",
         "alert": false, "tool_id": null, "rule_id": null, "installed": [],
     }]);
-    send(&mut organizer, &old, 2000);
-    let read = view(&organizer, 2000).stored;
-    assert_eq!(organizer.decide(ID, read, grant, 2000), refused);
+    let now = 2 * LEASE_MS;
+    send(&mut organizer, &old, now);
+    let read = view(&organizer, now).stored;
+    assert_eq!(organizer.decide(ID, read, grant, now), refused);
+
+    // A laptop that went silent must not look current because the clock was set back.
+    assert!(view(&organizer, now - 1).current);
+    assert!(!view(&organizer, now - LEASE_MS).current);
 }
 
 #[test]
@@ -268,6 +273,11 @@ fn missing_changed_and_lost_changes_are_shown() {
     let seen = view(&organizer, 14_000);
     assert!(seen.log_failed);
     assert!(!organizer.fits(&seen, review));
+
+    // A clock that is set back must not hide for longer that the log is behind.
+    send(&mut organizer, &report(1, false, &[]), 15_000);
+    assert!(!view(&organizer, 15_000).log_lost);
+    assert!(view(&organizer, 5000).log_lost);
 }
 
 #[test]
