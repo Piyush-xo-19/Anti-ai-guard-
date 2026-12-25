@@ -134,7 +134,8 @@ the running programs, and the installation places given with `--bin-root`,
 | The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
-Ctrl+C. Starting it again with the same `--log` continues the session, and the restart
+Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
+seconds to send the rest. Starting it again with the same `--log` continues the session, and the restart
 is reported. It scans the processes every 10 seconds. A failed event
 source is started again up to three times, and every gap is reported. The connection
 runs beside the watch, so a slow network does not delay it.

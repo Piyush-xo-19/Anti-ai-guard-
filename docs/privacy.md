@@ -5,7 +5,7 @@ Updated: 2026-12-25 (Asia/Calcutta)
 For participants and organizers. It describes the `join`, `enroll` and `organizer`
 commands.
 
-[README](../README.md) | [M5 plan](m5-plan.md) | [M6 plan](m6-plan.md)
+[README](../README.md) | [Guide for participants](guide-participant.md) | [Guide for organizers](guide-organizer.md) | [M6 plan](m6-plan.md)
 
 ## In short
 
@@ -14,7 +14,8 @@ commands.
 - It never reads what you type, your screen, your clipboard, your documents, your
   browser, or what a program was started with.
 - It closes, blocks and changes nothing.
-- You can stop it at any time with Ctrl+C. That ends your verification and nothing else.
+- You can stop it at any time with Ctrl+C or by closing its window. That ends your
+  verification and nothing else.
 
 ## What it reads on the laptop
 

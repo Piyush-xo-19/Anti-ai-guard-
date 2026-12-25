@@ -77,6 +77,12 @@ Run `cargo run --locked --offline --example diagnostic` for the hard-coded examp
 
 The GitHub workflow fetches locked dependencies, then runs these commands and the synthetic example through the [validation harness](../scripts/validate-windows.ps1) on `windows-2022` and `windows-2025`. [The initial M2.1 feature-commit run passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560). A hosted Windows runner does not establish detection support on Windows 10/11 desktop configurations. Check the actual workflow result for subsequent changes; local success is not a CI pass.
 
+## Build the package
+
+`./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
+program, both guides and all licenses, and starts the program from an unpacked copy. CI does
+the same with Visual C++ and keeps the zip with the run. Hand out that one.
+
 ## Local tooling and the rustup crash observed during setup
 
 The initial development environment had no Rust or Visual Studio C++ toolchain. An isolated GNU Rust installation was placed under ignored `.tools/`, without changing the system PATH. `.tools/` is optional and is never committed.

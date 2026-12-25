@@ -33,6 +33,25 @@ fn request(
     )
 }
 
+/// The guides are for people who cannot find out why a command does not work.
+#[test]
+fn every_command_in_the_guides_is_accepted() {
+    let guides = concat!(
+        include_str!("../docs/guide-organizer.md"),
+        include_str!("../docs/guide-participant.md")
+    );
+    let mut commands = 0;
+    for line in guides.lines() {
+        let Some(command) = line.trim().strip_prefix(r".\anti-ai-guard.exe ") else {
+            continue;
+        };
+        let parsed = parse_args(command.split_whitespace().map(OsString::from));
+        assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
+        commands += 1;
+    }
+    assert_eq!(commands, 5);
+}
+
 #[test]
 fn cli_duplicates_are_deduplicated_before_unique_scope_limit() {
     let duplicates = (0..33).map(|_| (root(0), "--bin-root"));
