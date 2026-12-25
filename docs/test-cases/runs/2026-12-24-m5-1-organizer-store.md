@@ -49,3 +49,7 @@ A sixth round found that an older decision, sent again, could replace a newer on
 still waiting. A decision now names how many changes and decisions the organizer had seen,
 with a test that failed before. The plan now also says that nothing may show what an older copy
 of the file misses. Full suite: 229 tests and doctests passed, six intentionally ignored.
+
+Reading the code again showed that a laptop that had gone silent still looked current after the
+organizer's clock was set back. It no longer does, with a check that failed before. Full suite:
+229 tests and doctests passed, six intentionally ignored.
