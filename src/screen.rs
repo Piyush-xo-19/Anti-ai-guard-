@@ -17,8 +17,9 @@ const MAX_BODY_BYTES: usize = 4 * 1024;
 const MAX_OPEN: usize = 16;
 /// How long one request may take to arrive, however slowly it comes.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// The newest changes shown for each participant. The database keeps them all.
-const SHOWN_CHANGES: usize = 20;
+/// The newest changes shown for each participant. The database keeps them all, and one
+/// laptop with a long history must not slow the page down.
+const SHOWN_CHANGES: i64 = 20;
 const DECISIONS: [(OrganizerDecision, &str); 3] = [
     (OrganizerDecision::GrantVerification, "Grant verification"),
     (OrganizerDecision::OpenReview, "Open a review"),
@@ -363,11 +364,11 @@ fn participant(
             );
         }
     }
-    let changes = organizer.changes(&session.id)?;
+    let changes = organizer.newest_changes(&session.id, SHOWN_CHANGES)?;
     if !changes.is_empty() {
         *page += "<table><tr><th>Time (laptop, UTC)</th><th>Status</th><th>What happened</th>\
                   <th>Tool</th></tr>";
-        for change in changes.iter().rev().take(SHOWN_CHANGES) {
+        for change in &changes {
             let class = if change.alert { " class=\"alert\"" } else { "" };
             // Installed tools are information, not an alert.
             let installed = change.installed.as_deref();
