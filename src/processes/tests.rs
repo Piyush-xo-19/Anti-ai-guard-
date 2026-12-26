@@ -10,6 +10,7 @@ struct Fake {
     metadata_failure: Option<GapReason>,
     start: Option<u64>,
     image: Option<PathBuf>,
+    gaps: Vec<GapReason>,
     exited: bool,
     boot_id: Option<String>,
 }
@@ -41,6 +42,7 @@ impl Fake {
             } else {
                 "/fixture/codex.exe"
             })),
+            gaps: vec![],
             exited: false,
             boot_id: None,
         }
@@ -82,7 +84,7 @@ impl Provider for Fake {
             } else {
                 ProcessState::AliveAtSnapshot
             },
-            gaps: vec![],
+            gaps: self.gaps.clone(),
         })
     }
 }
@@ -379,6 +381,30 @@ fn exited_denied_and_changed_processes_remain_distinct() {
 }
 
 #[test]
+fn a_scan_is_incomplete_only_if_it_may_have_missed_a_program() {
+    use GapReason::*;
+    let complete = |change: &dyn Fn(&mut Fake)| {
+        let mut fake = Fake::new();
+        fake.rows.truncate(1);
+        change(&mut fake);
+        run(&mut fake).complete
+    };
+    // The boot token is always missing here. This is a tool that runs from a USB stick.
+    assert!(complete(&|fake| fake.gaps = vec![Unsupported]));
+    for reason in [AccessDenied, CollectorFailed, ProcessExited] {
+        assert!(complete(&|fake| fake.metadata_failure = Some(reason)));
+    }
+    assert!(!complete(
+        &|fake| fake.metadata_failure = Some(ProcessIdentityChanged)
+    ));
+    assert!(!complete(
+        &|fake| fake.image = Some("replacement.exe".into())
+    ));
+    assert!(!complete(&|fake| fake.rows[0].pid = 0));
+    assert!(!complete(&|fake| fake.failure = Some(AccessDenied)));
+}
+
+#[test]
 fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
     let mut newer = Fake::new();
     newer.start = Some(1001);
@@ -512,6 +538,7 @@ fn exact_entry_and_candidate_limits_do_not_claim_truncation() {
                 result.coverage.gaps.contains(&GapReason::BudgetExceeded),
                 extra
             );
+            assert_eq!(result.complete, !extra);
             assert_eq!(result.enumerated, 1);
             assert_eq!(result.queried, 1);
         }

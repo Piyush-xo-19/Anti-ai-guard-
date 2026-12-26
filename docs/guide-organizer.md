@@ -73,6 +73,9 @@ So you still need people in the room.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.
+- "Installed: claude-code" in the table: that AI tool is on the laptop, but none ran during
+  the check. This is only information. The program looks for Codex, Claude Code and OpenCode,
+  and not in every folder, so a laptop without this line can still have AI tools.
 - "An alert is still waiting for a decision": the red lines in the table say what happened.
   Stopping or restarting the program does not settle an alert. Your decision does: for
   someone who is "Not verified" now, that is "Grant verification" after a new check. Someone

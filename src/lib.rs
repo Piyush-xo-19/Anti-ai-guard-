@@ -59,7 +59,8 @@ Organizer shows one event's participants on a page that only this computer can o
 Enroll adds one participant and writes the join file for their laptop.
 Join checks this laptop, watches its programs live and reports to the organizer until
 the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights, and the
-same --log file continues a session that stopped.
+same --log file continues a session that stopped. Its --include-path skips PATH entries
+that cannot be searched.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
@@ -115,6 +116,30 @@ pub struct ScanOptions {
     pub processes: bool,
     pub format: OutputFormat,
     pub(crate) consent: bool,
+}
+impl ScanOptions {
+    /// Replaces `--include-path` by the folders of PATH that can be searched. For someone who
+    /// joins an event the installed tools are only information, so no entry may stop them.
+    /// shortcut: of a long PATH only the last folders count, up to the limit of every scan.
+    /// Those of Windows itself come first.
+    pub fn with_usable_path(mut self, path: Option<&OsStr>) -> Self {
+        let included = std::mem::take(&mut self.include_path);
+        let folders = path.filter(|_| included).map(std::env::split_paths);
+        let folders: Vec<_> = folders.into_iter().flatten().collect();
+        let kind = inventory::RootKind::WindowsNpmPrefix;
+        for path in folders.into_iter().rev() {
+            let same = |root: &inventory::InventoryRoot| {
+                root.kind == kind && inventory::same_location(&root.path, &path)
+            };
+            if self.roots.len() < inventory::MAX_ROOTS
+                && valid_cli_root(&path)
+                && !self.roots.iter().any(same)
+            {
+                self.roots.push(inventory::InventoryRoot { path, kind });
+            }
+        }
+        self
+    }
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct InventoryOptions {

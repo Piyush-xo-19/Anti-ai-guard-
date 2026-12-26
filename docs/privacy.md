@@ -23,7 +23,7 @@ commands.
 | --- | --- |
 | The names of the running programs, in every Windows account that is signed in and of Windows itself. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
 | Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself. Where Windows refuses this, as for most programs of another account, only when it started | To tell the real tool from another program with that name |
-| In the folders that you name with `--bin-root`, `--npm-prefix` or `--include-path`: whether known AI tools are there, and the name and version in their package description | To list installed AI tools. This is information, not an alert |
+| With `--include-path`, in the folders in which Windows looks for programs (PATH), and in those that you name with `--bin-root` or `--npm-prefix`: whether Codex, Claude Code or OpenCode is there, and the name and version in its package description | To list installed AI tools. This is information, not an alert |
 | The version of Windows, whether the program runs as administrator, and Windows' own number for the time since it last started | To know what the check could see, and to tell two programs with the same number apart |
 
 ## What it keeps and sends
@@ -51,10 +51,11 @@ files. How long the organizers may keep them has
   needs a Windows function or field that would be in it by name. None is.
 - The same test compares the source with the list below, so that a new Windows function
   is noticed and reviewed.
-- `tests/end_to_end.rs` runs the whole product, finds a program in a folder with a
-  marked name and with a marked option, and then searches everything that was stored and
-  shown for the marks, the user name and the computer name. It also checks that the
-  program that was found still runs, and that the trace is gone.
+- `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
+  program in folders with a marked name, the program also with a marked option, and then
+  searches everything that was stored and shown for the marks, the user name and the
+  computer name. It also checks that the program that was found still runs, and that the
+  trace is gone.
 
 These tests look for what we thought of. They do not replace reading a change to the
 source.

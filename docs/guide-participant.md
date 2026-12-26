@@ -7,6 +7,9 @@ tool runs on your laptop. You start it yourself, and you can stop it at any time
 
 - It looks at which programs run. Everything about programs that are not AI tools is
   dropped at once.
+- When you start it, it also looks for Codex, Claude Code and OpenCode in the folders in
+  which Windows looks for programs. The organizers see which of them are installed. That
+  alone is no problem.
 - It tells the organizers which AI tool it found and when, and whether it still works.
   They also see for how long your laptop did not report.
 - It does not read what you type, your screen, your documents, your browser, or what a
@@ -45,7 +48,7 @@ Do not change your security settings for it.
 5. Type `cd` and a space, press Ctrl+V, then Enter.
 6. Type this, then Enter. With `--consent` you agree to what is described above.
 
-       .\anti-ai-guard.exe join --consent --file laptop.json --log laptop.db
+       .\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
 
 7. Wait for "The check passed", and then for "An organizer verified your session". Keep
    the window open.

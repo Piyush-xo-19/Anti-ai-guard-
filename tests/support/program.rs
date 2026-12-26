@@ -28,8 +28,11 @@ pub struct Running {
 
 impl Running {
     pub fn start(program: impl AsRef<OsStr>, args: &[impl AsRef<OsStr>]) -> Self {
-        let mut child = Command::new(program)
-            .args(args)
+        Self::spawn(Command::new(program).args(args))
+    }
+
+    fn spawn(command: &mut Command) -> Self {
+        let mut child = command
             .stdout(Stdio::piped())
             // A group of its own, so that `stop` reaches nothing else.
             .creation_flags(0x200)
@@ -88,6 +91,8 @@ pub fn free() -> SocketAddr {
 /// An event with one enrolled laptop and a running organizer.
 pub struct Event {
     pub organizer: Running,
+    /// PATH of the participant's laptop. At first the one of this computer.
+    pub path: OsString,
     screen: u16,
     key: String,
     log: PathBuf,
@@ -126,6 +131,7 @@ impl Event {
         let key = address.split("?key=").nth(1).unwrap().into();
         Self {
             organizer,
+            path: std::env::var_os("PATH").unwrap_or_default(),
             screen,
             key,
             log,
@@ -137,19 +143,16 @@ impl Event {
         self.log.with_file_name(name).into()
     }
 
-    /// Starts the participant's program. The same call again continues the session.
+    /// Starts the participant's program as the guide does. The same call again continues the
+    /// session.
     pub fn join(&self) -> Running {
-        let text = |text: &str| OsString::from(text);
-        Running::start(
-            PROGRAM,
-            &[
-                text("join"),
-                text("--consent"),
-                text("--file"),
-                self.file("join.json"),
-                text("--log"),
-                self.file("laptop.db"),
-            ],
+        Running::spawn(
+            Command::new(PROGRAM)
+                .args(["join", "--consent", "--include-path", "--file"])
+                .arg(self.file("join.json"))
+                .arg("--log")
+                .arg(self.file("laptop.db"))
+                .env("PATH", &self.path),
         )
     }
 

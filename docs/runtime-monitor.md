@@ -44,8 +44,8 @@ The underlying source's receipt scope still requires controlled desktop evidence
 
 The driver confirms source acceptance, captures a baseline, reconciles events,
 and performs timed rescans. Rescans reuse M2's scan and public
-report projection. Existing evidence survives a rescan. Partial capture is a gap, unless
-its only reason is a program that ended while the scan looked at it.
+report projection. Existing evidence survives a rescan. A capture that is not
+[complete](process-snapshots.md#complete-scans) is a gap.
 Only a completed baseline can complete startup. Every generation uses at most
 256 pending records, 512 evidence instances, 4096 receipt IDs and 128 bytes per
 boot token. The helper transport has 256 bounded messages and a 128-byte line cap.
