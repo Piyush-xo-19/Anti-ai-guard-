@@ -164,6 +164,31 @@ fn help_explains_required_scope_options() {
 }
 
 #[test]
+fn the_organizer_screen_needs_a_database_and_never_starts_one_unasked() {
+    for args in [
+        vec!["organizer"],
+        vec!["organizer", "--new"],
+        vec!["organizer", "--database"],
+        vec!["organizer", "--database", "event.db", "--port", "0"],
+        vec![
+            "organizer",
+            "--database",
+            "event.db",
+            "--database",
+            "other.db",
+        ],
+        vec!["organizer", "--database", "event.db", "--listen"],
+    ] {
+        assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+    }
+    let missing = concat!(env!("CARGO_TARGET_TMPDIR"), "/no-such-event.db");
+    let output = run(&["organizer", "--database", missing]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(!std::path::Path::new(missing).exists());
+}
+
+#[test]
 fn opted_in_path_errors_are_specific_and_never_echo_entries() {
     let separator = if cfg!(windows) { ';' } else { ':' };
     let root = if cfg!(windows) {

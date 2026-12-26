@@ -555,6 +555,7 @@ fn pinned_native_lab() {
         diagnostic,
         metrics: Default::default(),
         location_links: vec![],
+        processes_complete: result.complete,
     });
     assert_eq!(
         public.value()["findings"][0]["artifact_rule_id"],
