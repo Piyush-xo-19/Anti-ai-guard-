@@ -48,6 +48,8 @@ in `src/organizer.rs`.
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
+| A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted |
+| A change is an alert | It is open until the laptop takes a decision that was made after it. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
 | Someone sets the clock of the organizer's computer | These times stay right. They are measured with the time since the program started. The computer's clock only gives the times that people read |
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
@@ -96,6 +98,8 @@ must exist. The code is in `src/screen.rs`.
 | A request from this computer with the key in the address | The page |
 | No key or a wrong one, or an address under another name | Refused |
 | A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
+| An alert is still open, but the status no longer shows it, for example because the participant stopped | Needs attention too, and is listed next, with a sentence that says so. Someone who left stays there: a laptop that no longer runs the program takes no decision |
+| A laptop was silent while it was verified, and is back | Listed after those, with the total time |
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
@@ -116,16 +120,16 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts in this Windows session | A start event with the boot token, PID and creation time, and a finding that asks an organizer to look, also if the program ends before the next scan |
-| It stops | A stop event. Stops of other processes are dropped |
+| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan |
+| It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
-| Someone else stops the trace | Noticed, and reported as a gap |
-| A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch |
+| Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
+| A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch. The first one's next attempt takes the trace back, so then both report gaps |
 | A trace is left over from a run that crashed | Stopped, and a new one is started |
 
-Of a start the source reads the program path, never a command line, and keeps nothing
-about other programs. An administrator of the laptop can still stop or change the
+Of a start the source reads the program path, never a command line. It saves and reports
+nothing about other programs. An administrator of the laptop can still stop or change the
 trace; not every kind of tampering is noticed.
 
 ## M5.5 rules
@@ -158,8 +162,8 @@ runs beside the watch, so a slow network does not delay it.
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
-  a competition has no rule yet. The laptop does not end verification by itself; the
-  organizers' screen shows that it is silent.
-- One run of the participant's watch lasts up to 24 hours and takes 4,096 events of
-  known programs. Past that the watch is marked as incomplete, which ends verification.
+- One run of the participant's watch lasts up to 24 hours. Each time it starts to watch, it
+  takes at most 4,096 events of known programs and keeps at most 512 of their processes. One
+  more is a gap that stays until the run ends, so the session cannot be verified again
+  before that.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.
