@@ -7,17 +7,20 @@ pub mod audit;
 mod boot;
 pub mod cancellation;
 mod catalog;
+pub mod connection;
 pub mod inventory;
 #[cfg(all(windows, test))]
 mod lab;
 pub mod model;
 pub mod organizer;
+pub mod participant;
 pub mod platform;
 pub mod policy;
 pub mod processes;
 pub mod report;
 pub mod runtime;
 pub mod scan;
+pub mod screen;
 pub mod session;
 pub mod sync;
 pub mod watch;
@@ -32,6 +35,8 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard processes --consent [--json]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
        anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs N [--rescan-secs N] [--retries N] [--json]
+       anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
+       anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
 
 Options:
   -h, --help       Show this help
@@ -47,6 +52,10 @@ No discovered assistant is executed, no command lines or memory are read, and no
 Monitor uses an owned Windows PowerShell WMI helper for current-session fixed native selectors.
 Monitor requires a duration of 1-3600 seconds. Rescans use 1-60 seconds and retries use 0-3.
 The experimental WMI source has unknown loss visibility, so it cannot report complete coverage.
+Organizer shows one event's participants on a page that only this computer can open.
+--new starts the event's database; without it the database must exist.
+--listen also takes the laptops' encrypted messages on this computer's network address.
+Enroll adds one participant and writes the join file for their laptop.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
@@ -56,6 +65,25 @@ pub enum Command {
     Version,
     Collect(ScanOptions),
     Monitor(MonitorOptions),
+    Organizer(OrganizerOptions),
+    Enroll(EnrollOptions),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnrollOptions {
+    pub database: std::path::PathBuf,
+    pub new: bool,
+    /// Where the laptop will find the organizer.
+    pub address: std::net::SocketAddr,
+    pub out: std::path::PathBuf,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrganizerOptions {
+    pub database: std::path::PathBuf,
+    /// Start a new event instead of continuing one.
+    pub new: bool,
+    pub port: u16,
+    /// Where to take the laptops' messages. None keeps the screen only.
+    pub listen: Option<std::net::SocketAddr>,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct MonitorOptions {
@@ -220,6 +248,81 @@ fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     }))
 }
 
+fn parse_organizer(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut database, mut new, mut port, mut listen) = (None, false, None, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--database" && database.is_none() {
+            database = Some(path(args.next())?);
+        } else if arg == "--new" && !new {
+            new = true;
+        } else if arg == "--listen" && listen.is_none() {
+            listen = Some(address(args.next())?);
+        } else if arg == "--port" && port.is_none() {
+            let number = args.next().and_then(|s| s.to_str()?.parse::<u16>().ok());
+            port = Some(
+                number
+                    .filter(|number| *number > 0)
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    Ok(Command::Organizer(OrganizerOptions {
+        database: database.ok_or(ArgumentError::Unsupported)?,
+        new,
+        port: port.unwrap_or(8470),
+        listen,
+    }))
+}
+
+fn path(value: Option<OsString>) -> Result<std::path::PathBuf, ArgumentError> {
+    let value = value.filter(|value| !value.is_empty());
+    Ok(value.ok_or(ArgumentError::Unsupported)?.into())
+}
+
+/// An IP address and port. Names are not looked up.
+fn address(value: Option<OsString>) -> Result<std::net::SocketAddr, ArgumentError> {
+    let address = value.and_then(|value| value.to_str()?.parse::<std::net::SocketAddr>().ok());
+    address
+        .filter(|address| address.port() > 0)
+        .ok_or(ArgumentError::Unsupported)
+}
+
+fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut database, mut new, mut to, mut out) = (None, false, None, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--database" && database.is_none() {
+            database = Some(path(args.next())?);
+        } else if arg == "--new" && !new {
+            new = true;
+        } else if arg == "--address" && to.is_none() {
+            to = Some(address(args.next())?);
+        } else if arg == "--out" && out.is_none() {
+            out = Some(path(args.next())?);
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    Ok(Command::Enroll(EnrollOptions {
+        database: database.ok_or(ArgumentError::Unsupported)?,
+        new,
+        // A laptop cannot connect to "any address".
+        address: to
+            .filter(|address| !address.ip().is_unspecified())
+            .ok_or(ArgumentError::Unsupported)?,
+        out: out.ok_or(ArgumentError::Unsupported)?,
+    }))
+}
+
 /// Bounded argument parsing; raw input never enters error messages.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgumentError> {
     let bounded: Vec<_> = args.into_iter().take(132).collect();
@@ -232,6 +335,12 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     };
     if first == "monitor" {
         return parse_monitor(args.collect());
+    }
+    if first == "organizer" {
+        return parse_organizer(args.collect());
+    }
+    if first == "enroll" {
+        return parse_enroll(args.collect());
     }
     if first == "inventory" || first == "processes" || first == "scan" {
         let rest: Vec<_> = args.collect();

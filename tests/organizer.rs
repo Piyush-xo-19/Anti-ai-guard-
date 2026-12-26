@@ -443,6 +443,39 @@ fn an_organizer_decides_only_on_all_that_is_stored() {
 }
 
 #[test]
+fn only_long_silences_of_a_verified_laptop_are_added_up() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    // Nobody relied on the laptop yet.
+    let mut now = 9 * LEASE_MS;
+    exchange(&mut organizer, &mut laptop, now);
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide(ID, 1, grant, now).unwrap();
+    exchange(&mut organizer, &mut laptop, now);
+    exchange(&mut organizer, &mut laptop, now);
+    for (silence, counted) in [
+        (LEASE_MS - 1, 0),
+        (LEASE_MS, LEASE_MS),
+        (2 * LEASE_MS, 3 * LEASE_MS),
+    ] {
+        now += silence;
+        exchange(&mut organizer, &mut laptop, now);
+        assert_eq!(view(&organizer, now).silent_ms, counted);
+    }
+    // The time starts again with the organizers' program. A laptop that is back at once was
+    // not away, and what was counted before stays.
+    for (back, counted) in [(LEASE_MS - 1, 3 * LEASE_MS), (LEASE_MS, 4 * LEASE_MS)] {
+        drop(organizer);
+        organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+        exchange(&mut organizer, &mut laptop, back);
+        assert_eq!(view(&organizer, back).silent_ms, counted);
+    }
+}
+
+#[test]
 fn an_older_decision_sent_again_does_not_replace_a_newer_one() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
