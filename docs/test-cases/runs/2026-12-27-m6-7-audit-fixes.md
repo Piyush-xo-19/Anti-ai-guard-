@@ -1,7 +1,8 @@
 # M6.7 audit fixes run
 
 - Date: 2026-12-27 (Asia/Calcutta)
-- Revision: `b9f14cc78dafa4cad6d61156cae530286986e8a8`
+- Revisions: `b9f14cc78dafa4cad6d61156cae530286986e8a8`, and for the second table
+  `6cf8d70483a01819aecd21bd1c208be2df0170c4`
 - Hosts: Windows 11 build 26300, x64, standard user; GitHub-hosted Windows Server 2022 and
   2025 and Ubuntu ([pull request run](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/52013385225), [push run](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/52013359376))
 - Toolchain: Rust 1.99.1, `x86_64-pc-windows-gnu` locally and MSVC in CI
@@ -18,3 +19,15 @@
 | Full Rust suite | PASS | All CI jobs, now with plain commands on every system; locally 266 passed, eight intentionally ignored |
 | The output of a failed test in CI | NOT RUN | No test failed |
 | An event of many hours with real programs | NOT RUN | Needs a real computer, see [M6.4](../../m6-plan.md#m64-what-is-left-to-run) |
+
+The second revision takes the words of a report from one place and lets `monitor` use the
+event source of `join` ([pull request run](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/52018968886), [push run](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/52018964092)).
+
+| Check | Outcome | Evidence |
+| --- | --- | --- |
+| [M3.7-LIVE](../m3-monitor.md) | PASS | In CI, as administrator, the real command watched for five seconds and ended with a complete report and exit code 0. Locally AccessDenied and 3 |
+| [M5.4-LIVE](../m5.md#m54-live-events), now also with a program that ran before the source | PASS | CI |
+| The words of a report against [their documentation](../../report-schema-v2.md#stable-spelling-and-meanings) | PASS | CI and locally, 81 words |
+| Wrong versions of the new code | PASS | 4 of the words and 8 of the monitor. Each failed a test. A typo in one word no longer compiles |
+| Full Rust suite | PASS | All CI jobs; locally 258 passed, eight intentionally ignored |
+| `monitor` or live events on Windows 11 as administrator | NOT RUN | See [M6.4](../../m6-plan.md#m64-what-is-left-to-run) |
