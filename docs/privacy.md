@@ -37,7 +37,8 @@ commands.
 None of these holds a name of a person or computer, a file path, or a command line. The
 organizers need their own list of who got which join file, and that list is not part of
 the program. While a laptop is connected, the organizer's computer sees its network
-address. It is not kept.
+address. The program uses it only to limit the connections of one address, and does not
+save it.
 
 The program deletes nothing. The log and the database stay until someone deletes the
 files. How long the organizers may keep them has
