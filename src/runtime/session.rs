@@ -306,7 +306,11 @@ pub fn run_observed(
             summary.cleanup_ok = false;
             gap = true;
         }
-        // Inspect sticky status after the reader has joined. Do not drain events
+        // A tool can start so late that its event comes only now.
+        for signal in source.take_signals() {
+            observe(signal);
+        }
+        // Inspect sticky status after the reader has joined. Do not count events
         // after the deadline, or mistake unknown upstream loss for no local loss.
         if let Some(loss) = source.transport_loss() {
             summary.first_loss.get_or_insert(loss);

@@ -120,11 +120,12 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan |
+| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan or the watch ends just then |
 | It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
 | Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
+| The watch ends | Windows gets up to 2 seconds to report the last starts. If it takes longer, that is a gap |
 | A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch. The first one's next attempt takes the trace back, so then both report gaps |
 | A trace is left over from a run that crashed | Stopped, and a new one is started |
 
@@ -138,12 +139,16 @@ trace; not every kind of tampering is noticed.
 administrator rights. Its loop is `src/participant.rs`, with the check of
 `watch::preflight`, the live events of M5.4 and the connection of M5.2. The check covers
 the running programs, and the installation places given with `--bin-root`,
-`--npm-prefix` or `--include-path`.
+`--npm-prefix` or `--include-path`. The last one means the folders in PATH, at most the
+last 32. An entry that cannot be searched is skipped and stops nobody from joining,
+because installed tools are only information.
 
 | Situation | Result |
 | --- | --- |
-| The check passed | Recorded and sent. The participant is told to wait for an organizer |
+| The check passed | Recorded and sent, with the installed tools that it found. The participant is told to wait for an organizer |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
+| A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
+| A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
 | Nothing new | A message at a fixed interval, shorter than the organizers' 30 seconds |
 | The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
@@ -155,7 +160,7 @@ Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about 
 seconds to send the rest. Starting it again with the same `--log` continues the session, and the restart
 is reported. It scans the processes every 10 seconds. A failed event
 source is started again up to three times, and every gap is reported. The connection
-runs beside the watch, so a slow network does not delay it.
+runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 
 ## Still open
 
@@ -163,8 +168,9 @@ runs beside the watch, so a slow network does not delay it.
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
+  a competition has no rule yet.
 - One run of the participant's watch lasts up to 24 hours. Each time it starts to watch, it
   takes at most 4,096 events of known programs and keeps at most 512 of their processes. One
-  more is a gap that stays until the run ends, so the session cannot be verified again
-  before that.
+  more is a gap. The watch goes on, but the session cannot be verified again before the next
+  run, because only the start of a run does the check that this needs.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.

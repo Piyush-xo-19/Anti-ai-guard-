@@ -22,7 +22,7 @@ use support::new_log;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
-/// In the folder and in the options of the program that is found.
+/// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
 
 #[link(name = "kernel32")]
@@ -36,8 +36,11 @@ struct Running(Child, Receiver<String>, RefCell<Vec<String>>);
 
 impl Running {
     fn start(program: impl AsRef<OsStr>, args: &[&OsStr]) -> Self {
-        let mut child = Command::new(program)
-            .args(args)
+        Self::spawn(Command::new(program).args(args))
+    }
+
+    fn spawn(command: &mut Command) -> Self {
+        let mut child = command
             .stdout(Stdio::piped())
             // A group of its own, so that `stop` reaches nothing else.
             .creation_flags(0x200)
@@ -173,16 +176,22 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     );
     let address = organizer.wait_for("Organizer screen:");
     let key = address.split("?key=").nth(1).unwrap();
-    let log = file("laptop.db");
-    let join = [
-        text("join"),
-        text("--consent"),
-        text("--file"),
-        &join_file,
-        text("--log"),
-        &log,
-    ];
-    let participant = Running::start(PROGRAM, &join);
+    // A tool that is installed but does not run, and an entry that cannot be searched.
+    let tools = folder.join(format!("{PRIVATE}-tools"));
+    std::fs::create_dir(&tools).unwrap();
+    std::fs::write(tools.join("claude.cmd"), "").unwrap();
+    let path = std::env::join_paths([Path::new("not-absolute"), &tools]).unwrap();
+    let join = || {
+        Running::spawn(
+            Command::new(PROGRAM)
+                .args(["join", "--consent", "--include-path", "--file"])
+                .arg(&join_file)
+                .arg("--log")
+                .arg(file("laptop.db"))
+                .env("PATH", &path),
+        )
+    };
+    let participant = join();
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = page(screen, key, &["<td>"]);
@@ -201,6 +210,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     }
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
+    assert!(arrived.contains("Installed: claude-code"));
     let decide = |decision: &str| {
         let offered = page(screen, key, &[&format!("value=\"{decision}\"")]);
         let body = format!(
@@ -250,7 +260,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     assert!(!traces().contains("Anti-AI Guard"));
     drop(ollama);
 
-    let again = Running::start(PROGRAM, &join);
+    let again = join();
     again.wait_for("The check passed.");
     decide("GrantVerification");
     again.wait_for("An organizer verified your session.");

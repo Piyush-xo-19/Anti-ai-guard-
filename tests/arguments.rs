@@ -69,6 +69,29 @@ fn cli_duplicates_are_deduplicated_before_unique_scope_limit() {
     ));
 }
 
+/// Installed tools are only information for the organizers, so no PATH keeps anyone out.
+#[test]
+fn joining_searches_the_folders_of_path_that_it_can() {
+    use anti_ai_guard::inventory::{InventoryRoot, RootKind::WindowsNpmPrefix};
+    let odd = [root(40), root(0), "not-absolute".into(), String::new()];
+    let folders = (1..=40).map(root).chain(odd);
+    let path = std::env::join_paths(folders).unwrap();
+    let given = || options([(root(0), "--npm-prefix")]);
+    let mut joining = given();
+    joining.include_path = true;
+    let usable = joining.with_usable_path(Some(&path));
+    // The last ones, each once, up to the limit of 32.
+    let expected = [0].into_iter().chain((10..=40).rev());
+    let expected = expected.map(|index| InventoryRoot {
+        path: root(index).into(),
+        kind: WindowsNpmPrefix,
+    });
+    assert_eq!(usable.roots, expected.collect::<Vec<_>>());
+    assert!(request(usable).is_ok());
+    // PATH counts only if the option was given.
+    assert_eq!(given().with_usable_path(Some(&path)), given());
+}
+
 #[test]
 fn removing_raw_root_limit_preserves_bounded_argument_input() {
     let mut args: Vec<OsString> = vec!["scan".into(), "--consent".into(), "--json".into()];
