@@ -158,12 +158,12 @@ session changes, and alerts into text for the participant.
 | A running tool, confirmed by a rule that is approved as session evidence | A prohibited tool |
 | A running tool known only by its name, matched by any other rule, without a stable process identity, or closed again during the scan | An ambiguous tool, so an organizer has to look |
 | An installed tool that is not running | Information on a passed check |
-| A scan with a gap, or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers. A program that ended during a scan is no gap |
+| A scan that [may have missed a program](process-snapshots.md#complete-scans), or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers |
 | The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
 
-A check before the session passes only when the process scan is complete and no AI
-tool runs. A gap in the list of installed tools blocks nothing, because that list
-is information.
+A check before the session passes only when the process scan is
+[complete](process-snapshots.md#complete-scans) and no AI tool runs. A gap in the list
+of installed tools blocks nothing, because that list is information.
 
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.

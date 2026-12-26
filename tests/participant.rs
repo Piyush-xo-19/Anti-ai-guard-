@@ -130,6 +130,42 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
 }
 
 #[test]
+fn a_message_that_hangs_holds_up_no_alert() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut source = Source::default();
+    let findings = source.findings.clone();
+    let (alerted, cancelled) = (AtomicBool::new(false), AtomicBool::new(false));
+    // The tool starts while a message is on its way. It hangs until the participant knows.
+    let mut exchange = |_: &str| {
+        findings.lock().unwrap().push(found());
+        let limit = Instant::now() + Duration::from_secs(5);
+        while !alerted.load(Ordering::Relaxed) {
+            assert!(Instant::now() < limit, "the message held up the alert");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cancelled.store(true, Ordering::Relaxed);
+        None
+    };
+    let mut tell = |line: &str| {
+        if line.starts_with("claude-code is running.") {
+            alerted.store(true, Ordering::Relaxed);
+        }
+    };
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    let config = Config::for_event(true, 10).unwrap();
+    let check = passed();
+    run(&mut session, check, &mut source, config, link, &cancelled);
+    // It is saved as well, for the organizers.
+    let causes = session.pending().iter().map(|entry| &entry.transition);
+    assert_eq!(causes.filter(|change| change.alert).count(), 1);
+}
+
+#[test]
 fn an_unreachable_organizer_is_said_once_and_nothing_is_lost() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();

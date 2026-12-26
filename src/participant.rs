@@ -11,7 +11,8 @@ use crate::sync::{message, receive, SyncError};
 use crate::watch;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
+use std::time::Duration;
 
 const UNREACHABLE: &str = "The organizers cannot be reached. Monitoring continues, and your \
                            record stays on this laptop until they can.";
@@ -54,53 +55,48 @@ pub fn run(
     for signal in check {
         record(session, signal, &mut say);
     }
-    let (send, signals) = mpsc::channel();
+    let session = &Mutex::new(session);
+    // One waiting notice is enough: the next message carries everything new.
+    let (notice, news) = mpsc::sync_channel(1);
     std::thread::scope(|scope| {
         scope.spawn(move || shown.iter().for_each(|line| tell(&line)));
-        // The monitor stays on this thread. A slow connection must not hold it up.
+        // A message can hang for many seconds. The monitor stays on this thread and records
+        // what it finds, so that neither the watch nor an alert waits for that.
+        let mut say_too = say.clone();
         scope.spawn(move || {
             let link = Link {
                 exchange,
-                tell: &mut say,
+                tell: &mut say_too,
                 every,
             };
-            keep(session, signals, link);
+            keep(session, news, link);
         });
-        let mut forward = move |signal| {
-            let _ = send.send(signal);
+        let mut observe = move |signal| {
+            if record(&mut session.lock().unwrap(), signal, &mut say) {
+                let _ = notice.try_send(());
+            }
         };
         let mut clock = RealtimeClock::default();
-        let summary = run_observed(config, source, &mut clock, cancelled, &mut forward);
-        // Closing the channel ends the other threads.
-        drop(forward);
+        let summary = run_observed(config, source, &mut clock, cancelled, &mut observe);
+        // Closing its channels ends the other threads.
+        drop(observe);
         summary
     })
 }
 
-/// Records what the monitor reports and talks to the organizers.
-fn keep(session: &mut AuditedSession, signals: Receiver<Signal>, mut link: Link) {
+/// Talks to the organizers until the monitor ends, and then sends them the rest.
+fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link) {
     let mut reachable = true;
-    let mut due = Instant::now();
-    loop {
-        match signals.recv_timeout(due.saturating_duration_since(Instant::now())) {
-            // The organizers hear about anything new at once.
-            Ok(signal) => {
-                if record(session, signal, link.tell) {
-                    due = Instant::now();
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
-        if Instant::now() >= due {
-            let changed = sync(session, &mut link, &mut reachable);
-            due = Instant::now() + if changed { Duration::ZERO } else { link.every };
-        }
+    let mut wait = Duration::ZERO;
+    // The organizers hear about anything new at once.
+    while news.recv_timeout(wait) != Err(RecvTimeoutError::Disconnected) {
+        let changed = sync(session, &mut link, &mut reachable);
+        wait = if changed { Duration::ZERO } else { link.every };
     }
     // What the end of the monitor changed must still reach the organizers.
     for _ in 0..3 {
         sync(session, &mut link, &mut reachable);
-        if reachable && session.pending().is_empty() {
+        if reachable && session.lock().unwrap().pending().is_empty() {
             return;
         }
     }
@@ -128,11 +124,13 @@ fn record(session: &mut AuditedSession, signal: Signal, tell: &mut Tell) -> bool
 }
 
 /// One message to the organizers and their answer. Says whether the answer changed the
-/// session.
-fn sync(session: &mut AuditedSession, link: &mut Link, reachable: &mut bool) -> bool {
+/// session, which stays free while the message is on its way.
+fn sync(session: &Mutex<&mut AuditedSession>, link: &mut Link, reachable: &mut bool) -> bool {
+    let text = message(&session.lock().unwrap());
+    let answer = (link.exchange)(&text);
+    let mut session = session.lock().unwrap();
     let failed = session.failed();
-    let answer = (link.exchange)(&message(session));
-    let answer = answer.map(|reply| receive(session, &reply));
+    let answer = answer.map(|reply| receive(&mut session, &reply));
     // A reply that makes no sense is as good as none.
     let answered = !matches!(answer, None | Some(Err(SyncError::Rejected)));
     if answered != *reachable {
@@ -146,7 +144,7 @@ fn sync(session: &mut AuditedSession, link: &mut Link, reachable: &mut bool) -> 
         changed = true;
     }
     if !failed && session.failed() {
-        (link.tell)(&watch::unsaved(session));
+        (link.tell)(&watch::unsaved(&session));
         changed = true;
     }
     changed
