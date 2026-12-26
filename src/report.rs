@@ -487,19 +487,12 @@ impl PublicReport {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    #[derive(Serialize, Debug)]
-    enum RenamedRustVariant {
-        #[serde(rename = "InventoryOnly")]
-        InternalInventoryName,
-    }
     #[test]
-    fn wire_names_survive_rust_debug_identifier_changes() {
-        let renamed = RenamedRustVariant::InternalInventoryName;
-        assert_ne!(format!("{renamed:?}"), "InventoryOnly");
-        assert_eq!(
-            serde_json::to_value(renamed).unwrap(),
-            serde_json::to_value(ActionWire::from(SuggestedAction::InventoryOnly)).unwrap()
-        );
+    fn the_words_of_a_report_are_those_of_its_documentation() {
+        let document = include_str!("../docs/report-schema-v2.md");
+        for words in super::wire::WORDS {
+            let row = format!("| `{}` |", words.join("`, `"));
+            assert!(document.contains(&row), "{row}");
+        }
     }
 }

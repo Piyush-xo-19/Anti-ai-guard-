@@ -48,21 +48,21 @@ silently rename them; the published golden test guards the representative output
 | source | `PackageMetadata`, `ExecutableArtifact`, `ProcessSnapshot` |
 | evidence_class | `InventoryIndicator`, `Candidate`, `Corroborated`, `ConfirmedSupported` |
 | process state | `AliveAtSnapshot`, `ExitedDuringEnrichment` |
-| collector | `InstallationInventory`, `ProcessSnapshot`, `RuntimeEvents` (outside milestone) |
+| collector (`RuntimeEvents` is outside the milestone) | `InstallationInventory`, `ProcessSnapshot`, `RuntimeEvents` |
 | collector state | `Inspected`, `Partial`, `Unavailable`, `NotRequested`, `OutsideMilestone` |
 | scope kind | `InstallationRoot`, `AllSessionProcesses` |
 | os | `Windows10`, `Windows11`, `WindowsServer`, `Linux`, `Unknown` |
 | architecture | `X64`, `Arm64`, `X86`, `Unknown` |
 | inspection_mode | `StandardUser`, `ElevatedDiagnostic`, `Unknown` |
+| action reason | `InstallationIsNotExecution`, `NoRecognizedIdentity`, `IdentityNeedsReview`, `NotACodingAssistant`, `SupportedAssistantObserved`, `ProcessNoLongerPresent`, `MissingProcessIdentity`, `ObservationOutsideScope`, `InvalidObservationSource`, `MissingSuggestion` |
+| concern reason | `InvalidScanId`, `CollectorOutsideMilestone`, `UnrequestedRecord`, `ScanNotFinished`, `InvalidScope`, `DuplicateRequest`, `MissingRecord`, `DuplicateRecord`, `CollectorIncomplete`, `ObservationOutsideScope`, `MissingProcessIdentity`, `ProcessExited`, `InvalidObservationSource` |
+| gaps | `AccessDenied`, `ProcessExited`, `MissingStartIdentity`, `ScopeBoundary`, `BudgetExceeded`, `Cancelled`, `CollectorFailed`, `Unsupported`, `InvalidMetadata`, `MissingRoot`, `InvalidScope`, `SharingConflict`, `MissingBootIdentity`, `ProcessIdentityChanged`, `ArtifactIdentityUnavailable` |
 
-Action and concern reasons, gaps and limitations use the exact case-sensitive
-names in [policy.rs](../src/policy.rs), [model.rs](../src/model.rs) and the static
-projection in [report.rs](../src/report.rs). They are extensible diagnostic
-vocabularies. Current maintenance adds `InvalidScanId`, `CollectorOutsideMilestone`
-and `UnrequestedRecord`. The wire projection also emits `MissingSuggestion`
-when an observation has no matching policy suggestion, using `RequestReview`
-as its action. See [wire reason vocabulary](../src/report/wire.rs). This is an
-existing defensive fallback, not a new schema value introduced by this document.
+A test compares this table with the words of the program
+([wire.rs](../src/report/wire.rs)), so neither can change alone. Limitations use the exact
+names in [report.rs](../src/report.rs). Reasons, gaps and limitations are extensible
+diagnostic vocabularies. `MissingSuggestion` is a defensive fallback for an observation
+without a matching policy suggestion; its action is `RequestReview`.
 Identical target/reason concerns occur once; global
 concerns have no target. Every concern makes coverage incomplete.
 
