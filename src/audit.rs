@@ -187,10 +187,7 @@ impl AuditedSession {
         let outcome = change(&mut next);
         if let Outcome::Applied(transition) = &outcome {
             let entry = Entry {
-                at_ms: SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as u64,
+                at_ms: clock_ms(),
                 transition: transition.clone(),
             };
             let saved = if text_bytes(&entry.transition.cause) > MAX_TEXT_BYTES {
@@ -373,6 +370,13 @@ pub(crate) fn status_from_name(name: &str) -> Option<SessionStatus> {
     ]
     .into_iter()
     .find(|status| status_name(*status) == name)
+}
+
+/// This computer's clock, for times that people read. Anyone can set it, so nothing is
+/// measured with it.
+pub(crate) fn clock_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.unwrap_or_default().as_millis() as u64
 }
 
 pub(crate) fn cause_name(cause: &Cause) -> &'static str {
