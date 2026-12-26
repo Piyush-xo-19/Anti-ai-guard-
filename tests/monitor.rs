@@ -58,6 +58,7 @@ struct Source {
     tick_after_event: Duration,
     shutdown_loss: Option<Loss>,
     findings: Vec<Signal>,
+    late_findings: Vec<Signal>,
 }
 impl EventSource for Source {
     fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
@@ -115,6 +116,7 @@ impl EventSource for Source {
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         self.stops += 1;
+        self.findings.append(&mut self.late_findings);
         self.time.set(self.time.get() + self.stop_takes);
         if self.cleanup_failed {
             Err(SourceError::Failed)
@@ -157,6 +159,7 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             tick_after_event: Duration::ZERO,
             shutdown_loss: None,
             findings: Vec::new(),
+            late_findings: Vec::new(),
         },
         FakeClock {
             time,
@@ -367,16 +370,18 @@ fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it()
 #[test]
 fn what_an_event_shows_is_handed_on_without_a_scan() {
     let (mut source, mut clock, cancel) = setup();
-    let finding = Signal::AmbiguousExecution {
+    let finding = |pid| Signal::AmbiguousExecution {
         tool_id: "fixture.tool".into(),
         rule_id: "fixture.rule".into(),
         instance: ProcessInstance {
             boot_id: None,
-            pid: 42,
+            pid,
             start_time: None,
         },
     };
-    source.findings = vec![finding.clone()];
+    source.findings = vec![finding(42)];
+    // The event of a tool that starts just before the end comes as the source stops.
+    source.late_findings = vec![finding(43)];
     let mut seen = Vec::new();
     session::run_observed(
         config(1, 0),
@@ -385,7 +390,7 @@ fn what_an_event_shows_is_handed_on_without_a_scan() {
         &cancel,
         &mut |signal| seen.push(signal),
     );
-    assert_eq!(seen, [finding, Signal::MonitoringEnded]);
+    assert_eq!(seen, [finding(42), finding(43), Signal::MonitoringEnded]);
 }
 
 #[test]
