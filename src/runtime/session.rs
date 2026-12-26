@@ -1,8 +1,7 @@
 //! Bounded monitor lifecycle, scheduling and recovery independent of OS transport.
-use super::reconcile::{BaselineReconciler, ReconcileLimits};
 use super::source::EventSource;
 use super::{
-    Degradation, Health, Limits, Loss, Outcome, RunId, RuntimeEvent, SourceError, SourceGeneration,
+    Degradation, Health, HealthReducer, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration,
     StreamId,
 };
 use crate::session::Signal;
@@ -87,7 +86,6 @@ pub struct ResultSummary {
     pub generations: u32,
     pub rescans: u32,
     pub received: u64,
-    pub records: usize,
     pub historical_gap: bool,
     pub first_loss: Option<Loss>,
     pub last_error: Option<SourceError>,
@@ -98,21 +96,6 @@ pub struct ResultSummary {
     pub unavailable: bool,
     pub failure_phase: Option<FailurePhase>,
     pub latest_snapshot: Option<crate::report::PublicReport>,
-}
-
-fn reconciler(stream: StreamId, deadline: Duration) -> BaselineReconciler {
-    BaselineReconciler::new(
-        stream,
-        Limits {
-            deadline,
-            max_receipts: 4096.try_into().expect("nonzero constant"),
-        },
-        ReconcileLimits {
-            max_pending: 256.try_into().expect("nonzero constant"),
-            max_instances: 512.try_into().expect("nonzero constant"),
-            max_boot_id_bytes: 128.try_into().expect("nonzero constant"),
-        },
-    )
 }
 
 pub fn run_with(
@@ -144,7 +127,6 @@ pub fn run_observed(
         generations: 0,
         rescans: 0,
         received: 0,
-        records: 0,
         historical_gap: false,
         first_loss: None,
         last_error: None,
@@ -167,7 +149,7 @@ pub fn run_observed(
             run,
             generation: SourceGeneration(summary.generations.into()),
         };
-        let mut state = reconciler(stream, deadline);
+        let mut state = HealthReducer::new(stream, deadline);
         let mut error = None;
         let mut phase = FailurePhase::Subscription;
         let subscription = source.start(deadline.saturating_sub(now));
@@ -175,33 +157,25 @@ pub fn run_observed(
         if !stopped(ready_at) {
             match subscription {
                 Ok(reporting) => {
-                    let _ = state.receive(stream, ready_at, &RuntimeEvent::SourceReady(reporting));
+                    state.apply(stream, ready_at, &RuntimeEvent::SourceReady(reporting));
                 }
                 Err(reason) => error = Some((ready_at, reason)),
             }
         }
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
-        let mut reported = false;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
                 break;
             }
-            let rescan = next_rescan.is_none_or(|due| now >= due);
-            // A recorded loss reaches the session at once, and again at every rescan.
-            if (rescan || !reported) && matches!(state.active_health(), Health::Degraded(_)) {
-                reported = true;
-                observe(Signal::MonitoringUnavailable);
-            }
-            if rescan {
-                let baseline = next_rescan.is_none();
-                if baseline {
+            if next_rescan.is_none_or(|due| now >= due) {
+                // A source that cannot tell what it missed says so before every scan.
+                if matches!(state.active_health(), Health::Degraded(_)) {
+                    observe(Signal::MonitoringUnavailable);
+                }
+                if next_rescan.is_none() {
                     phase = FailurePhase::Baseline;
-                    if !matches!(state.begin_baseline(stream, now), Ok(Outcome::Applied)) {
-                        error = Some((now, SourceError::Failed));
-                        break;
-                    }
                 } else {
                     phase = FailurePhase::Rescan;
                     summary.rescans += 1;
@@ -222,31 +196,14 @@ pub fn run_observed(
                     observe(signal);
                 }
                 next_rescan = Some(captured_at.saturating_add(config.rescan));
-                match snapshot {
-                    Ok(instances) if baseline => {
-                        if !matches!(
-                            state.finish_baseline(stream, captured_at, &instances),
-                            Ok(Outcome::Applied)
-                        ) {
-                            error = Some((captured_at, SourceError::Failed));
-                            break;
-                        }
-                    }
-                    Ok(instances) => {
-                        // A rejected rescan retains the prior live records and
-                        // the reconciler records the loss for this generation.
-                        if !matches!(
-                            state.reconcile_rescan(stream, captured_at, &instances),
-                            Ok(Outcome::Applied)
-                        ) {
-                            continue;
-                        }
-                    }
+                let event = match snapshot {
+                    Ok(()) => RuntimeEvent::BaselineComplete,
                     Err(reason) => {
-                        state.report_baseline_failure(stream, captured_at);
                         error = Some((captured_at, reason));
+                        RuntimeEvent::Loss(Loss::BaselineFailed)
                     }
-                }
+                };
+                state.apply(stream, captured_at, &event);
                 if let Some(scan) = scan {
                     summary.latest_snapshot = Some(crate::report::project(&scan));
                 }
@@ -268,11 +225,10 @@ pub fn run_observed(
                 break;
             }
             match poll {
-                Ok(Some(event)) => {
-                    summary.received = summary.received.saturating_add(1);
-                    let _ = state.receive(stream, received_at, &RuntimeEvent::Process(event));
+                Ok(event) => {
+                    summary.received += u64::from(event.is_some());
+                    state.advance(received_at);
                 }
-                Ok(None) => state.advance(received_at),
                 Err(reason) => {
                     error = Some((received_at, reason));
                     break;
@@ -284,17 +240,16 @@ pub fn run_observed(
         let mut gap = false;
         if let Some((at, reason)) = error {
             if reason == SourceError::QueueOverflow {
-                let _ = state.receive(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
+                state.apply(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
             }
-            let _ = state.receive(stream, at, &RuntimeEvent::SourceUnavailable(reason));
+            state.apply(stream, at, &RuntimeEvent::SourceUnavailable(reason));
             summary.last_error = Some(reason);
             summary.failure_phase = Some(phase);
             gap = true;
         }
         summary.unavailable = error.is_some();
-        summary.records = state.records().len();
         summary.first_loss = summary.first_loss.or(state.first_loss());
-        // Terminal status must not hide accepted startup or reconciliation health.
+        // Terminal status must not hide the health that the run had before it.
         let health = state.active_health();
         summary.health_at_stop = health;
         if state.first_loss().is_some()

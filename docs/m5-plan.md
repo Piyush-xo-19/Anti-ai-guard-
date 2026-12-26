@@ -123,7 +123,7 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
 | A known AI program starts, in any Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
-| It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
+| It stops | A stop event, which the monitor only counts. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times in a row |
 | Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
@@ -173,10 +173,6 @@ runs beside the watch, so a slow network delays neither the watch nor an alert o
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
   a competition has no rule yet.
-- One run of the participant's watch lasts up to 24 hours. Each time it starts to watch, it
-  takes at most 4,096 events of known programs and keeps at most 512 of their processes. One
-  more is a gap. The watch goes on, unless its first scan already found more than 512: then it
-  starts again, and ends if that keeps happening. After such a gap the session cannot be
-  verified again before the next run, because only the start of a run does the check that this
-  needs.
+- After a gap in the watch, the session cannot be verified again before the next run, because
+  only the start of a run does the check that this needs.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.

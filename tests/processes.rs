@@ -213,8 +213,8 @@ fn a_program_of_another_windows_session_is_found() {
     };
     assert_ne!(session(started.pid), session(std::process::id()));
     // A complete scan identifies it the same way.
-    let running = source.snapshot(&AtomicBool::new(false)).unwrap();
-    assert!(running.contains(&started), "{running:?}");
+    source.snapshot(&AtomicBool::new(false)).unwrap();
+    assert!(scan_finds(&mut source, &started));
     drop(service);
     arrives(&mut source, ProcessEventKind::Stopped, started.pid);
     source.stop().unwrap();
@@ -285,16 +285,7 @@ fn traced_events_identify_known_programs_where_windows_allows_them() {
             if tool_id == "jan" && instance == &short_start)));
     // A scan identifies the running program the same way as its event did.
     let _ = source.snapshot(&AtomicBool::new(false));
-    let scan = source.take_scan().unwrap();
-    assert!(scan
-        .diagnostic
-        .snapshot
-        .observations
-        .iter()
-        .any(|observation| {
-            matches!(&observation.kind,
-            ObservationKind::Process { instance, .. } if instance == &started)
-        }));
+    assert!(scan_finds(&mut source, &started));
     drop(fixture);
     arrives(&mut source, ProcessEventKind::Stopped, pid);
     // A second monitor takes the session over, and the first one notices.
@@ -327,6 +318,16 @@ fn arrives(source: &mut EtwSource, kind: ProcessEventKind, pid: u32) -> ProcessI
         }
     }
     panic!("no {kind:?} event of {pid}");
+}
+
+/// Whether the source's last scan found exactly this program.
+fn scan_finds(source: &mut EtwSource, program: &ProcessInstance) -> bool {
+    let scan = source.take_scan().unwrap();
+    let mut found = scan.diagnostic.snapshot.observations.iter();
+    found.any(|observation| {
+        matches!(&observation.kind,
+            ObservationKind::Process { instance, .. } if instance == program)
+    })
 }
 
 fn scan() -> ProcessResult {

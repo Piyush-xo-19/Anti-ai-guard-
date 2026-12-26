@@ -1,8 +1,9 @@
 //! Where process events come from, and the experimental WMI source.
 //! The WMI source cannot tell what it missed; `etw` can.
+#[cfg(any(windows, test))]
+use super::ProcessEventKind;
 use super::{Loss, LossReporting, ProcessEvent, SourceError};
 #[cfg(any(windows, test))]
-use super::{ProcessEventKind, ReceiptId};
 use crate::model::ProcessInstance;
 use std::time::Duration;
 
@@ -15,10 +16,8 @@ pub trait EventSource {
     fn take_signals(&mut self) -> Vec<crate::session::Signal> {
         Vec::new()
     }
-    fn snapshot(
-        &mut self,
-        cancelled: &std::sync::atomic::AtomicBool,
-    ) -> Result<Vec<ProcessInstance>, SourceError>;
+    /// Look at what runs now. What it found waits for `take_scan`.
+    fn snapshot(&mut self, cancelled: &std::sync::atomic::AtomicBool) -> Result<(), SourceError>;
     /// The scan behind the last snapshot, also when that snapshot failed. A source that
     /// is used for a session must return one, or no tool is reported.
     fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
@@ -85,7 +84,7 @@ pub(super) fn finished(scan: &crate::scan::ScanResult) -> Result<(), SourceError
 }
 
 #[cfg(any(windows, test))]
-fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError> {
+fn parse_line(line: &str) -> Result<ProcessEvent, SourceError> {
     let mut parts = line.split_whitespace();
     let kind = match parts.next() {
         Some("START") => ProcessEventKind::Started,
@@ -111,9 +110,7 @@ fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError
     if parts.next().is_some() {
         return Err(SourceError::Failed);
     }
-    *receipt = receipt.checked_add(1).ok_or(SourceError::Failed)?;
     Ok(ProcessEvent {
-        receipt: ReceiptId(*receipt),
         kind,
         observed_at: wall_time(stamp),
         // WMI event time is not a process creation identity.
@@ -146,7 +143,6 @@ mod windows {
         reader: Option<JoinHandle<()>>,
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
-        receipt: u64,
         /// Known programs by PID, with the time each was first seen to run. A stop has only
         /// the first letters of a name, so it can be another program's.
         running: HashMap<u32, Option<SystemTime>>,
@@ -170,7 +166,6 @@ mod windows {
                 reader: None,
                 input: None,
                 loss: Arc::default(),
-                receipt: 0,
                 running: HashMap::new(),
                 early: VecDeque::new(),
                 ready: None,
@@ -201,7 +196,7 @@ mod windows {
                 ProcessEventKind::Stopped => match self.running.get(&pid) {
                     // shortcut: if this program's own start is still queued, reading it
                     // adds the PID again, so a later holder's stop can be counted. Only
-                    // the diagnostic record is affected; keep stop times if it matters.
+                    // the number of events is affected; keep stop times if it matters.
                     Some(since) if at >= *since => {
                         self.running.remove(&pid);
                         Some(event)
@@ -287,7 +282,6 @@ mod windows {
         fn start(&mut self, remaining: Duration) -> Result<LossReporting, SourceError> {
             self.stop()?;
             self.loss = Arc::default();
-            self.receipt = 0;
             self.running.clear();
             self.early.clear();
             self.ready = None;
@@ -361,24 +355,19 @@ mod windows {
             let Some(line) = self.line(wait)? else {
                 return Ok(None);
             };
-            let event = parse_line(&line, &mut self.receipt)?;
-            Ok(self.admit(event))
+            Ok(self.admit(parse_line(&line)?))
         }
 
-        fn snapshot(
-            &mut self,
-            cancelled: &AtomicBool,
-        ) -> Result<Vec<ProcessInstance>, SourceError> {
+        fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
             let result = scan(cancelled)?;
-            let instances = processes(&result);
-            let finished = finished(&result);
-            self.latest_scan = Some(result);
             self.running.extend(
-                instances
+                processes(&result)
                     .iter()
                     .map(|instance| (instance.pid, instance.start_time.and_then(wall_time))),
             );
-            finished.map(|()| instances)
+            let finished = finished(&result);
+            self.latest_scan = Some(result);
+            finished
         }
 
         fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
@@ -562,10 +551,7 @@ impl EventSource for WmiSource {
     fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         Err(SourceError::Unsupported)
     }
-    fn snapshot(
-        &mut self,
-        _: &std::sync::atomic::AtomicBool,
-    ) -> Result<Vec<ProcessInstance>, SourceError> {
+    fn snapshot(&mut self, _: &std::sync::atomic::AtomicBool) -> Result<(), SourceError> {
         Err(SourceError::Unsupported)
     }
     fn stop(&mut self) -> Result<(), SourceError> {
@@ -591,19 +577,16 @@ mod tests {
     }
 
     #[test]
-    fn helper_errors_preserve_failure_kind_without_receipts() {
-        let mut receipt = 0;
+    fn helper_errors_preserve_failure_kind() {
         for (line, expected) in [
             ("ERROR AccessDenied", SourceError::AccessDenied),
             ("ERROR Failed", SourceError::Failed),
             ("ERROR Unknown", SourceError::Disconnected),
             ("END", SourceError::Disconnected),
         ] {
-            assert_eq!(parse_line(line, &mut receipt), Err(expected));
-            assert_eq!(receipt, 0);
+            assert_eq!(parse_line(line), Err(expected));
         }
-        let event = parse_line("START 42 116444736000000001", &mut receipt).unwrap();
-        assert_eq!(event.receipt, ReceiptId(1));
+        let event = parse_line("START 42 116444736000000001").unwrap();
         assert_eq!(event.instance.start_time, None);
         assert_eq!(event.instance.boot_id, None);
     }

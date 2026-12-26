@@ -36,8 +36,8 @@ impl EventSource for Source {
     fn take_signals(&mut self) -> Vec<Signal> {
         std::mem::take(&mut self.findings.lock().unwrap())
     }
-    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
-        Ok(Vec::new())
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<(), SourceError> {
+        Ok(())
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         Ok(())

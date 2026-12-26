@@ -46,7 +46,7 @@ mod windows {
     use crate::model::ProcessInstance;
     use crate::processes::NAME_RULE_ID;
     use crate::runtime::source::{self, EventSource};
-    use crate::runtime::{Loss, LossReporting, ProcessEvent, ReceiptId, SourceError};
+    use crate::runtime::{Loss, LossReporting, ProcessEvent, SourceError};
     use crate::scan::ScanResult;
     use crate::session::Signal;
     use std::ffi::c_void;
@@ -157,7 +157,6 @@ mod windows {
         watched: Arc<Mutex<Watched>>,
         loss: Arc<OnceLock<Loss>>,
         boot_id: Option<String>,
-        receipt: u64,
         signals: Vec<Signal>,
         latest_scan: Option<ScanResult>,
     }
@@ -173,7 +172,6 @@ mod windows {
                 watched: Arc::default(),
                 loss: Arc::default(),
                 boot_id: None,
-                receipt: 0,
                 signals: Vec::new(),
                 latest_scan: None,
             })
@@ -206,7 +204,6 @@ mod windows {
                 return Err(SourceError::Failed);
             }
             self.boot_id = crate::boot::current().ok();
-            self.receipt = 0;
             self.signals.clear();
             self.loss = Arc::default();
             self.watched = Arc::default();
@@ -282,10 +279,8 @@ mod windows {
                 Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(SourceError::Disconnected),
             };
-            self.receipt += 1;
             let instance = self.read(&raw);
             Ok(Some(ProcessEvent {
-                receipt: ReceiptId(self.receipt),
                 kind: raw.kind,
                 observed_at: u64::try_from(raw.stamp).ok().and_then(source::wall_time),
                 instance,
@@ -296,21 +291,17 @@ mod windows {
             std::mem::take(&mut self.signals)
         }
 
-        fn snapshot(
-            &mut self,
-            cancelled: &AtomicBool,
-        ) -> Result<Vec<ProcessInstance>, SourceError> {
+        fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
             let scan = source::scan(cancelled)?;
-            let instances = source::processes(&scan);
-            let finished = source::finished(&scan);
-            self.latest_scan = Some(scan);
             if let Ok(mut watched) = self.watched.lock() {
-                let running = instances.iter();
+                let running = source::processes(&scan).into_iter();
                 watched.running.extend(
                     running.filter_map(|instance| Some((instance.pid, instance.start_time?))),
                 );
             }
-            finished.map(|()| instances)
+            let finished = source::finished(&scan);
+            self.latest_scan = Some(scan);
+            finished
         }
 
         fn take_scan(&mut self) -> Option<ScanResult> {
@@ -407,10 +398,7 @@ impl super::source::EventSource for EtwSource {
     ) -> Result<Option<super::ProcessEvent>, super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
-    fn snapshot(
-        &mut self,
-        _: &std::sync::atomic::AtomicBool,
-    ) -> Result<Vec<crate::model::ProcessInstance>, super::SourceError> {
+    fn snapshot(&mut self, _: &std::sync::atomic::AtomicBool) -> Result<(), super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
     fn stop(&mut self) -> Result<(), super::SourceError> {

@@ -12,6 +12,9 @@ For owned-process and resume evidence, check [PR #52](https://github.com/Piyush-
 platform; Windows 10 is best-effort. Where this guide says Windows 10/11 is
 required, read the [platform decision](../decisions.md#windows-10-best-effort-windows-11-the-required-desktop-2026-12-19).
 
+**27 December update.** The M3.4 reconciler and the receipt IDs, which this guide describes
+in sections 7 and 13, were [removed](../decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27).
+
 Repository baseline reviewed for this handoff is commit `569294f`. M3.2 and the synthetic M3.4 reconciliation core are merged. The accompanying December implementation adds an experimental Windows source, monitor lifecycle, rescans, recovery and runtime reports. The M2 desktop acceptance matrix and M3 successful Windows event-source delivery tests remain open. Section 20 records the new implementation and its validation limits.
 
 ## 1. Start here

@@ -1,7 +1,7 @@
 # M3 plan: Windows runtime observation
 
-Updated: 2026-12-19 (Asia/Calcutta)
-State: Runtime contracts, reconciliation, finite lifecycle, recovery and reports
+Updated: 2026-12-27 (Asia/Calcutta)
+State: Runtime contracts, finite lifecycle, recovery and reports
 are implemented. The Windows WMI adapter is experimental. It delivers real start and
 stop events on the Windows Server machines in CI. Delivery on a Windows 11 desktop, source
 scope/loss validation and the desktop exit matrix remain open.
@@ -78,10 +78,10 @@ Snapshots provide point-in-time evidence.
 | M3.1 | Source capability experiment and selection | Windows 11 standard-user access denials recorded. [ETW delivery lab prepared](test-cases/runs/2026-11-15-m3-1-etw-lab.md), pending a disposable guest. |
 | M3.2 | Runtime contracts and fixture-driven health reducer | Implemented and exercised with [synthetic fixtures](test-cases/m3-2.md). |
 | M3.3 | Bounded Windows event adapter | Experimental current-session WMI adapter implemented. Successful desktop delivery remains unvalidated. |
-| M3.4 | Listener-first baseline reconciliation | Buffering and evidence reconciliation pass [synthetic cases](test-cases/m3-4.md) and are integrated with the experimental monitor. Successful desktop delivery remains unvalidated. |
+| M3.4 | Listener-first baseline reconciliation | Built and tested in November, and [removed](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) on 2026-12-27, because nothing needed it. |
 | M3.5 | Consented monitor lifecycle and targeted rescans | Finite monitor command, baseline, timed rescans and cooperative cleanup implemented with fixtures. |
 | M3.6 | Loss detection, bounded recovery and continuity generations | Bounded retry/backoff and generation recovery implemented. Historical gaps remain visible. |
-| M3.7 | Minimized runtime reports and CLI integration | Separate runtime schema 1 and text/JSON projection implemented. M2 schema 2 preserved. |
+| M3.7 | Minimized runtime reports and CLI integration | Separate runtime schema and text/JSON projection implemented. M2 schema 2 preserved. |
 | M3.8 | Windows desktop trials and milestone review | Not started |
 
 ### M3.1: Source capability experiment and selection
@@ -126,6 +126,9 @@ reviewed identity evidence supports more. Short-lived processes that disappear
 before enrichment remain observations with missing evidence, not confirmed tools.
 
 ### M3.4: Listener-first baseline reconciliation
+
+**[Removed](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) on 2026-12-27**, together with the
+receipt IDs of M3.2. The source still starts before the first scan.
 
 Subscribe and confirm readiness before the bounded initial snapshot. Buffer the
 intervening events within explicit limits, reconcile the snapshot interval, and

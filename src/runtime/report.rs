@@ -21,7 +21,6 @@ pub struct PublicRuntimeReport {
     pub generations: u32,
     pub rescans: u32,
     pub received_events: String,
-    pub evidence_records: usize,
     pub elapsed_ms: String,
     pub complete: bool,
     latest_snapshot: Option<serde_json::Value>,
@@ -31,8 +30,6 @@ fn loss_name(loss: Loss) -> &'static str {
         Loss::SourceReported => "SourceReported",
         Loss::TransportFailed => "TransportFailed",
         Loss::QueueOverflow => "QueueOverflow",
-        Loss::ReceiptLimit => "ReceiptLimit",
-        Loss::ReconciliationLimit => "ReconciliationLimit",
         Loss::InvalidMetadata => "InvalidMetadata",
         Loss::BaselineFailed => "BaselineFailed",
     }
@@ -57,7 +54,7 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
     };
     PublicRuntimeReport {
         report_kind: "runtime-diagnostic",
-        schema_version: 1,
+        schema_version: 2,
         source: "wmi-experimental",
         eligibility: "NotIssued",
         scope: "known native name selectors in every Windows session",
@@ -83,7 +80,6 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
         generations: summary.generations,
         rescans: summary.rescans,
         received_events: summary.received.to_string(),
-        evidence_records: summary.records,
         elapsed_ms: summary.elapsed.as_millis().to_string(),
         complete: summary.health_at_stop == Health::Healthy
             && !summary.historical_gap
@@ -108,9 +104,9 @@ impl PublicRuntimeReport {
         serde_json::to_string(self).expect("fixed runtime DTO serializes") + "\n"
     }
     pub fn text(&self) -> String {
-        let mut text = format!("Anti-AI Guard runtime diagnostic\nSource {}\nHealth {}\nStopped {}\nHistorical gap {}\nCleanup {}\nEvents {}\nEvidence records {}\nEligibility {}\n",
+        let mut text = format!("Anti-AI Guard runtime diagnostic\nSource {}\nHealth {}\nStopped {}\nHistorical gap {}\nCleanup {}\nEvents {}\nEligibility {}\n",
             self.source, self.health_at_stop, self.stop_reason, self.historical_gap,
-            self.cleanup_ok, self.received_events, self.evidence_records, self.eligibility);
+            self.cleanup_ok, self.received_events, self.eligibility);
         text.push_str(&format!(
             "Source error {}\nFailure phase {}\nLoss {}\n",
             self.source_error.unwrap_or("None"),

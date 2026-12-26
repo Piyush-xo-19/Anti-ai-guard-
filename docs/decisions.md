@@ -312,6 +312,19 @@ raised no proper alert.
   can change it. A test compares it with the documented one. If the list cannot be read,
   the tool is still named, but without its start time.
 
+## The monitor keeps no list of programs (2026-12-27)
+
+M3.4 kept up to 512 programs and the numbers of 4,096 events. Only the length of the first
+list was ever used, in the diagnostic report.
+
+- **Problem.** Once a list was full, the monitor reported lost monitoring until the end of
+  the run, although it missed nothing. An AI tool that keeps restarting could fill it. That
+  laptop could then not stay verified.
+- **Decision.** Both lists and the code around them are removed. The event source still
+  starts before the first scan, and what it noticed meanwhile is read after that scan. Every
+  event and every scan names the tools that it finds.
+- **Effect.** The runtime report has version 2, without `evidence_records`.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy

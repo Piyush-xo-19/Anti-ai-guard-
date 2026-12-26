@@ -177,20 +177,14 @@ impl EventSource for Fake {
         self.now.set(self.now.get() + wait);
         Ok(None)
     }
-    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<(), SourceError> {
         let scan = self.scans.front().ok_or(SourceError::Failed)?.clone();
         if self.scans.len() > 1 {
             self.scans.pop_front();
         }
         let finished = scan.diagnostic.snapshot.execution == ScanExecution::Finished;
-        let observations = scan.diagnostic.snapshot.observations.iter();
-        let instances = observations.filter_map(|observation| match &observation.kind {
-            ObservationKind::Process { instance, .. } => Some(instance.clone()),
-            ObservationKind::Installation => None,
-        });
-        let instances = instances.collect();
         self.latest = Some(scan);
-        finished.then_some(instances).ok_or(SourceError::Failed)
+        finished.then_some(()).ok_or(SourceError::Failed)
     }
     fn take_scan(&mut self) -> Option<ScanResult> {
         self.latest.take()

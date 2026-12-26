@@ -2,14 +2,11 @@
 //! events and elapsed times from a single monotonic clock for the run.
 
 pub mod etw;
-pub mod reconcile;
 pub mod report;
 pub mod session;
 pub mod source;
 
 use crate::model::ProcessInstance;
-use std::collections::BTreeSet;
-use std::num::NonZeroUsize;
 use std::time::{Duration, SystemTime};
 
 /// An opaque identifier assigned by the run owner.
@@ -26,11 +23,6 @@ pub struct StreamId {
     pub generation: SourceGeneration,
 }
 
-/// An immutable delivery identifier, unique within a stream. It can repeat on
-/// redelivery of the same event and carries no process identity or ordering.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ReceiptId(pub u64);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProcessEventKind {
     Started,
@@ -39,7 +31,6 @@ pub enum ProcessEventKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessEvent {
-    pub receipt: ReceiptId,
     pub kind: ProcessEventKind,
     /// Source observation time, if the adapter can express it as wall time.
     /// It may differ from receive time and is never used for the run deadline.
@@ -60,8 +51,6 @@ pub enum Loss {
     SourceReported,
     TransportFailed,
     QueueOverflow,
-    ReceiptLimit,
-    ReconciliationLimit,
     InvalidMetadata,
     BaselineFailed,
 }
@@ -90,7 +79,7 @@ pub enum StopReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Health {
     Starting,
-    /// The source is ready, a subsequent baseline reconciled, and no loss has
+    /// The source is ready, a subsequent baseline completed, and no loss has
     /// been reported by the observable controls. This is a diagnostic state.
     Healthy,
     Degraded(Degradation),
@@ -102,9 +91,8 @@ pub enum Health {
 pub enum RuntimeEvent {
     /// The caller confirmed actual source readiness through its reviewed probe.
     SourceReady(LossReporting),
-    /// The caller completed and reconciled the baseline for this stream.
+    /// The caller completed the baseline for this stream.
     BaselineComplete,
-    Process(ProcessEvent),
     Loss(Loss),
     SourceUnavailable(SourceError),
 }
@@ -116,39 +104,28 @@ pub enum Outcome {
     Inactive,
     AlreadyReady,
     BaselineBeforeReadiness,
-    DuplicateReceipt,
-    ReceiptLimit,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    /// Elapsed time from run start at which observation stops.
-    pub deadline: Duration,
-    /// Maximum unique process receipts retained for this generation.
-    pub max_receipts: NonZeroUsize,
 }
 
 /// Reduces one stream. Reattachment uses a new reducer and generation.
-/// Only receipt IDs are retained, with no queue or process table.
+/// It keeps no events and no processes, so a long or busy run cannot fill it.
 pub struct HealthReducer {
     stream: StreamId,
-    limits: Limits,
+    /// Elapsed time from run start at which observation stops.
+    deadline: Duration,
     source: Option<(LossReporting, Duration)>,
     baseline_complete: bool,
-    receipts: BTreeSet<ReceiptId>,
     first_loss: Option<Loss>,
     error: Option<SourceError>,
     stop: Option<StopReason>,
 }
 
 impl HealthReducer {
-    pub fn new(stream: StreamId, limits: Limits) -> Self {
+    pub fn new(stream: StreamId, deadline: Duration) -> Self {
         let mut reducer = Self {
             stream,
-            limits,
+            deadline,
             source: None,
             baseline_complete: false,
-            receipts: BTreeSet::new(),
             first_loss: None,
             error: None,
             stop: None,
@@ -187,7 +164,7 @@ impl HealthReducer {
 
     /// Advance the run deadline even when no source events arrive.
     pub fn advance(&mut self, elapsed: Duration) {
-        if elapsed >= self.limits.deadline {
+        if elapsed >= self.deadline {
             self.stop.get_or_insert(StopReason::Deadline);
         }
     }
@@ -224,24 +201,11 @@ impl HealthReducer {
                 return Outcome::BaselineBeforeReadiness;
             }
             RuntimeEvent::BaselineComplete => self.baseline_complete = true,
-            RuntimeEvent::Process(event) => return self.record_receipt(event.receipt),
             RuntimeEvent::Loss(loss) => {
                 self.first_loss.get_or_insert(*loss);
             }
             RuntimeEvent::SourceUnavailable(error) => self.error = Some(*error),
         }
-        Outcome::Applied
-    }
-
-    fn record_receipt(&mut self, receipt: ReceiptId) -> Outcome {
-        if self.receipts.contains(&receipt) {
-            return Outcome::DuplicateReceipt;
-        }
-        if self.receipts.len() == self.limits.max_receipts.get() {
-            self.first_loss.get_or_insert(Loss::ReceiptLimit);
-            return Outcome::ReceiptLimit;
-        }
-        self.receipts.insert(receipt);
         Outcome::Applied
     }
 }
