@@ -3,7 +3,7 @@
 
 use crate::alert::participant_text;
 use crate::audit::{AuditError, AuditedSession};
-use crate::model::{Collector, CoverageState, ObservationKind, RuleApproval};
+use crate::model::{Collector, CoverageState, GapReason, ObservationKind, RuleApproval};
 use crate::policy::SuggestedAction;
 use crate::scan::ScanResult;
 use crate::session::{Cause, Outcome, Signal, Transition};
@@ -58,8 +58,12 @@ pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
     let mut signals = running_tools(scan);
     if !snapshot.coverage.iter().any(|coverage| {
         coverage.target.collector == Collector::ProcessSnapshot
-            && coverage.state == CoverageState::Inspected
-            && coverage.gaps.is_empty()
+            && match coverage.state {
+                CoverageState::Inspected => coverage.gaps.is_empty(),
+                // A program that ended while it was looked at does not run any more.
+                CoverageState::Partial => coverage.gaps == [GapReason::ProcessExited],
+                _ => false,
+            }
     }) {
         signals.push(Signal::MonitoringUnavailable);
     }
