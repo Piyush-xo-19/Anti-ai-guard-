@@ -41,8 +41,8 @@ pub fn fixture() -> ScanResult {
                 },
                 DeclaredScope {
                     id: process,
-                    kind: ScopeKind::CurrentSessionProcesses,
-                    label: "synthetic current-session selector".into(),
+                    kind: ScopeKind::AllSessionProcesses,
+                    label: "synthetic process selector".into(),
                 },
             ],
             requested: vec![target, process_target],
@@ -83,5 +83,6 @@ pub fn fixture() -> ScanResult {
         }),
         metrics: Metrics::default(),
         location_links: vec![],
+        processes_complete: true,
     }
 }

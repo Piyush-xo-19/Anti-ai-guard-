@@ -56,7 +56,7 @@ fn evaluated(coverage: Vec<CollectorCoverage>, observations: Vec<Observation>) -
                 inspection_mode: InspectionMode::StandardUser,
             },
             scopes: vec![
-                scope(PROCESSES, ScopeKind::CurrentSessionProcesses),
+                scope(PROCESSES, ScopeKind::AllSessionProcesses),
                 scope(INVENTORY, ScopeKind::InstallationRoot),
             ],
             requested: coverage.iter().map(|entry| entry.target).collect(),
@@ -66,6 +66,7 @@ fn evaluated(coverage: Vec<CollectorCoverage>, observations: Vec<Observation>) -
         }),
         metrics: Default::default(),
         location_links: vec![],
+        processes_complete: true,
     }
 }
 
@@ -263,18 +264,19 @@ fn a_check_passes_only_after_a_complete_process_scan_without_ai_tools() {
         installed: vec!["codex-cli".into(), "opencode-v1".into()],
     }];
     assert_eq!(preflight(&scan(twice.clone())), passed);
-    // The list of installed tools is information, so a gap there blocks nothing.
-    let gap = vec![GapReason::MissingRoot];
-    let coverage = vec![covered(PROCESSES, vec![]), covered(INVENTORY, gap)];
+    // The list of installed tools is information, so a gap there blocks nothing. Neither does
+    // a detail that is missing about one program.
+    let coverage = vec![
+        covered(PROCESSES, vec![GapReason::MissingBootIdentity]),
+        covered(INVENTORY, vec![GapReason::MissingRoot]),
+    ];
     assert_eq!(preflight(&evaluated(coverage, twice)), passed);
 
     let tool = preflight(&scan(vec![running(None)]));
     assert!(matches!(tool[..], [Signal::AmbiguousExecution { .. }]));
-    let blind = [Signal::MonitoringUnavailable];
-    let partial = covered(PROCESSES, vec![GapReason::ProcessExited]);
-    assert_eq!(preflight(&evaluated(vec![partial], vec![])), blind);
-    let skipped = covered(INVENTORY, vec![]);
-    assert_eq!(preflight(&evaluated(vec![skipped], vec![])), blind);
+    let mut blind = scan(vec![]);
+    blind.processes_complete = false;
+    assert_eq!(preflight(&blind), [Signal::MonitoringUnavailable]);
 }
 
 #[test]

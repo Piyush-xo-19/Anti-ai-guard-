@@ -20,21 +20,19 @@ Missing consent, scope or source and invalid arguments return 2 before collectio
 The experimental command starts an owned hidden Windows PowerShell helper using
 the current token. It never requests elevation or changes WMI access policy.
 
-The source uses projected process ID, session ID and event-generation FILETIME.
-Both subscriptions ask only for the [program names](process-snapshots.md#known-program-names)
-that the process scan uses. Starts are limited to the helper's Windows session, and the
-helper checks the session of each one again before emitting numeric metadata.
-It requests no command lines, documents, SIDs or executable paths.
+The source uses projected process ID and event-generation FILETIME. Both subscriptions
+ask only for the [program names](process-snapshots.md#known-program-names) that the process
+scan uses, in every Windows session.
+It requests no session IDs, command lines, documents, SIDs or executable paths.
 
-Stops are different. On Windows Server 2025, a stop carried session 0 instead of the
-program's own session, and only the first 14 characters of its name. The helper therefore
-accepts session 0 for stops and compares the shortened names. Such a stop can come from
-another session, for example from a second signed-in user. It holds a PID and a time, and
-the monitor counts it only for a program that it saw running or starting in its own
-session, and only if the stop is not older. Starts and stops are read one after the other,
-so a stop that comes first waits for its start. At most 64 stops wait. If another one
-arrives, the oldest is dropped and the run reports a queue overflow, although monitoring
-goes on, because that stop may have been one of this session's.
+Stops are different. On Windows Server 2025, a stop carried only the first 14 characters of
+the program's name. The helper therefore compares the shortened names, so a stop can come
+from a program with a similar name. It holds a PID and a time, and the monitor counts it
+only for a program that it saw running or starting, and only if the stop is not older.
+Starts and stops are read one after the other, so a stop that comes first waits for its
+start. At most 64 stops wait. If another one arrives, the oldest is dropped and the run
+reports a queue overflow, although monitoring goes on, because that stop may have been one
+that counts.
 
 Subscription acceptance follows successful access to both event enumerators.
 It remains separate from successful fixture delivery. The source reports unknown
@@ -45,8 +43,9 @@ The underlying source's receipt scope still requires controlled desktop evidence
 ## Lifecycle and limits
 
 The driver confirms source acceptance, captures a baseline, reconciles events,
-and performs timed current-session rescans. Rescans reuse M2's scan and public
-report projection. Existing evidence survives a rescan. Partial capture is a gap.
+and performs timed rescans. Rescans reuse M2's scan and public
+report projection. Existing evidence survives a rescan. A capture that is not
+[complete](process-snapshots.md#complete-scans) is a gap.
 Only a completed baseline can complete startup. Every generation uses at most
 256 pending records, 512 evidence instances, 4096 receipt IDs and 128 bytes per
 boot token. The helper transport has 256 bounded messages and a 128-byte line cap.

@@ -71,7 +71,7 @@ Time/cancellation checks occur between bounded operations. A synchronous OS call
 
 `InventoryResult` retains minimized scope labels, per-root coverage/gaps, findings, execution status and probe/byte counts. The CLI now uses the [M2.5 shared text/JSON projection](diagnostic-reports.md). Internal bounded package versions are omitted from public reports. Missing roots, access denied, sharing conflicts, reparse boundaries, invalid metadata, unsupported platforms/drives and exhausted budgets remain visible even if no tools are found.
 
-An inspected root means only its fixed selectors were checked. Renamed executables, nested/version directories, package-manager databases, pnpm/Yarn stores, ephemeral runner caches, WSL/containers and other undeclared layouts are not validated. Linux returns unsupported coverage. [M2.4 snapshots](process-snapshots.md) provide current-session native-name candidates; continuous observation remains M3.
+An inspected root means only its fixed selectors were checked. Renamed executables, nested/version directories, package-manager databases, pnpm/Yarn stores, ephemeral runner caches, WSL/containers and other undeclared layouts are not validated. Linux returns unsupported coverage. [M2.4 snapshots](process-snapshots.md) provide native-name candidates; continuous observation remains M3.
 
 ## Verification
 
@@ -81,7 +81,7 @@ The seven filesystem tests are **locally blocked** by the restricted development
 
 Fixture results cover portions of INST/SCOPE/NEG/PRIV/FAIL/SAFE requirements, not pinned real-tool installs across both desktop labs. All 33 original scanner acceptance rows remain NOT RUN as end-to-end lab scenarios. Check public status for the exact hosted CI result/commit.
 
-PATH scope validation fails before any collection. Errors name a missing/oversized PATH, a one-based invalid entry index, or the 32 distinct root/selector limit without echoing entries. Empty PATH segments (including a trailing or doubled semicolon) are ignored. An empty-only PATH with no explicit root is rejected; an empty PATH is allowed when explicit valid roots remain; unresolved variables and nonempty relative/network/device/drive-root paths are rejected, using their original one-based PATH position. Select explicit roots for long or mixed PATHs; no nonempty invalid entries are silently skipped. Equivalent lexical separators/trailing separators are deduplicated before counting the limit, without resolving links.
+PATH scope validation fails before any collection. Errors name a missing/oversized PATH, a one-based invalid entry index, or the 32 distinct root/selector limit without echoing entries. Empty PATH segments (including a trailing or doubled semicolon) are ignored. An empty-only PATH with no explicit root is rejected; an empty PATH is allowed when explicit valid roots remain; unresolved variables and nonempty relative/network/device/drive-root paths are rejected, using their original one-based PATH position. Select explicit roots for long or mixed PATHs; no nonempty invalid entries are silently skipped. Only [`join`](m5-plan.md#m55-rules) skips them, and takes the last 32 folders of a longer PATH. Equivalent lexical separators/trailing separators are deduplicated before counting the limit, without resolving links.
 
 Windows CLI roots and PATH entries use the same expression check. Resolve
 environment references before invoking the scanner. It rejects a nonempty

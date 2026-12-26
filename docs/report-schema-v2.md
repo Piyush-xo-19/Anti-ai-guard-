@@ -50,7 +50,7 @@ silently rename them; the published golden test guards the representative output
 | process state | `AliveAtSnapshot`, `ExitedDuringEnrichment` |
 | collector | `InstallationInventory`, `ProcessSnapshot`, `RuntimeEvents` (outside milestone) |
 | collector state | `Inspected`, `Partial`, `Unavailable`, `NotRequested`, `OutsideMilestone` |
-| scope kind | `InstallationRoot`, `CurrentSessionProcesses` |
+| scope kind | `InstallationRoot`, `AllSessionProcesses` |
 | os | `Windows10`, `Windows11`, `WindowsServer`, `Linux`, `Unknown` |
 | architecture | `X64`, `Arm64`, `X86`, `Unknown` |
 | inspection_mode | `StandardUser`, `ElevatedDiagnostic`, `Unknown` |
@@ -134,3 +134,12 @@ and `policy-a-diagnostic-v2`. The new policy asks for a review of a running chat
 local AI runtime. The old one took no action for a local runtime. The schema version stays
 2, because no field, action or eligibility value changed. The synthetic examples differ
 only in these three version strings.
+
+## Every Windows session (2026-12-26)
+
+Process scans and the monitor cover every Windows session, no longer only the current one.
+Reports say so with the scope kind `AllSessionProcesses`, the label
+`all-sessions-known-native-name-selectors` and `process-basename-indicators-v3`. The old
+scope kind `CurrentSessionProcesses` keeps its meaning and is no longer written. The schema
+version stays 2, because no field, action or eligibility value changed. The synthetic
+examples differ only in these texts.

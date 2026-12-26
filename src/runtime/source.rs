@@ -1,4 +1,5 @@
-//! Experimental current-session WMI source. Unknown loss visibility is explicit.
+//! Where process events come from, and the experimental WMI source.
+//! The WMI source cannot tell what it missed; `etw` can.
 use super::{Loss, LossReporting, ProcessEvent, SourceError};
 #[cfg(any(windows, test))]
 use super::{ProcessEventKind, ReceiptId};
@@ -9,6 +10,11 @@ pub trait EventSource {
     /// Confirm subscription acceptance. Successful delivery still needs lab evidence.
     fn start(&mut self, remaining: Duration) -> Result<LossReporting, SourceError>;
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError>;
+    /// Findings that the events themselves carry, taken after each poll: a known
+    /// program that started is reported even if it ends before the next scan.
+    fn take_signals(&mut self) -> Vec<crate::session::Signal> {
+        Vec::new()
+    }
     fn snapshot(
         &mut self,
         cancelled: &std::sync::atomic::AtomicBool,
@@ -26,10 +32,56 @@ pub trait EventSource {
     }
 }
 
+/// Windows time, in 100 ns steps since 1601, as wall time.
 #[cfg(any(windows, test))]
-fn wall_time(filetime: u64) -> Option<std::time::SystemTime> {
-    let value = filetime.checked_sub(116444736000000000)?;
-    std::time::UNIX_EPOCH.checked_add(Duration::from_nanos(value.checked_mul(100)?))
+pub(super) fn wall_time(filetime: u64) -> Option<std::time::SystemTime> {
+    let since = filetime.checked_sub(116444736000000000)?;
+    std::time::UNIX_EPOCH.checked_add(Duration::from_nanos(since.checked_mul(100)?))
+}
+
+/// The process scan behind a baseline or a rescan.
+#[cfg(windows)]
+pub(super) fn scan(
+    cancelled: &std::sync::atomic::AtomicBool,
+) -> Result<crate::scan::ScanResult, SourceError> {
+    crate::scan::run(
+        crate::ScanOptions {
+            roots: Vec::new(),
+            include_path: false,
+            processes: true,
+            format: crate::OutputFormat::Json,
+            consent: true,
+        },
+        None,
+        cancelled,
+    )
+    .map_err(|_| SourceError::Failed)
+}
+
+/// The processes of the known tools that a scan saw.
+#[cfg(windows)]
+pub(super) fn processes(scan: &crate::scan::ScanResult) -> Vec<ProcessInstance> {
+    let observations = scan.diagnostic.snapshot.observations.iter();
+    let processes = observations.filter_map(|observation| match &observation.kind {
+        crate::model::ObservationKind::Process { instance, .. } => Some(instance.clone()),
+        _ => None,
+    });
+    processes.collect()
+}
+
+/// Why a scan may have missed a program, if it may have. A detail that is missing about a
+/// program it found is no reason: the program is reported all the same.
+#[cfg(windows)]
+pub(super) fn finished(scan: &crate::scan::ScanResult) -> Result<(), SourceError> {
+    use crate::model::GapReason;
+    let coverage = &scan.diagnostic.snapshot.coverage;
+    if scan.processes_complete {
+        Ok(())
+    } else if (coverage.iter()).any(|entry| entry.gaps.contains(&GapReason::AccessDenied)) {
+        Err(SourceError::AccessDenied)
+    } else {
+        Err(SourceError::Failed)
+    }
 }
 
 #[cfg(any(windows, test))]
@@ -60,11 +112,10 @@ fn parse_line(line: &str, receipt: &mut u64) -> Result<ProcessEvent, SourceError
         return Err(SourceError::Failed);
     }
     *receipt = receipt.checked_add(1).ok_or(SourceError::Failed)?;
-    let observed_at = wall_time(stamp);
     Ok(ProcessEvent {
         receipt: ReceiptId(*receipt),
         kind,
-        observed_at,
+        observed_at: wall_time(stamp),
         // WMI event time is not a process creation identity.
         instance: ProcessInstance {
             boot_id: None,
@@ -87,7 +138,7 @@ mod windows {
     use std::thread::JoinHandle;
     use std::time::{Instant, SystemTime};
 
-    /// Stops of other sessions never find a start, so only the newest few wait.
+    /// Stops of other programs never find a start, so only the newest few wait.
     const MAX_EARLY_STOPS: usize = 64;
 
     pub struct WmiSource {
@@ -96,8 +147,8 @@ mod windows {
         input: Option<Receiver<String>>,
         loss: Arc<OnceLock<Loss>>,
         receipt: u64,
-        /// Known programs of this session by PID, with the time each was first seen to
-        /// run. A stop does not say which session it is from.
+        /// Known programs by PID, with the time each was first seen to run. A stop has only
+        /// the first letters of a name, so it can be another program's.
         running: HashMap<u32, Option<SystemTime>>,
         /// Stops without such a program. Starts and stops wait in separate queues, so a
         /// stop can be read before its own start.
@@ -130,7 +181,7 @@ mod windows {
     }
 
     impl WmiSource {
-        /// Passes on what belongs to this session.
+        /// Passes on what belongs to a known program.
         fn admit(&mut self, event: ProcessEvent) -> Option<ProcessEvent> {
             let (pid, at) = (event.instance.pid, event.observed_at);
             match event.kind {
@@ -155,7 +206,7 @@ mod windows {
                         self.running.remove(&pid);
                         Some(event)
                     }
-                    // An earlier holder of the PID, for example in another session.
+                    // An earlier holder of the PID.
                     Some(_) => None,
                     None => {
                         if self.early.len() == MAX_EARLY_STOPS {
@@ -289,7 +340,8 @@ mod windows {
                 read_helper(BufReader::new(stdout), send, &loss)
             }));
             self.input = Some(receive);
-            let until = Instant::now() + remaining.min(Duration::from_secs(8));
+            // On a busy computer, starting PowerShell alone can take seconds.
+            let until = Instant::now() + remaining.min(Duration::from_secs(30));
             while Instant::now() < until {
                 if let Some(line) = self.line(Duration::from_millis(50))? {
                     return match line.as_str() {
@@ -317,47 +369,16 @@ mod windows {
             &mut self,
             cancelled: &AtomicBool,
         ) -> Result<Vec<ProcessInstance>, SourceError> {
-            let result = crate::scan::run(
-                crate::ScanOptions {
-                    roots: Vec::new(),
-                    include_path: false,
-                    processes: true,
-                    format: crate::OutputFormat::Json,
-                    consent: true,
-                },
-                None,
-                cancelled,
-            )
-            .map_err(|_| SourceError::Failed)?;
-            let snapshot = result.diagnostic.snapshot.clone();
+            let result = scan(cancelled)?;
+            let instances = processes(&result);
+            let finished = finished(&result);
             self.latest_scan = Some(result);
-            let instances: Vec<_> = snapshot
-                .observations
-                .into_iter()
-                .filter_map(|observation| match observation.kind {
-                    crate::model::ObservationKind::Process { instance, .. } => Some(instance),
-                    _ => None,
-                })
-                .collect();
             self.running.extend(
                 instances
                     .iter()
                     .map(|instance| (instance.pid, instance.start_time.and_then(wall_time))),
             );
-            if snapshot.execution != crate::model::ScanExecution::Finished {
-                return Err(
-                    if snapshot.coverage.iter().any(|coverage| {
-                        coverage
-                            .gaps
-                            .contains(&crate::model::GapReason::AccessDenied)
-                    }) {
-                        SourceError::AccessDenied
-                    } else {
-                        SourceError::Failed
-                    },
-                );
-            }
-            Ok(instances)
+            finished.map(|()| instances)
         }
 
         fn take_scan(&mut self) -> Option<crate::scan::ScanResult> {
@@ -474,7 +495,7 @@ mod windows {
         }
 
         #[test]
-        fn a_stop_counts_only_for_a_program_seen_in_this_session() {
+        fn a_stop_counts_only_for_a_program_that_was_seen() {
             use ProcessEventKind::{Started, Stopped};
             let mut source = WmiSource::new(true).unwrap();
             let (send, input) = mpsc::sync_channel(1);
@@ -484,7 +505,7 @@ mod windows {
                 send.send(format!("{kind} 42 {stamp}")).unwrap();
                 source.poll(Duration::ZERO).unwrap().map(|event| event.kind)
             };
-            // A stop of another session, then an older one that is read late.
+            // A stop of another program, then an older one that is read late.
             assert_eq!(read("STOP", 1), None);
             assert_eq!(read("START", 2), Some(Started));
             assert_eq!(read("STOP", 1), None);
@@ -555,6 +576,19 @@ impl EventSource for WmiSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_scan_that_may_have_missed_a_program_fails() {
+        // Cancelled before it starts, so that it looks at nothing.
+        let mut scan = scan(&std::sync::atomic::AtomicBool::new(true)).unwrap();
+        assert_eq!(finished(&scan), Err(SourceError::Failed));
+        let gaps = &mut scan.diagnostic.snapshot.coverage[0].gaps;
+        gaps.push(crate::model::GapReason::AccessDenied);
+        assert_eq!(finished(&scan), Err(SourceError::AccessDenied));
+        scan.processes_complete = true;
+        assert_eq!(finished(&scan), Ok(()));
+    }
 
     #[test]
     fn helper_errors_preserve_failure_kind_without_receipts() {

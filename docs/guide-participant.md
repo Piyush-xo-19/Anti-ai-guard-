@@ -1,0 +1,75 @@
+# Anti-AI Guard: guide for participants
+
+AI help is not allowed in this competition. This program tells the organizers when an AI
+tool runs on your laptop. You start it yourself, and you can stop it at any time.
+
+## What it does
+
+- It looks at which programs run. Everything about programs that are not AI tools is
+  dropped at once.
+- When you start it, it also looks for Codex, Claude Code and OpenCode in the folders in
+  which Windows looks for programs. The organizers see which of them are installed. That
+  alone is no problem.
+- It tells the organizers which AI tool it found and when, and whether it still works.
+  They also see for how long your laptop did not report.
+- It does not read what you type, your screen, your documents, your browser, or what a
+  program was started with.
+- It closes, blocks and changes nothing, and it installs nothing.
+
+The full list of what it reads, keeps and sends is here:
+<https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/privacy.md>
+
+## You need
+
+- Windows 11 on an Intel or AMD processor.
+- An account that can run programs as administrator. Windows tells only administrators
+  which programs start.
+- The folder with `anti-ai-guard.exe`. If you got a zip file, right-click it and choose
+  "Extract all" first.
+- A file from the organizers that is only yours. Here it is called `laptop.json`. Whoever
+  has it can report in your place, so do not pass it on.
+
+Before the day, try whether Windows lets the program run. Do steps 3 to 5 below, then type
+this and press Enter. It prints a version number.
+
+       .\anti-ai-guard.exe --version
+
+If something is missing or Windows blocks the program, tell the organizers before the day.
+Do not change your security settings for it.
+
+## Start
+
+1. Close AI tools. Look near the clock too: chat apps and Ollama can keep running there.
+   A tool that is installed and does not run is fine. If another Windows account is signed
+   in on the laptop, sign it out: its AI tools count as well.
+2. Put `laptop.json` in the folder with `anti-ai-guard.exe`.
+3. Right-click that folder and choose "Copy as path".
+4. Right-click the Start button, choose "Terminal (Admin)" and agree when Windows asks.
+5. Type `cd` and a space, press Ctrl+V, then Enter.
+6. Type this, then Enter. With `--consent` you agree to what is described above.
+
+       .\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
+
+7. Wait for "The check passed", and then for "An organizer verified your session". Keep
+   the window open.
+
+## What it tells you
+
+- "An organizer verified your session. Monitoring is on." All is well.
+- "... is running", or "A program that looks like ... is running". Close that program. If
+  you do not see it, sign out every other Windows account, or restart the laptop. If you
+  were not verified yet, press Ctrl+C and type the command again. Otherwise an organizer
+  comes to you. If it is not an AI tool, show them: a person decides, never the program.
+- "The organizers cannot be reached." Keep the window open and look at your Wi-Fi. Your
+  record stays on the laptop and is sent later.
+- "Monitoring is not working." Tell an organizer.
+
+If the window was closed or the laptop restarted, type the same command again. An
+organizer has to verify you again.
+
+## Afterwards
+
+1. Press Ctrl+C. Without that, it ends after 8 hours.
+2. If it says that part of your record has not reached the organizers, show them the
+   laptop first.
+3. Delete the folder. Nothing else was put on your laptop.

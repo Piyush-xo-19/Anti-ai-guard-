@@ -11,7 +11,7 @@ consent, process scope, a selected source and a finite duration. Its report
 describes coverage, loss and helper cleanup. Successful Windows desktop
 delivery remains an open validation task.
 
-The CLI provides help/version and consent-gated `inventory` for exact installation selectors in approved Windows roots. `serde_json` parses bounded manifests, with dependencies pinned in Cargo.lock. M2.4 supplies current-session candidate snapshots; M2.5 adds explicitly scoped combined scans and text/JSON output. Competition verification remains outside M2. See the [inventory guide](installation-inventory.md).
+The CLI provides help/version and consent-gated `inventory` for exact installation selectors in approved Windows roots. `serde_json` parses bounded manifests, with dependencies pinned in Cargo.lock. M2.4 supplies candidate snapshots of running programs; M2.5 adds explicitly scoped combined scans and text/JSON output. Competition verification remains outside M2. See the [inventory guide](installation-inventory.md).
 
 Help/version inspect no installations. Inventory reads only disclosed root/ancestor metadata and selected manifests after consent. It does not enumerate processes or collect telemetry. Invalid-argument errors deliberately do not echo raw argument values, which might contain accidentally pasted private data.
 
@@ -77,6 +77,12 @@ Run `cargo run --locked --offline --example diagnostic` for the hard-coded examp
 
 The GitHub workflow fetches locked dependencies, then runs these commands and the synthetic example through the [validation harness](../scripts/validate-windows.ps1) on `windows-2022` and `windows-2025`. [The initial M2.1 feature-commit run passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560). A hosted Windows runner does not establish detection support on Windows 10/11 desktop configurations. Check the actual workflow result for subsequent changes; local success is not a CI pass.
 
+## Build the package
+
+`./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
+program, both guides and all licenses, and starts the program from an unpacked copy. CI does
+the same with Visual C++ and keeps the zip with the run. Hand out that one.
+
 ## Local tooling and the rustup crash observed during setup
 
 The initial development environment had no Rust or Visual Studio C++ toolchain. An isolated GNU Rust installation was placed under ignored `.tools/`, without changing the system PATH. `.tools/` is optional and is never committed.
@@ -136,6 +142,11 @@ Use `processes --consent [--json]` or `scan --consent --processes [--bin-root PA
 Choose only approved roots. See the [report guide](diagnostic-reports.md),
 [monitor command](runtime-monitor.md) and [M2.6 results](validation/results.md).
 Hosted server fixtures do not establish Windows 10/11 desktop support.
+
+The organizers' screen is `organizer --database PATH [--new]`, and `enroll` with
+`--listen` lets laptops reach it; see the [M5.2](m5-plan.md#m52-rules) and
+[M5.3 rules](m5-plan.md#m53-rules). A participant runs `join` as administrator
+([M5.5 rules](m5-plan.md#m55-rules)).
 
 ## Issue maintenance checks (2026-10-30)
 

@@ -27,7 +27,7 @@ Do not treat this pilot as completion of the full matrix.
 
 ## Binding a digest to the actual process image
 
-1. Consent, current-session filtering and known native-name selection still happen
+1. Consent and known native-name selection still happen
    before enrichment. Unknown/generic interpreters are not opened for hashing.
 2. First check the selected tool family has a reviewed pin; unpinned selectors skip all image file I/O. Catalog errors remain visible. Only pinned families request QUERY_INFORMATION in addition to limited query/synchronize, with a
    limited-query fallback if denied. No VM read, write, inject, suspend or terminate

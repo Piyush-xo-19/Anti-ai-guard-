@@ -1,33 +1,51 @@
 # Anti-AI Guard
 
-The [project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf) capture the 7 December milestone plan, architecture diagrams and transfer checklist. The experimental monitor has since merged in [PR #56](https://github.com/Piyush-xo-19/Anti-ai-guard-/pull/56). See [project status](PROJECT_STATUS.md) for later changes and outstanding desktop tests.
-
 **An open-source monitoring system for programming competitions that ban AI assistance.**
 
-![Status: candidate preflight](https://img.shields.io/badge/status-candidate_preflight-amber)
+![Status: in development](https://img.shields.io/badge/status-in_development-orange)
 ![Planned platforms: Windows and Linux](https://img.shields.io/badge/planned_platforms-Windows_%7C_Linux-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Anti-AI Guard exists so participants can enjoy coding the manual way. During a competition they may use documentation, the internet, GitHub, terminals, compilers and package managers, but no AI help of any kind: no AI coding assistants, no AI chat apps and no locally running AI models. See the [no-AI competition rule](docs/decisions.md#no-ai-help-during-competitions-2026-12-20).
 
-The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
+Each participant starts the program on their own laptop and can stop it at any time. When a known AI tool runs there, the participant and the organizers are told, and an organizer goes to look. The program closes, blocks and changes nothing, and a person decides.
 
-> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. The process scan also finds common AI chat apps and local AI runtimes by [program name](docs/process-snapshots.md#known-program-names). M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. Supported live delivery, installer and dashboard remain pending.
+> **Current stage: built and tested, not released, and not used in a competition yet.**
+>
+> - One Windows program does both sides: the [check and the monitoring](docs/guide-participant.md) on a laptop and the [organizers' page](docs/guide-organizer.md), with an [encrypted connection](docs/m5-plan.md#m52-rules) between them. It finds AI tools by their [program names](docs/process-snapshots.md#known-program-names), in every Windows account.
+> - Automated tests run both sides from start to end on Windows Server, as administrator, with harmless programs under the names of AI tools. [Measured there](docs/m6-plan.md#m63-measurements), an alert usually takes about two seconds.
+> - Not done yet: a run on two computers, live monitoring on Windows 11, and a run with real AI tools. See [what is left to run](docs/m6-plan.md#m64-what-is-left-to-run).
 
-The reports use [JSON schema v2](docs/report-schema-v2.md), preserving FILETIME
-identity as a decimal string and distinguishing operational gaps from expected
-identity limitations. M3.1 has begun with Windows 11 event source access checks.
-The current standard-user account was denied the filtered WMI subscriptions
-and provider-free real-time ETW session creation.
-[M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
+## Try it on one computer
 
-M3.2 runtime contracts are merged. M3.4 adds bounded event buffering and
-baseline evidence reconciliation exercised with synthetic inputs. The elevated
-Windows 11 delivery trial is deferred.
-[M3.2 cases](docs/test-cases/m3-2.md) | [M3.4 cases](docs/test-cases/m3-4.md)
+You need the [build tools](docs/development.md#prerequisites), and no AI tool may run. In a terminal in the project folder:
+
+```powershell
+cargo build --release --locked
+cd target\release
+.\anti-ai-guard.exe enroll --new --database event.db --address 127.0.0.1:8471 --out laptop.json
+.\anti-ai-guard.exe organizer --database event.db --listen 127.0.0.1:8471
+```
+
+Open the printed address in a browser. Then join as a participant, in a second terminal in the same folder, opened as administrator:
+
+```powershell
+.\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
+```
+
+Press "Grant verification" on the page. Then start a harmless stand-in for an AI tool in a third terminal in that folder. It is a copy of this program under another name:
+
+```powershell
+Copy-Item anti-ai-guard.exe ollama.exe
+.\ollama.exe organizer --new --database other.db --port 8480
+```
+
+Both sides show the alert. Ctrl+C ends each program. The guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) describe a real event.
 
 ## Explore the project
 
+- [Guide for organizers](docs/guide-organizer.md) and [guide for participants](docs/guide-participant.md)
+- [What the program reads, keeps and sends](docs/privacy.md)
 - [Experimental monitor command and runtime report](docs/runtime-monitor.md)
 - [Current status and milestone plan](PROJECT_STATUS.md)
 - [Accepted decisions and open proposals](docs/decisions.md)
@@ -36,10 +54,12 @@ Windows 11 delivery trial is deferred.
 - [M2 closure and M3 delivery queue](docs/delivery-plan.md)
 - [M3 runtime plan](docs/m3-plan.md)
 - [M3 source research and experiment checklist](docs/m3-source-review.md)
+- [M4](docs/m4-plan.md), [M5](docs/m5-plan.md) and [M6 plan](docs/m6-plan.md)
+- [Project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf): the plan and diagrams as of 7 December 2026
 - [Build, run and test the CLI](docs/development.md)
 - [Shared contracts and synthetic diagnostic example](docs/shared-contracts.md)
 - [Bounded Windows installation inventory](docs/installation-inventory.md)
-- [Current-session process snapshots](docs/process-snapshots.md)
+- [Process snapshots](docs/process-snapshots.md)
 - [Pinned native artifact identity pilot](docs/artifact-identity.md)
 - [Guarded boot identity and limits](docs/boot-identity.md)
 - [Combined scans and text/JSON reports](docs/diagnostic-reports.md)
@@ -48,7 +68,7 @@ Windows 11 delivery trial is deferred.
 - [Test cases, current coverage and dated runs](docs/test-cases/README.md)
 - [Competition policy](#competition-policy)
 - [How it is intended to work](#how-it-is-intended-to-work)
-- [Proposed architecture](#proposed-architecture)
+- [Architecture](#architecture)
 - [Detailed v1 architecture](docs/architecture-v1.md)
 - [Windows prototype coverage](docs/coverage-matrix.md)
 - [Acceptance plan](docs/acceptance-plan.md)
@@ -87,6 +107,8 @@ Internet access, documentation, GitHub, Git, npm, pip, compilers, and traditiona
 
 ## How it is intended to work
 
+This is the whole design. Not implemented yet: signed event policies (step 2), and services, storage devices and model folders (steps 4 and 6).
+
 1. **Enroll and consent.** The participant joins an event, sees its rules and inspection scope, and explicitly accepts monitoring.
 2. **Check capabilities.** The agent checks platform support, inspection permissions, collector readiness, and policy/signature validity.
 3. **Start observation before scanning.** Runtime observation starts before the initial scan completes, reducing the admission gap.
@@ -97,22 +119,22 @@ Internet access, documentation, GitHub, Git, npm, pip, compilers, and traditiona
 
 This is **detection followed by competition-session enforcement**. It is not guaranteed operating-system execution prevention: a process may start and perform work before it is detected.
 
-## Proposed architecture
+## Architecture
 
-The endpoint is planned as a **Rust agent running in user mode**, with separate Windows and Linux collectors. A custom kernel driver is outside v1.
+The program on the laptop is a **Rust agent running in user mode**. It has collectors for Windows, and those for Linux are planned. A custom kernel driver is outside v1.
 
-The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. Standard-user inspection is the proposed first baseline, with access gaps disclosed and optional elevated diagnostics investigated separately. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
+The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. A scan works for a standard user and says what it could not see. The participant's command needs administrator rights, because Windows tells only administrators which programs start. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
 
 Read the [detailed v1 architecture draft](docs/architecture-v1.md) for module contracts, admission and runtime flows, evidence handling, verification leases, permission boundaries, recovery behavior, and decisions awaiting review.
 
 ```mermaid
 flowchart LR
-    os["Windows / Linux observations"] --> agent["Rust monitoring agent"]
-    participant["Participant application"] <-->|"Authenticated local IPC"| agent
-    agent --> local[("Local audit and offline queue")]
-    agent <-->|"Authenticated encrypted sync"| backend["Organizer backend — proposed"]
-    organizer["Organizer console — proposed"] <-->|"Review and event policy"| backend
-    backend --> records[("Event records and audit")]
+    os["Windows observations (Linux later)"] --> agent["Participant's laptop: join"]
+    agent <--> participant["Participant's window"]
+    agent --> local[("Record on the laptop")]
+    agent <-->|"Encrypted, authenticated"| backend["Organizers' computer: organizer"]
+    organizer["Organizers' page in a browser"] <-->|"Review and decisions"| backend
+    backend --> records[("The event's file")]
 ```
 
 | Component | Responsibility |
@@ -125,7 +147,7 @@ flowchart LR
 | Participant application | Present consent, findings, closure requests, notifications, and monitoring status |
 | Organizer backend and console | Manage enrollment, policy distribution, heartbeats, authoritative event records, and review |
 
-The backend is proposed as one application with a relational database; its implementation stack and first-release scope remain open. These are module boundaries, not a commitment to separate microservices.
+Both sides are one program. The organizers' side keeps an event in one SQLite file. These are module boundaries, not separate services.
 
 [Open the editable architecture draft in FigJam](https://www.figma.com/board/khHS1yqPXt0D38dX142iFe). This README remains the public entry point if access to the board is restricted.
 
@@ -139,7 +161,7 @@ The backend is proposed as one application with a relational database; its imple
 | **Suspended** | Confirmed prohibited execution or essential monitoring loss ended verified status |
 | **Under Review** | An authorized organizer is evaluating evidence and context |
 
-Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. Missing heartbeats must eventually expire organizer-facing verification; the deadline and reconnection rules still need agreement.
+Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. The organizers' page shows a laptop as silent after 30 seconds without a message, and the laptop sends what it kept once it is connected again. The page then says for how long a verified laptop was silent. What a longer silence means for the verification still needs agreement.
 
 ## Scope and privacy
 
@@ -155,6 +177,9 @@ Monitoring health and network connectivity are tracked separately from eligibili
 These are coverage goals, not a statement that all versions or installation methods are detectable. A platform and installation-variant matrix must define supported cases before implementation claims are made.
 
 ### Privacy commitments
+
+What the current program reads, keeps and sends, and how that is checked, is on the
+[privacy page](docs/privacy.md). The commitments:
 
 - Explicit participant consent and a disclosed inspection scope.
 - No keystroke capture, terminal-history collection, source-code capture, or personal-document inspection in v1.
@@ -189,13 +214,13 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M1 — Coverage and design** | Windows 11 target matrix (Windows 10 best-effort), proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
 | **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, reconciliation, recovery and runtime reports implemented. Desktop source validation remains open. |
-| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor implemented as a library. Nothing is connected to the CLI or sent yet, and [some decisions](docs/m4-plan.md#still-open) are open. |
-| **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract is implemented as a library. There is no network, screen or participant command yet. |
-| **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | Planned |
+| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
+| **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
+| **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |
 
 Windows 11 is the required first-prototype desktop platform; Windows 10 is best-effort. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
 
-The initial engineering targets are at least 95% recall for supported known-agent cases, below 2% false positives across representative benign sessions, and detection of observable prohibited launches within five seconds. **These are unmeasured targets, not achieved results.**
+The initial engineering targets are at least 95% recall for supported known-agent cases, below 2% false positives across representative benign sessions, and detection of observable prohibited launches within five seconds. **A [first measurement](docs/m6-plan.md#m63-measurements) meets them with harmless stand-ins on Windows Server. They are not measured with real tools or on Windows 11.**
 
 ## Working in small chunks
 
@@ -209,7 +234,7 @@ We will build this project incrementally:
 
 Use short-lived branches and pull requests as collaboration grows. Commit messages should explain the change, for example `docs: define process evidence rules` or `feat: add read-only package inventory`. Working features will be documented only after they exist and are validated.
 
-The implemented foundation can be built and run after installing the pinned Rust toolchain and a C compiler:
+The program can be built and run after installing the pinned Rust toolchain and a C compiler:
 
 ```powershell
 cargo fetch --locked

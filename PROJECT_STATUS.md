@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-24 (Asia/Calcutta)
+Updated: 2026-12-26 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -13,11 +13,11 @@ Updated: 2026-12-24 (Asia/Calcutta)
 - M2.1: pinned Rust CLI foundation and reproducible checks.
 - M2.2: separate installation/process observations, evidence classes, coverage and diagnostic Policy A.
 - M2.3: explicit consent and bounded bin/npm-prefix/PATH inventory, no-reparse/sharing guards, minimized output, candidate-only identity.
-- M2.4: current-session known native process-name candidates, limited metadata queries, PID/image races and weak same-location installation linkage. Missing boot identity stays a gap.
+- M2.4: known native process-name candidates (since M6.5 in every Windows session), limited metadata queries, PID/image races and weak same-location installation linkage. Missing boot identity stays a gap.
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store exists as a library (M5.1). A server, installer and dashboard remain planned. Installed inventory never proves execution, and eligibility stays NotIssued.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4) and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -27,9 +27,9 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
 | M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
-| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI, and nothing is sent. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
-| M5: organizer workflow | Started 2026-12-24: [M5.1 organizers' store and rules](docs/m5-plan.md) implemented with synthetic tests; no network, screen or participant command yet | Encrypted connection and enrollment, organizer screen, a live event source that reports losses, and the participant command |
-| M6: controlled validation | Not started | Broader release/platform/performance evidence |
+| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests, and used by the participant's command of M5. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
+| M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.2 connection and enrollment, M5.3 screen, M5.4 live events and M5.5 participant command](docs/m5-plan.md), implemented with tests | A two-computer run |
+| M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides, M6.3 measurements and M6.5 every Windows account](docs/m6-plan.md) implemented | The runs on real computers |
 
 Linux remains a later v1 target. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 
@@ -52,9 +52,13 @@ does not establish coverage of the whole Windows session.
 | Local available checks | Windows 11 build 26200, X64 compiled target, StandardUser, Rust 1.99.1 GNU | Format/lint/build and 57 selected tests passed; one helper ignored |
 | Historical local restrictions (2026-10-30) | [Validation review](docs/validation/README.md) | Restricted filesystem checks and direct harness invocation blocked then; see the 2026-11-01 fixture rerun below |
 
-The ignored local tracker is optional maintainer context. All contributor-facing decisions, plans, commands and remaining gates are public. The desktop scenarios are not complete across variants; partial real-artifact subcases are recorded separately from synthetic fixtures. No recall/false-positive/runtime-latency target has been achieved.
+The ignored local tracker is optional maintainer context. All contributor-facing decisions, plans, commands and remaining gates are public. The desktop scenarios are not complete across variants; partial real-artifact subcases are recorded separately from synthetic fixtures. The recall, false-positive and launch-latency targets are met only with stand-ins on Windows Server ([M6.3](docs/m6-plan.md#m63-measurements)), not with real tools or on Windows 11.
 
 ## Next work
+
+Next are the [runs on real computers](docs/m6-plan.md#m64-what-is-left-to-run) (M6.4), which
+include the open desktop cases of M2 and M3. The rest of this section is the state of those
+two milestones.
 
 The [complete handoff](docs/handoff/PROJECT-HANDOFF.md) covers every milestone,
 the v1 scope, future-version proposals and the existing architecture diagrams.

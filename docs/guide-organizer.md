@@ -1,0 +1,105 @@
+# Anti-AI Guard: guide for organizers
+
+The program shows you on whose laptop an AI tool runs. It decides nothing: a person goes
+to the laptop, looks, and decides.
+
+No competition has used it yet. Try all of this with two computers before the day.
+
+## What it does not see
+
+- AI websites in a browser. Block them on the venue's network, through DNS. A phone
+  hotspot or a VPN still gets around that.
+- AI features inside other programs, such as a code editor.
+- AI tools that are not on its list:
+  <https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/process-snapshots.md>
+- A tool under another name, and a participant who hides one with administrator rights.
+- Phones, other computers, virtual machines and WSL.
+
+So you still need people in the room.
+
+## You need
+
+- One Windows 11 computer for the organizers. It stays on during the event.
+- A network on which the laptops can reach that computer. Many guest networks prevent
+  this.
+- An address for that computer that stays the same. It is written into every join file.
+- The folder with `anti-ai-guard.exe`.
+
+## Before the day
+
+1. Open a terminal in the folder with `anti-ai-guard.exe`. `ipconfig` shows the
+   computer's address as "IPv4 Address". The commands here use 192.168.1.5.
+2. Enroll the first participant. `--new` starts the event's file, `event.db`.
+
+       .\anti-ai-guard.exe enroll --new --database event.db --address 192.168.1.5:8471 --out laptop-01.json
+
+3. Enroll everyone else without `--new`, each with a file name of their own.
+
+       .\anti-ai-guard.exe enroll --database event.db --address 192.168.1.5:8471 --out laptop-02.json
+
+4. Each time it prints an ID. Write down who gets which file and ID: the program knows no
+   names.
+5. Give each participant the program, the guide for participants, and only their own join
+   file. Never pass on `event.db`: it holds everyone's secrets.
+6. Ask them to try the program at home, as their guide says. It is not signed, and on some
+   laptops Windows blocks such programs. Plan another way to check those laptops.
+7. Tell them how long you will keep the data.
+
+## On the day
+
+1. Start the organizer. When Windows asks, allow it on private networks only. The event's
+   network must be set to "Private" in the Windows network settings of this computer.
+
+       .\anti-ai-guard.exe organizer --database event.db --listen 192.168.1.5:8471
+
+2. Open the printed address in a browser on this computer. Do not show the address to
+   anyone: whoever has it can decide here.
+3. A participant who is ready appears as "Not verified" with "Preflight passed". Look at
+   their table: a red line is an earlier alert. If all is well, press "Grant
+   verification".
+4. Keep the page in view. Those who need someone are at the top, with a red border.
+   Laptops that were silent for a while come next.
+
+## What you see, and what to do
+
+- "Verified (reporting)": all is well.
+- "Verified (silent)": no message for 30 seconds. The laptop sleeps, has no network, or
+  the program was stopped. Go and look.
+- "Action required" or "Suspended": go and look. The top line of the table says why:
+  - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
+    name of one. A name alone proves nothing. "(10 processes)" is usually one app that was
+    started once. If you do not see the tool, it may run in another Windows account that is
+    signed in on the laptop, or without a window.
+  - "Monitoring unavailable": the program could not watch. Often it was not started as
+    administrator.
+- "Not verified" with "Participant stopped": they stopped the program.
+- "Installed: claude-code" in the table: that AI tool is on the laptop, but none ran during
+  the check. This is only information. The program looks for Codex, Claude Code and OpenCode,
+  and not in every folder, so a laptop without this line can still have AI tools.
+- "An alert is still waiting for a decision": the red lines in the table say what happened.
+  Stopping or restarting the program does not settle an alert. Your decision does: for
+  someone who is "Not verified" now, that is "Grant verification" after a new check. Someone
+  who left stays in the list, so at the end of the event everyone is in it.
+- "The laptop was silent for 20 minutes in total while it was verified": ask where it was.
+  On a phone hotspot, for example, AI websites are not blocked. If every laptop says the
+  same, your own computer slept or the network was down.
+- A red sentence about missing or changed records: the record cannot be trusted. Go and
+  look.
+
+To settle a case, press "Open a review" and look at the laptop. If all is well, press
+"Reinstate". The participant then presses Ctrl+C and types the same command again, and you
+press "Grant verification" again.
+
+To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
+start it again. The laptops connect again by themselves. The page has a new address.
+
+Always go on with the same `event.db`. An older copy misses later reports and decisions.
+
+## Afterwards
+
+Stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
+the join files. Keep it as long as someone can question a result. Then delete it, the
+join files and your list of names.
+
+The program itself is only its folder. Windows also remembers that you allowed it on the
+network. You can undo that under "Allow an app through Windows Firewall".

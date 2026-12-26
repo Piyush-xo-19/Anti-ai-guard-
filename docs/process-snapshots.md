@@ -1,4 +1,4 @@
-# M2.4: bounded current-session process snapshots
+# M2.4: bounded process snapshots
 
 The maintainer authorized M2.4/M2.5/M2.6 on 2026-10-29. This collector uses the current Windows token without elevation and preserves the diagnostic boundary. The 2026-11-01 [pinned native pilot](artifact-identity.md) adds corroborated identity for reviewed artifacts (four pins as of 2026-11-02); all unpinned variants remain candidates.
 
@@ -6,13 +6,15 @@ The maintainer authorized M2.4/M2.5/M2.6 on 2026-10-29. This collector uses the 
 .\target\debug\anti-ai-guard.exe processes --consent
 ```
 
-Help requires no consent; collection does. The Windows Toolhelp process snapshot supplies PIDs and executable basenames transiently. Only programs with a [known name](#known-program-names) are considered for enrichment. Session membership filters candidates to the current Windows session. Generic Node, Python, package managers, shells and arbitrary substrings are not findings.
+Help requires no consent; collection does. The Windows Toolhelp process snapshot supplies PIDs and executable basenames transiently. Only programs with a [known name](#known-program-names) are considered for enrichment. Since 2026-12-26 the programs of every Windows session count, no longer only those of the current one. Generic Node, Python, package managers, shells and arbitrary substrings are not findings.
 
-Handles request read-only `PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` for image binding, falling back to limited query/synchronize when denied. Creation time, full executable image location and zero-time exit-state checks use the same owned handle. There are no command-line, environment, process-memory, module, terminal-history or source-code queries. No terminate, suspend, injection or memory-write API is used. All handles are non-inherited and closed by RAII. [Toolhelp snapshot](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-createtoolhelp32snapshot), [process entry layout](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32w), [creation time](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes), [image query](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)
+Handles request read-only `PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` for image binding, falling back to limited query/synchronize when denied. Creation time, full executable image location, exit code and zero-time exit-state checks use the same owned handle. There are no command-line, environment, process-memory, module, terminal-history or source-code queries. No terminate, suspend, injection or memory-write API is used. All handles are non-inherited and closed by RAII. [Toolhelp snapshot](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-createtoolhelp32snapshot), [process entry layout](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32w), [creation time](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes), [image query](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew), [exit code](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess)
+
+A program that Windows does not let the scan open, which is usual for one of another account even as administrator, is no gap. It is a candidate by its name, with the creation time from `NtQuerySystemInformation` (class 5), the list of all programs. Microsoft does not document where the time is in that list, so a test compares it with `GetProcessTimes`. The debug privilege, which would open such programs, is never enabled.
 
 Full image paths are used transiently, then discarded. An optional link to an installation indicator means only the same declared executable location in this report. It is not artifact identity, package-entry-point proof or permission to upgrade identity. No artifact-hash cache exists to reuse stale path hashes.
 
-The pre-snapshot checkpoint uses GetSystemTimePreciseAsFileTime to avoid coarse-clock false races. Creation after that checkpoint or an image basename differing from its snapshot entry yields `ProcessIdentityChanged`; that row cannot inherit the old snapshot identity. Access denied, exiting processes, unavailable start identity and enumeration failures remain distinct gaps. These conservative checks may also reject a genuine process launched in the capture window; they do not claim perfect snapshot atomicity.
+The pre-snapshot checkpoint uses GetSystemTimePreciseAsFileTime to avoid coarse-clock false races. An image basename differing from its snapshot entry, or creation after that checkpoint while the image cannot be read, yields `ProcessIdentityChanged`; that row cannot inherit the old snapshot identity. A process launched in the capture window whose own image has the known name is reported with its own creation time. Access denied, exiting processes, unavailable start identity and enumeration failures remain distinct gaps. While a process ends, Windows refuses questions about it as if rights were missing; once it has an exit code, only `ProcessExited` is reported for it. These checks do not claim perfect snapshot atomicity.
 
 Defaults bound enumeration to 4096 rows, findings to 512 and elapsed time to two cooperative seconds. Library hard bounds are 16384 rows, 512 findings and ten seconds. Native snapshot construction and synchronous OS calls are not hard time-limited. Cancellation and limits prevent further queries and remain explicit in execution/coverage status. Linux is unsupported.
 
@@ -29,9 +31,19 @@ its actual error without inventing a boot-capability verdict.
 
 Exit 0 means requested name selectors were inspected without gaps, never a clean device. Exit 3 means partial/failed/cancelled coverage. Missing consent/invalid arguments return 2 before snapshot creation. Report integration is M2.5; continuous launch events remain M3.
 
-Provider-driven tests cover consent/cancellation/budgets before capture, current-session filtering, interpreter negatives, capture failure, denied/exited/changed metadata, PID/image races and weak installation linkage. The native integration fixtures launch copies of their own test binary under the names of known tools, pass a fake secret argument and verify candidate classification plus omission of arguments/paths. They never launch a real assistant. Exact test results are recorded in public status and validation evidence; fixture passes do not validate pinned real assistant artifacts or both Windows desktop labs.
+Provider-driven tests cover consent/cancellation/budgets before capture, interpreter negatives, capture failure, denied/exited/changed metadata, PID/image races and weak installation linkage. The native integration fixtures launch copies of their own test binary under the names of known tools, pass a fake secret argument and verify candidate classification plus omission of arguments/paths. One copy closes itself to everyone, and in CI one runs in another Windows session. They never launch a real assistant. Exact test results are recorded in public status and validation evidence; fixture passes do not validate pinned real assistant artifacts or both Windows desktop labs.
 
 Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-identity.md), never a path hash alone. A pinned live instance may receive a diagnostic closure-and-rescan suggestion; unpinned/ambiguous evidence remains under review. All eligibility stays NotIssued. Default process fixtures are self-built; the separate real-artifact lab is opt-in and deliberately paused for deterministic image observation.
+
+## Complete scans
+
+A scan is complete if it read Windows' whole list and skipped no
+[known name](#known-program-names) in it, except for programs that had ended. Only a scan
+that is not complete fails the check before an event and counts as a gap of the watch.
+
+A detail that is missing about a tool does not make a scan incomplete, for example because
+the tool runs from a USB stick or a network drive. The tool is reported all the same, and
+the report still lists the missing detail as a gap. The same goes for a missing boot token.
 
 ## Known program names
 

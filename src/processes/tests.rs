@@ -4,14 +4,13 @@ use std::collections::VecDeque;
 struct Fake {
     rows: VecDeque<Row>,
     captures: usize,
-    sessions: usize,
     queries: usize,
     cancel_on_next: Option<std::sync::Arc<AtomicBool>>,
-    cancel_on_session: Option<std::sync::Arc<AtomicBool>>,
     failure: Option<GapReason>,
     metadata_failure: Option<GapReason>,
     start: Option<u64>,
     image: Option<PathBuf>,
+    gaps: Vec<GapReason>,
     exited: bool,
     boot_id: Option<String>,
 }
@@ -33,10 +32,8 @@ impl Fake {
                 },
             ]),
             captures: 0,
-            sessions: 0,
             queries: 0,
             cancel_on_next: None,
-            cancel_on_session: None,
             failure: None,
             metadata_failure: None,
             start: Some(10),
@@ -45,6 +42,7 @@ impl Fake {
             } else {
                 "/fixture/codex.exe"
             })),
+            gaps: vec![],
             exited: false,
             boot_id: None,
         }
@@ -59,7 +57,6 @@ impl Provider for Fake {
             Ok(Context {
                 checkpoint: 1000,
                 boot_id: self.boot_id.clone(),
-                session: 7,
             })
         }
     }
@@ -68,13 +65,6 @@ impl Provider for Fake {
             cancel.store(true, Ordering::Relaxed);
         }
         Ok(self.rows.pop_front())
-    }
-    fn session(&mut self, pid: u32) -> Result<u32, GapReason> {
-        self.sessions += 1;
-        if let Some(cancel) = &self.cancel_on_session {
-            cancel.store(true, Ordering::Relaxed);
-        }
-        Ok(if pid == 2 { 8 } else { 7 })
     }
     fn metadata(
         &mut self,
@@ -94,7 +84,7 @@ impl Provider for Fake {
             } else {
                 ProcessState::AliveAtSnapshot
             },
-            gaps: vec![],
+            gaps: self.gaps.clone(),
         })
     }
 }
@@ -111,23 +101,16 @@ fn run(fake: &mut Fake) -> ProcessResult {
 }
 
 #[test]
-fn cancellation_during_enumeration_and_session_stops_further_queries() {
-    for during_session in [true, false] {
-        let flag = std::sync::Arc::new(AtomicBool::new(false));
-        let mut fake = Fake::new();
-        if during_session {
-            fake.cancel_on_session = Some(flag.clone());
-        } else {
-            fake.cancel_on_next = Some(flag.clone());
-        }
-        let result = collect_with(&request(Limits::default()), &flag, None, &mut fake);
-        assert_eq!(result.execution, ScanExecution::Cancelled);
-        assert!(result.coverage.gaps.contains(&GapReason::Cancelled));
-        assert_eq!(fake.sessions, usize::from(during_session));
-        assert_eq!(fake.queries, 0);
-        assert_eq!(result.queried, 0);
-        assert!(result.findings.is_empty());
-    }
+fn cancellation_during_enumeration_stops_further_queries() {
+    let flag = std::sync::Arc::new(AtomicBool::new(false));
+    let mut fake = Fake::new();
+    fake.cancel_on_next = Some(flag.clone());
+    let result = collect_with(&request(Limits::default()), &flag, None, &mut fake);
+    assert_eq!(result.execution, ScanExecution::Cancelled);
+    assert!(result.coverage.gaps.contains(&GapReason::Cancelled));
+    assert_eq!(fake.queries, 0);
+    assert_eq!(result.queried, 0);
+    assert!(result.findings.is_empty());
 }
 
 #[test]
@@ -163,10 +146,6 @@ fn cancellation_during_enrichment_stops_before_the_next_candidate() {
             self.inner.next()
         }
 
-        fn session(&mut self, pid: u32) -> Result<u32, GapReason> {
-            self.inner.session(pid)
-        }
-
         fn metadata(
             &mut self,
             pid: u32,
@@ -181,7 +160,6 @@ fn cancellation_during_enrichment_stops_before_the_next_candidate() {
     let cancelled = AtomicBool::new(false);
     let mut inner = Fake::new();
     inner.boot_id = Some("fixture.boot".into());
-    inner.rows[1].pid = 4; // A second in-session candidate.
     let mut provider = CancellingProvider {
         inner,
         cancelled: &cancelled,
@@ -229,12 +207,12 @@ fn consent_cancel_and_zero_budgets_precede_native_capture() {
 }
 
 #[test]
-fn current_session_candidates_do_not_flag_interpreters_or_other_sessions() {
+fn known_programs_are_candidates_and_interpreters_are_not() {
     let mut fake = Fake::new();
+    fake.image = None;
     let result = run(&mut fake);
-    assert_eq!(result.findings.len(), 1);
-    assert_eq!(fake.queries, 1);
-    assert_eq!(result.skipped_other_sessions, 1);
+    assert_eq!(result.findings.len(), 2);
+    assert_eq!(fake.queries, 2);
     assert_eq!(
         result.findings[0].observation.identity.class,
         EvidenceClass::Candidate
@@ -384,7 +362,7 @@ fn exited_denied_and_changed_processes_remain_distinct() {
         let result = run(&mut fake);
         assert!(result.coverage.gaps.contains(&reason));
         if reason == GapReason::AccessDenied {
-            assert_eq!(result.findings.len(), 1);
+            assert_eq!(result.findings.len(), 2);
             assert!(result
                 .coverage
                 .gaps
@@ -403,9 +381,34 @@ fn exited_denied_and_changed_processes_remain_distinct() {
 }
 
 #[test]
+fn a_scan_is_incomplete_only_if_it_may_have_missed_a_program() {
+    use GapReason::*;
+    let complete = |change: &dyn Fn(&mut Fake)| {
+        let mut fake = Fake::new();
+        fake.rows.truncate(1);
+        change(&mut fake);
+        run(&mut fake).complete
+    };
+    // The boot token is always missing here. This is a tool that runs from a USB stick.
+    assert!(complete(&|fake| fake.gaps = vec![Unsupported]));
+    for reason in [AccessDenied, CollectorFailed, ProcessExited] {
+        assert!(complete(&|fake| fake.metadata_failure = Some(reason)));
+    }
+    assert!(!complete(
+        &|fake| fake.metadata_failure = Some(ProcessIdentityChanged)
+    ));
+    assert!(!complete(
+        &|fake| fake.image = Some("replacement.exe".into())
+    ));
+    assert!(!complete(&|fake| fake.rows[0].pid = 0));
+    assert!(!complete(&|fake| fake.failure = Some(AccessDenied)));
+}
+
+#[test]
 fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
     let mut newer = Fake::new();
     newer.start = Some(1001);
+    newer.image = None;
     let mut replaced = Fake::new();
     replaced.image = Some(PathBuf::from("replacement.exe"));
     let mut malformed = Fake::new();
@@ -418,6 +421,20 @@ fn pid_reuse_and_image_races_cannot_reuse_snapshot_identity() {
             .gaps
             .contains(&GapReason::ProcessIdentityChanged));
     }
+}
+
+#[test]
+fn a_known_program_that_starts_during_the_scan_is_found() {
+    let mut fake = Fake::new();
+    fake.rows.truncate(1);
+    fake.boot_id = Some("fixture.boot".into());
+    fake.start = Some(1001);
+    let result = run(&mut fake);
+    assert_eq!(result.coverage.gaps, vec![]);
+    let ObservationKind::Process { instance, .. } = &result.findings[0].observation.kind else {
+        panic!("expected a program");
+    };
+    assert_eq!(instance.start_time, Some(1001));
 }
 
 #[test]
@@ -521,6 +538,7 @@ fn exact_entry_and_candidate_limits_do_not_claim_truncation() {
                 result.coverage.gaps.contains(&GapReason::BudgetExceeded),
                 extra
             );
+            assert_eq!(result.complete, !extra);
             assert_eq!(result.enumerated, 1);
             assert_eq!(result.queried, 1);
         }

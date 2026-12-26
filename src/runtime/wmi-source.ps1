@@ -14,7 +14,6 @@ if (-not $env:GUARD_WMI_NAMES) { exit 2 }
 $names = $env:GUARD_WMI_NAMES.Split('|')
 $seconds = 0
 if (-not [int]::TryParse($env:GUARD_WMI_SECONDS, [ref]$seconds) -or $seconds -lt 1 -or $seconds -gt 3600) { exit 2 }
-$session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $scope = [System.Management.ManagementScope]::new('\\.\root\cimv2')
 $watchers = [Collections.Generic.List[System.Management.ManagementEventWatcher]]::new()
 $startup = [Collections.Generic.List[string]]::new()
@@ -25,8 +24,6 @@ function Read-One($watcher, $tag) {
     try {
         $item = $watcher.WaitForNextEvent()
         try {
-            $from = [uint32]$item['SessionID']
-            if ($from -ne $session -and ($tag -eq 'START' -or $from -ne 0)) { throw 'Source scope mismatch' }
             $pidValue = [uint32]$item['ProcessID']
             $stamp = [uint64]$item['TIME_CREATED']
             return "$tag $pidValue $stamp"
@@ -40,15 +37,15 @@ try {
     $scope.Connect()
     foreach ($tag in 'START', 'STOP') {
         $known = $names
-        $source = "Win32_ProcessStartTrace WHERE SessionID = $session"
+        $source = 'Win32_ProcessStartTrace'
         if ($tag -eq 'STOP') {
-            # Windows reports a stop with session 0 and only 14 characters of the name, so
-            # stops from other sessions arrive too. The reader of this output drops those.
+            # Windows reports a stop with only 14 characters of the name, so stops of other
+            # programs can arrive too. The reader of this output drops those.
             $known = $names | ForEach-Object { $_.Substring(0, [Math]::Min(14, $_.Length)) }
-            $source = "Win32_ProcessStopTrace WHERE (SessionID = $session OR SessionID = 0)"
+            $source = 'Win32_ProcessStopTrace'
         }
         $known = ($known | ForEach-Object { "ProcessName = '$_'" }) -join ' OR '
-        $query = "SELECT ProcessID, SessionID, TIME_CREATED FROM $source AND ($known)"
+        $query = "SELECT ProcessID, TIME_CREATED FROM $source WHERE $known"
         $options = [System.Management.EventWatcherOptions]::new()
         $options.BlockSize = 1
         $options.Timeout = [TimeSpan]::FromMilliseconds(100)
