@@ -37,7 +37,7 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | ID | Area | Current decision / proposal | What remains |
 | --- | --- | --- | --- |
 | V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
-| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; decide whether regular scans without live events are enough for a [verified session](m4-plan.md#still-open) |
+| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; a verified session needs [live events](#m5-starts-with-live-events-and-two-computers-2026-12-24), and with them administrator rights |
 | V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
@@ -324,6 +324,22 @@ list was ever used, in the diagnostic report.
   starts before the first scan, and what it noticed meanwhile is read after that scan. Every
   event and every scan names the tools that it finds.
 - **Effect.** The runtime report has version 2, without `evidence_records`.
+
+## One source of live events (2026-12-27)
+
+The diagnostic `monitor` command still used the first event source of December: Windows
+Management Instrumentation (WMI), read by a hidden PowerShell program. `join` has used
+Windows event tracing since M5.4.
+
+- **Problem.** The WMI source could not tell what it missed, so no report of `monitor` was
+  ever complete, and `monitor` said nothing about what `join` relies on. Starting
+  PowerShell took seconds, in CI sometimes so many that the test failed.
+- **Decision.** `monitor` uses the source of `join`. The WMI source with its script, the
+  option `--source`, the state "cannot tell what it missed" and the two experiments of M3.1
+  are deleted. Commit `c5af71f` still has them.
+- **Effect.** A run of `monitor` can be complete, and the program starts no other program
+  any more. Both commands use the same trace, so only one of them can watch a computer at a
+  time. `monitor` needs administrator rights. Without them Windows refused WMI too.
 
 ## No AI help during competitions (2026-12-20)
 

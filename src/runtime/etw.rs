@@ -1,5 +1,5 @@
-//! Live process events from Windows event tracing. Unlike the WMI source it learns when
-//! events were lost, so a session can stay verified. It needs administrator rights.
+//! Live process events from Windows event tracing. It learns when events were lost. Until
+//! then a session can stay verified. It needs administrator rights.
 //!
 //! An administrator can still stop or change the trace. A stopped session is noticed;
 //! not every kind of tampering is.
@@ -46,7 +46,7 @@ mod windows {
     use crate::model::ProcessInstance;
     use crate::processes::NAME_RULE_ID;
     use crate::runtime::source::{self, EventSource};
-    use crate::runtime::{Loss, LossReporting, ProcessEvent, SourceError};
+    use crate::runtime::{Loss, ProcessEvent, SourceError};
     use crate::scan::ScanResult;
     use crate::session::Signal;
     use std::ffi::c_void;
@@ -59,7 +59,7 @@ mod windows {
     /// The session's name in Windows. A second monitor takes it over.
     const SESSION: &str = "Anti-AI Guard process events";
 
-    type Callback = unsafe extern "C" fn(*mut c_void, i32, u32, u64, i64, u32, *const u16, u32);
+    type Callback = unsafe extern "C" fn(*mut c_void, i32, u32, u64, u32, *const u16, u32);
 
     // etw.c, compiled by build.rs.
     unsafe extern "C" {
@@ -86,7 +86,6 @@ mod windows {
         tool: Option<&'static str>,
         pid: u32,
         created: u64,
-        stamp: i64,
     }
 
     /// What the callback works with, on the consumer thread.
@@ -103,7 +102,6 @@ mod windows {
         kind: i32,
         pid: u32,
         created: u64,
-        stamp: i64,
         session: u32,
         image: *const u16,
         units: u32,
@@ -135,7 +133,6 @@ mod windows {
             tool,
             pid,
             created,
-            stamp,
         };
         if context.send.try_send(raw).is_err() {
             let _ = context.loss.set(Loss::QueueOverflow);
@@ -196,7 +193,7 @@ mod windows {
     }
 
     impl EventSource for EtwSource {
-        fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+        fn start(&mut self) -> Result<(), SourceError> {
             self.stop()?;
             let mut session = 0;
             // SAFETY: a valid output pointer.
@@ -251,7 +248,7 @@ mod windows {
             };
             self.trace = Some(Trace { handle, consumer });
             self.events = Some(events);
-            Ok(LossReporting::Observable)
+            Ok(())
         }
 
         fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
@@ -282,7 +279,6 @@ mod windows {
             let instance = self.read(&raw);
             Ok(Some(ProcessEvent {
                 kind: raw.kind,
-                observed_at: u64::try_from(raw.stamp).ok().and_then(source::wall_time),
                 instance,
             }))
         }
@@ -386,10 +382,7 @@ impl EtwSource {
 
 #[cfg(not(windows))]
 impl super::source::EventSource for EtwSource {
-    fn start(
-        &mut self,
-        _: std::time::Duration,
-    ) -> Result<super::LossReporting, super::SourceError> {
+    fn start(&mut self) -> Result<(), super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
     fn poll(

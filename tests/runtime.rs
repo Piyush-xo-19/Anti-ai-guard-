@@ -1,6 +1,6 @@
 use anti_ai_guard::runtime::{
-    Degradation, Health, HealthReducer, Loss, LossReporting, Outcome, RunId, RuntimeEvent,
-    SourceError, SourceGeneration, StopReason, StreamId,
+    Health, HealthReducer, Loss, Outcome, RunId, RuntimeEvent, SourceError, SourceGeneration,
+    StopReason, StreamId,
 };
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ const STREAM: StreamId = StreamId {
     run: RunId(11),
     generation: SourceGeneration(3),
 };
-const READY: RuntimeEvent = RuntimeEvent::SourceReady(LossReporting::Observable);
+const READY: RuntimeEvent = RuntimeEvent::SourceReady;
 const BASELINE: RuntimeEvent = RuntimeEvent::BaselineComplete;
 
 fn reducer() -> HealthReducer {
@@ -35,20 +35,8 @@ fn health_requires_a_baseline_after_readiness() {
     assert_eq!(monitor.health(), Health::Starting);
     assert_eq!(apply(&mut monitor, 3, &BASELINE), Outcome::Applied);
     assert_eq!(monitor.health(), Health::Healthy);
-}
-
-#[test]
-fn baseline_and_later_readiness_signals_cannot_hide_unknown_loss_reporting() {
-    let mut monitor = reducer();
-    let unknown = RuntimeEvent::SourceReady(LossReporting::Unknown);
-    assert_eq!(apply(&mut monitor, 1, &unknown), Outcome::Applied);
-    assert_eq!(apply(&mut monitor, 2, &BASELINE), Outcome::Applied);
-    assert_eq!(apply(&mut monitor, 3, &READY), Outcome::AlreadyReady);
-    assert_eq!(
-        monitor.health(),
-        Health::Degraded(Degradation::ContinuityUnknown)
-    );
-    assert_eq!(monitor.first_loss(), None);
+    assert_eq!(apply(&mut monitor, 4, &READY), Outcome::AlreadyReady);
+    assert_eq!(monitor.health(), Health::Healthy);
 }
 
 #[test]
@@ -93,10 +81,7 @@ fn reported_loss_and_queue_overflow_survive_later_markers_and_stop() {
             Outcome::Applied
         );
         assert_eq!(apply(&mut monitor, 4, &BASELINE), Outcome::Applied);
-        assert_eq!(
-            monitor.health(),
-            Health::Degraded(Degradation::Interrupted(loss))
-        );
+        assert_eq!(monitor.health(), Health::Degraded(loss));
 
         monitor.cancel();
         assert_eq!(monitor.health(), Health::Stopped(StopReason::Cancelled));

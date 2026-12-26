@@ -2,7 +2,8 @@
 
 The first Windows 11 access trial reached the WMI namespace, but both
 process-event subscriptions were denied. ETW real-time session creation was
-also denied. Source selection remains open.
+also denied. This page is the research from before the choice. The program uses ETW since
+M5.4, and [nothing else](decisions.md#one-source-of-live-events-2026-12-27) since 2026-12-27.
 [Experiment results](test-cases/runs/2026-11-15-m3-1-access.md)
 
 ## Candidates and documented constraints
@@ -15,7 +16,7 @@ also denied. Source selection remains open.
 First observation of real WMI events, on a Windows Server 2025 machine in CI as
 administrator (2026-12-23): a stop carried session 0 instead of the program's own session,
 and only the first 14 characters of its name. A filter on the current session hides every
-such stop. The [monitor](runtime-monitor.md#commands-and-consent) takes this into account.
+such stop.
 
 A participant's standard-user token remains the default. Keep group membership,
 audit policy, services and drivers outside the lab. A separately consented
@@ -23,7 +24,7 @@ elevated comparison is scoped to a disposable Windows 11 x64 guest. The real-tim
 session may receive process start and stop events from across that guest. Use an
 owned synthetic corpus and retain only counts, schema versions and typed outcomes.
 The [lab preparation record](test-cases/runs/2026-11-15-m3-1-etw-lab.md)
-covers the build and host refusal controls. The elevated delivery run is pending.
+covers the build and host refusal controls. The elevated delivery run never happened.
 
 The [M5.4 source](m5-plan.md#m54-rules) (2026-12-24) uses the ETW process provider.
 CI runs it as administrator on Windows Server. It has not run as administrator on the

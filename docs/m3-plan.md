@@ -2,9 +2,9 @@
 
 Updated: 2026-12-27 (Asia/Calcutta)
 State: Runtime contracts, finite lifecycle, recovery and reports
-are implemented. The Windows WMI adapter is experimental. It delivers real start and
-stop events on the Windows Server machines in CI. Delivery on a Windows 11 desktop, source
-scope/loss validation and the desktop exit matrix remain open.
+are implemented. The event source is that of [M5.4](m5-plan.md#m54-rules). It delivers real
+start and stop events on the Windows Server machines in CI. Delivery on a Windows 11 desktop,
+source scope/loss validation and the desktop exit matrix remain open.
 
 [Status](../PROJECT_STATUS.md) | [M2 completion](m2-completion.md) | [Architecture](architecture-v1.md) | [Decisions](decisions.md)
 
@@ -60,10 +60,9 @@ M3.4 reconciliation core can proceed while M3.1/M3.3 remain open.
   evidence; review actual privilege, visibility and privacy behavior before
   enabling the product adapter on a real device.
 
-The December implementation is an explicitly selected experimental WMI path.
-It uses the current token, projected numeric metadata and fixed current-session
-native selectors. The host subscription is denied, and source loss visibility
-stays unknown. This does not close the supported-adapter or desktop gates.
+The December implementation was an experimental WMI path. The source of M5.4
+[replaced it](decisions.md#one-source-of-live-events-2026-12-27) on 2026-12-27.
+This does not close the supported-adapter or desktop gates.
 [Runtime contract](runtime-monitor.md)
 
 The tested account was denied access to the filtered WMI process-event
@@ -75,9 +74,9 @@ Snapshots provide point-in-time evidence.
 
 | Chunk | Outcome | Status |
 | --- | --- | --- |
-| M3.1 | Source capability experiment and selection | Windows 11 standard-user access denials recorded. [ETW delivery lab prepared](test-cases/runs/2026-11-15-m3-1-etw-lab.md), pending a disposable guest. |
+| M3.1 | Source capability experiment and selection | Windows 11 standard-user access denials recorded. An [ETW delivery lab](test-cases/runs/2026-11-15-m3-1-etw-lab.md) was prepared and never run as administrator. ETW was chosen with M5.4, whose tests run as administrator in CI. |
 | M3.2 | Runtime contracts and fixture-driven health reducer | Implemented and exercised with [synthetic fixtures](test-cases/m3-2.md). |
-| M3.3 | Bounded Windows event adapter | Experimental current-session WMI adapter implemented. Successful desktop delivery remains unvalidated. |
+| M3.3 | Bounded Windows event adapter | Implemented as the source of [M5.4](m5-plan.md#m54-rules). Successful desktop delivery remains unvalidated. |
 | M3.4 | Listener-first baseline reconciliation | Built and tested in November, and [removed](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) on 2026-12-27, because nothing needed it. |
 | M3.5 | Consented monitor lifecycle and targeted rescans | Finite monitor command, baseline, timed rescans and cooperative cleanup implemented with fixtures. |
 | M3.6 | Loss detection, bounded recovery and continuity generations | Bounded retry/backoff and generation recovery implemented. Historical gaps remain visible. |

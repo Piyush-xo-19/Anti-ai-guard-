@@ -204,16 +204,10 @@ name, and says what is not found.
 - A match says that the program runs, not that somebody used it. Some of these programs
   start with Windows. The event rules should ask participants to quit them before the
   check.
-- The experimental monitor watches for the same names. Its stop events never arrived
-  before, because Windows reports them [differently](runtime-monitor.md#commands-and-consent).
+- The [monitor](runtime-monitor.md) watches for the same names.
 
 ## Still open
 
-- **Can a session stay verified on a normal account?** Not with the current Windows
-  source. It needs rights that a standard user does not have, and it cannot tell
-  whether it lost events, which counts as monitoring loss. The maintainer has to
-  decide whether regular scans alone are enough, or which source and rights an
-  event needs (V1-D02).
 - **Which rules may suspend someone?** The four exact-file rules in the catalog are
   the candidates (V1-D09).
 - **How long is a log kept, and who may read it?** (V1-D07)

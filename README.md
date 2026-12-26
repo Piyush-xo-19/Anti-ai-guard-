@@ -46,7 +46,7 @@ Both sides show the alert. Ctrl+C ends each program. The guides for [organizers]
 
 - [Guide for organizers](docs/guide-organizer.md) and [guide for participants](docs/guide-participant.md)
 - [What the program reads, keeps and sends](docs/privacy.md)
-- [Experimental monitor command and runtime report](docs/runtime-monitor.md)
+- [Diagnostic monitor command and runtime report](docs/runtime-monitor.md)
 - [Current status and milestone plan](PROJECT_STATUS.md)
 - [Accepted decisions and open proposals](docs/decisions.md)
 - [M2 implementation plan](docs/m2-plan.md)
@@ -213,7 +213,7 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M0 — Public foundation** | README, MIT license, contribution workflow, and architecture draft | Complete |
 | **M1 — Coverage and design** | Windows 11 target matrix (Windows 10 best-effort), proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
-| **M3 — Runtime observation** | Process-event collectors, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, recovery and runtime reports implemented. Desktop source validation remains open. |
+| **M3 — Runtime observation** | Process-event collectors, health checks, and failure reporting | Live events from Windows, finite lifecycle, recovery and runtime reports implemented. Desktop source validation remains open. |
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |

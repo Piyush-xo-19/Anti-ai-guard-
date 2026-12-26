@@ -6,9 +6,7 @@ use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::participant::{run, Link};
-use anti_ai_guard::runtime::{
-    session::Config, source::EventSource, LossReporting, ProcessEvent, SourceError,
-};
+use anti_ai_guard::runtime::{session::Config, source::EventSource, ProcessEvent, SourceError};
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,11 +22,11 @@ struct Source {
     denied: bool,
 }
 impl EventSource for Source {
-    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+    fn start(&mut self) -> Result<(), SourceError> {
         if self.denied {
             return Err(SourceError::AccessDenied);
         }
-        Ok(LossReporting::Observable)
+        Ok(())
     }
     fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         Ok(None)

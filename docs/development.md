@@ -6,9 +6,9 @@ Updated: 2026-10-30 | M2.1-M2.5 implemented; M2.6 validation tooling with open d
 
 ## What runs today
 
-The [experimental runtime monitor](runtime-monitor.md) runs only with explicit
-consent, process scope, a selected source and a finite duration. Its report
-describes coverage, loss and helper cleanup. Successful Windows desktop
+The [diagnostic monitor](runtime-monitor.md) runs only with explicit
+consent, process scope and a finite duration. Its report
+describes coverage, loss and cleanup. Successful Windows desktop
 delivery remains an open validation task.
 
 The CLI provides help/version and consent-gated `inventory` for exact installation selectors in approved Windows roots. `serde_json` parses bounded manifests, with dependencies pinned in Cargo.lock. M2.4 supplies candidate snapshots of running programs; M2.5 adds explicitly scoped combined scans and text/JSON output. Competition verification remains outside M2. See the [inventory guide](installation-inventory.md).
@@ -67,8 +67,7 @@ cargo test --locked --offline
 
 Use the [dated test records](test-cases/README.md) and the checks for your
 actual commit for current counts. Platform-specific tests and opt-in lab
-helpers differ between Windows and Linux. On Windows, the workflow also runs
-`scripts/test-wmi-cleanup.ps1` with synthetic inputs.
+helpers differ between Windows and Linux.
 
 Nineteen additional synthetic contract tests cover inventory versus execution, candidate versus supported assessments, rule approval, legitimate runtimes, process correlation, disappearing processes, scope integrity and incomplete coverage. Run them separately with `cargo test --locked --offline --test contracts`.
 

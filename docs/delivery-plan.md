@@ -61,11 +61,12 @@ belong to M3; FUT-03/FUT-04 are not M2 completion shortcuts.
 ## M3 implementation and desktop acceptance
 
 The table lists acceptance criteria. The [December decision](decisions.md#experimental-m3-implementation-review-2026-12-07)
-authorized an [experimental WMI monitor](runtime-monitor.md) while M2 desktop
-tests and M3.1 source selection remain open. PR #56 delivered the bounded
-adapter, lifecycle, rescans, recovery and report. The observed subscription
-denial leaves successful delivery, source scope, loss and active cleanup
-unverified. A supported adapter still requires that evidence on Windows 11.
+authorized an experimental WMI [monitor](runtime-monitor.md) while M2 desktop
+tests and M3.1 source selection remained open. PR #56 delivered the bounded
+adapter, lifecycle, rescans, recovery and report. The event tracing of M5.4
+[replaced](decisions.md#one-source-of-live-events-2026-12-27) the WMI source on 2026-12-27.
+CI checks its delivery and cleanup as administrator on Windows Server.
+A supported adapter still requires that evidence on Windows 11.
 Windows 10 runtime validation is optional best-effort work.
 
 | Chunk | Concrete deliverable | Acceptance for this chunk |

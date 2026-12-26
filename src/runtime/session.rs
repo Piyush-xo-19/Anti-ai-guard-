@@ -1,8 +1,7 @@
 //! Bounded monitor lifecycle, scheduling and recovery independent of OS transport.
 use super::source::EventSource;
 use super::{
-    Degradation, Health, HealthReducer, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration,
-    StreamId,
+    Health, HealthReducer, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration, StreamId,
 };
 use crate::session::Signal;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -152,12 +151,12 @@ pub fn run_observed(
         let mut state = HealthReducer::new(stream, deadline);
         let mut error = None;
         let mut phase = FailurePhase::Subscription;
-        let subscription = source.start(deadline.saturating_sub(now));
+        let subscription = source.start();
         let ready_at = clock.now();
         if !stopped(ready_at) {
             match subscription {
-                Ok(reporting) => {
-                    state.apply(stream, ready_at, &RuntimeEvent::SourceReady(reporting));
+                Ok(()) => {
+                    state.apply(stream, ready_at, &RuntimeEvent::SourceReady);
                 }
                 Err(reason) => error = Some((ready_at, reason)),
             }
@@ -170,10 +169,6 @@ pub fn run_observed(
                 break;
             }
             if next_rescan.is_none_or(|due| now >= due) {
-                // A source that cannot tell what it missed says so before every scan.
-                if matches!(state.active_health(), Health::Degraded(_)) {
-                    observe(Signal::MonitoringUnavailable);
-                }
                 if next_rescan.is_none() {
                     phase = FailurePhase::Baseline;
                 } else {
@@ -250,13 +245,7 @@ pub fn run_observed(
         summary.unavailable = error.is_some();
         summary.first_loss = summary.first_loss.or(state.first_loss());
         // Terminal status must not hide the health that the run had before it.
-        let health = state.active_health();
-        summary.health_at_stop = health;
-        if state.first_loss().is_some()
-            || matches!(health, Health::Degraded(_) | Health::Unavailable(_))
-        {
-            gap = true;
-        }
+        summary.health_at_stop = state.active_health();
         // Stopping a source can take a while. The session hears of a loss before that.
         if gap {
             observe(Signal::MonitoringUnavailable);
@@ -271,13 +260,12 @@ pub fn run_observed(
             observe(signal);
         }
         // Inspect sticky status after the reader has joined. Do not count events
-        // after the deadline, or mistake unknown upstream loss for no local loss.
+        // after the deadline.
         if let Some(loss) = source.transport_loss() {
             summary.first_loss.get_or_insert(loss);
             gap = true;
             if !matches!(summary.health_at_stop, Health::Unavailable(_)) {
-                summary.health_at_stop =
-                    Health::Degraded(Degradation::Interrupted(state.first_loss().unwrap_or(loss)));
+                summary.health_at_stop = Health::Degraded(state.first_loss().unwrap_or(loss));
             }
         }
         if gap {

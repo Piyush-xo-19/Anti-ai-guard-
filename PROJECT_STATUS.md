@@ -1,6 +1,6 @@
 # Project status and milestone plan
 
-Updated: 2026-12-26 (Asia/Calcutta)
+Updated: 2026-12-27 (Asia/Calcutta)
 
 **M2.4 process candidates and M2.5 integrated reports are implemented. M2.6 validation tooling is implemented; full desktop acceptance and full M2 completion remain INCOMPLETE.**
 
@@ -17,7 +17,7 @@ Updated: 2026-12-26 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: fixture checks on two hosted Windows Servers, and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Their first run passed 64 tests on each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4) and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip. Installed inventory never proves execution, and eligibility stays NotIssued.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite diagnostic monitor connects live events, runtime health, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4), which the monitor uses too, and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -26,8 +26,8 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M0: public foundation | Complete | Maintain documentation |
 | M1: coverage/design | Documents prepared; relevant reviews open | Review exact lab/privilege/variant and strong-identity requirements |
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
-| M3: runtime observation | Runtime contracts, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
-| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests, and used by the participant's command of M5. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
+| M3: runtime observation | Runtime contracts, finite lifecycle, recovery and reports implemented, with the event source of M5.4. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
+| M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests, and used by the participant's command of M5. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, and log retention (V1-D07) |
 | M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.2 connection and enrollment, M5.3 screen, M5.4 live events and M5.5 participant command](docs/m5-plan.md), implemented with tests | A two-computer run |
 | M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides, M6.3 measurements, M6.5 every Windows account, M6.6 libraries and M6.7 audit fixes](docs/m6-plan.md) implemented | The runs on real computers |
 
@@ -62,19 +62,19 @@ two milestones.
 
 The [complete handoff](docs/handoff/PROJECT-HANDOFF.md) covers every milestone,
 the v1 scope, future-version proposals and the existing architecture diagrams.
-The [experimental runtime command](docs/runtime-monitor.md) is implemented while
+The [diagnostic monitor command](docs/runtime-monitor.md) is implemented while
 desktop source validation remains open.
 
 The [M3.2 fixture suite](docs/test-cases/m3-2.md) covers readiness, baseline,
-unknown continuity, explicit loss and stop. The M3.4 reconciler was
+explicit loss and stop. The M3.4 reconciler was
 [removed](docs/decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27).
 The elevated Windows 11 delivery trial is deferred until a suitable lab is
-available. Delivery evidence and source selection are required before the
-experimental M3.3 adapter can be considered supported.
+available. Delivery evidence on Windows 11 is required before the adapter of M3.3,
+now the [event source of M5.4](docs/m5-plan.md#m54-rules), can be considered supported.
 
-M3.1 needs an authorized source that fits the Windows permission model. The
-first standard-user trial recorded access denials for WMI process start and
-stop subscriptions and ETW session creation. M2 Windows 11 desktop cases stay
+The first standard-user trial recorded access denials for WMI process start and
+stop subscriptions and ETW session creation, so the event source needs administrator
+rights. M2 Windows 11 desktop cases stay
 open. [M3.1 results](docs/test-cases/runs/2026-11-15-m3-1-access.md)
 [M2 checklist](docs/m2-completion.md)
 

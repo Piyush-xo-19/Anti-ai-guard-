@@ -24,7 +24,7 @@ account instead of one.
 | M6.4 | Acceptance and release | The postponed runs on real computers: Windows 11 as administrator, two computers on one network, and the open M2 and M3 desktop cases. Then the exact tested setups and the known limits are published |
 | M6.5 | Every Windows account | **Implemented.** A known AI tool raises an alert in whichever Windows account it runs, and also if it runs as a Windows service |
 | M6.6 | Libraries | **Implemented.** No library with a known flaw. A [check](development.md#required-checks-for-each-feature-chunk) looks for new ones every week and whenever a library changes |
-| M6.7 | Audit fixes | **Implemented.** Three findings of a review of the whole program. The monitor [keeps no list](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) that a long event could fill. A message without news makes the organizers' computer [write nothing](m5-plan.md#m51-rules). CI shows why a test failed |
+| M6.7 | Audit fixes | **Implemented.** Five findings of a review of the whole program. The monitor [keeps no list](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) that a long event could fill. A message without news makes the organizers' computer [write nothing](m5-plan.md#m51-rules). CI shows why a test failed. Text and JSON of a report take [each word](report-schema-v2.md#stable-spelling-and-meanings) from one place. `monitor` and `join` use [the same event source](decisions.md#one-source-of-live-events-2026-12-27) |
 
 Only M6.4 needs administrator rights on a desktop or a second computer. CI runs the parts
 that need an administrator, on Windows Server. That is not evidence for Windows 11.

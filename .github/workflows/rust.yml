@@ -34,8 +34,6 @@ jobs:
       - run: cargo run --locked --offline --example diagnostic
       - run: cargo run --locked --offline --example report_fixture -- --json
       - run: cargo doc --no-deps --locked --offline
-      - if: runner.os == 'Windows'
-        run: ./scripts/test-wmi-cleanup.ps1
   windows-package:
     name: Package (Windows)
     runs-on: windows-2022

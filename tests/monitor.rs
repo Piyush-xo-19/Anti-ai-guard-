@@ -3,7 +3,7 @@ use anti_ai_guard::runtime::{
     report,
     session::{self, Clock, Config},
     source::EventSource,
-    Degradation, Health, Loss, LossReporting, ProcessEvent, ProcessEventKind, SourceError,
+    Health, Loss, ProcessEvent, ProcessEventKind, SourceError,
 };
 use anti_ai_guard::scan::ScanResult;
 use anti_ai_guard::session::Signal;
@@ -34,7 +34,6 @@ impl Clock for FakeClock {
 }
 struct Source {
     time: Rc<Cell<Duration>>,
-    reporting: LossReporting,
     start_errors: VecDeque<SourceError>,
     poll_errors: VecDeque<SourceError>,
     starts: u32,
@@ -54,13 +53,9 @@ struct Source {
     late_findings: Vec<Signal>,
 }
 impl EventSource for Source {
-    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+    fn start(&mut self) -> Result<(), SourceError> {
         self.starts += 1;
-        if let Some(error) = self.start_errors.pop_front() {
-            Err(error)
-        } else {
-            Ok(self.reporting)
-        }
+        self.start_errors.pop_front().map_or(Ok(()), Err)
     }
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         self.time.set(self.time.get() + wait);
@@ -117,7 +112,6 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
     (
         Source {
             time: time.clone(),
-            reporting: LossReporting::Observable,
             start_errors: VecDeque::new(),
             poll_errors: VecDeque::new(),
             starts: 0,
@@ -150,7 +144,6 @@ fn config(seconds: u64, retries: u8) -> Config {
 fn started(pid: u32) -> ProcessEvent {
     ProcessEvent {
         kind: ProcessEventKind::Started,
-        observed_at: None,
         instance: ProcessInstance {
             boot_id: Some("synthetic-private-token".into()),
             pid,
@@ -281,18 +274,13 @@ fn cancellation_before_start_and_during_backoff_stops_work() {
 }
 
 #[test]
-fn queue_overflow_and_unknown_loss_visibility_have_distinct_evidence() {
+fn a_queue_overflow_is_a_loss_also_after_a_recovery() {
     let (mut source, mut clock, cancel) = setup();
     source.poll_errors.push_back(SourceError::QueueOverflow);
     let result = session::run_with(config(3, 2), &mut source, &mut clock, &cancel);
     assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
-
-    let (mut source, mut clock, cancel) = setup();
-    source.reporting = LossReporting::Unknown;
-    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
-    let public = report::project(&result);
-    assert_eq!(public.health_at_stop, "ContinuityUnknown");
-    assert!(!public.complete);
+    assert_eq!(result.health_at_stop, Health::Healthy);
+    assert!(!report::project(&result).complete);
 }
 
 #[test]
@@ -313,16 +301,13 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
 }
 
 #[test]
-fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration() {
-    assert!(anti_ai_guard::runtime::source::WmiSource::new(false).is_err());
+fn monitor_arguments_require_consent_scope_and_bounded_duration() {
     assert!(anti_ai_guard::runtime::etw::EtwSource::new(false).is_err());
     use anti_ai_guard::{parse_args, Command};
     let args = [
         "monitor",
         "--consent",
         "--processes",
-        "--source",
-        "wmi-experimental",
         "--duration-secs",
         "2",
     ];
@@ -340,7 +325,7 @@ fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration(
     }
     for bad in ["0", "3601", "private-secret"] {
         let mut changed = args.map(str::to_owned).to_vec();
-        changed[6] = bad.into();
+        changed[4] = bad.into();
         let error = parse_args(changed.into_iter().map(Into::into)).unwrap_err();
         assert!(!error.to_string().contains("private-secret"));
     }
@@ -352,25 +337,16 @@ fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration(
 
 #[test]
 fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it() {
-    for (reporting, expected) in [
-        (
-            LossReporting::Unknown,
-            Health::Degraded(Degradation::ContinuityUnknown),
-        ),
-        (LossReporting::Observable, Health::Starting),
-    ] {
-        let (mut source, mut clock, cancel) = setup();
-        source.reporting = reporting;
-        source.snapshot_delays.push_back(Duration::from_secs(2));
-        source.snapshot_reports.push_back(snapshot_report(1));
-        let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
-        assert_eq!(result.health_at_stop, expected);
-        assert_eq!(result.received, 0);
-        assert!(result.latest_snapshot.is_none());
-        assert!(source.snapshot_reports.is_empty());
-        assert_eq!(source.stops, 1);
-        assert!(!report::project(&result).complete);
-    }
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays.push_back(Duration::from_secs(2));
+    source.snapshot_reports.push_back(snapshot_report(1));
+    let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
+    assert_eq!(result.health_at_stop, Health::Starting);
+    assert_eq!(result.received, 0);
+    assert!(result.latest_snapshot.is_none());
+    assert!(source.snapshot_reports.is_empty());
+    assert_eq!(source.stops, 1);
+    assert!(!report::project(&result).complete);
 }
 
 #[test]
@@ -494,26 +470,20 @@ fn failed_baseline_ends_generation_without_polling_or_rescanning() {
 
 #[test]
 fn shutdown_collects_sticky_overflow_after_a_rescan_crosses_deadline() {
-    for reporting in [LossReporting::Observable, LossReporting::Unknown] {
-        let (mut source, mut clock, cancel) = setup();
-        source.reporting = reporting;
-        source.snapshot_delays = VecDeque::from([Duration::ZERO, Duration::from_secs(2)]);
-        source.shutdown_loss = Some(Loss::QueueOverflow);
-        let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
-        assert_eq!((result.rescans, result.received), (1, 0));
-        assert_eq!(source.stops, 1);
-        assert!(result.cleanup_ok);
-        assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
-        assert!(result.historical_gap);
-        assert_eq!(
-            result.health_at_stop,
-            Health::Degraded(Degradation::Interrupted(Loss::QueueOverflow))
-        );
-        let public = report::project(&result);
-        assert_eq!(public.loss, Some("QueueOverflow"));
-        assert_eq!(public.stop_reason, "Deadline");
-        assert_eq!(public.exit_code(), 3);
-    }
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays = VecDeque::from([Duration::ZERO, Duration::from_secs(2)]);
+    source.shutdown_loss = Some(Loss::QueueOverflow);
+    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
+    assert_eq!((result.rescans, result.received), (1, 0));
+    assert_eq!(source.stops, 1);
+    assert!(result.cleanup_ok);
+    assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
+    assert!(result.historical_gap);
+    assert_eq!(result.health_at_stop, Health::Degraded(Loss::QueueOverflow));
+    let public = report::project(&result);
+    assert_eq!(public.loss, Some("QueueOverflow"));
+    assert_eq!(public.stop_reason, "Deadline");
+    assert_eq!(public.exit_code(), 3);
 }
 
 #[test]
@@ -525,23 +495,6 @@ fn observation_failure_remains_failed_in_the_public_report() {
     assert_eq!(public.source_error, Some("Failed"));
     assert_eq!(public.failure_phase, Some("Observation"));
     assert_eq!(public.exit_code(), 3);
-}
-
-#[test]
-fn a_source_that_cannot_tell_what_it_missed_says_so_before_every_scan() {
-    let (mut source, mut clock, cancel) = setup();
-    source.reporting = LossReporting::Unknown;
-    source.cancel_on_snapshot = Some(3);
-    let mut lost = 0;
-    session::run_observed(
-        config(10, 0),
-        &mut source,
-        &mut clock,
-        &cancel,
-        &mut |signal| lost += usize::from(signal == Signal::MonitoringUnavailable),
-    );
-    // Once before each scan, and twice as the run ends.
-    assert_eq!((source.scans, lost), (3, 5));
 }
 
 #[test]

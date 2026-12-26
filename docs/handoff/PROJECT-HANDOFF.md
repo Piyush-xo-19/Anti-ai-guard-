@@ -14,6 +14,8 @@ required, read the [platform decision](../decisions.md#windows-10-best-effort-wi
 
 **27 December update.** The M3.4 reconciler and the receipt IDs, which this guide describes
 in sections 7 and 13, were [removed](../decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27).
+So were the WMI source, the option `--source` and `scripts/labs/` of sections 7, 14 and 20.
+`monitor` now uses [Windows event tracing](../decisions.md#one-source-of-live-events-2026-12-27).
 
 Repository baseline reviewed for this handoff is commit `569294f`. M3.2 and the synthetic M3.4 reconciliation core are merged. The accompanying December implementation adds an experimental Windows source, monitor lifecycle, rescans, recovery and runtime reports. The M2 desktop acceptance matrix and M3 successful Windows event-source delivery tests remain open. Section 20 records the new implementation and its validation limits.
 

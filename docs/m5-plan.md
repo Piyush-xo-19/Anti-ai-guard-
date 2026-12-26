@@ -17,7 +17,7 @@ the same alerts. Nothing closes, blocks or changes anything on a participant's l
 ## Decided for the first test
 
 - A session needs live process events; regular scans alone are not enough. The
-  current WMI source cannot tell whether it missed events, so M5.4 adds one that can.
+  WMI source of M3 could not tell whether it missed events, so M5.4 added one that can.
   It needs administrator rights.
 - Participant and organizer use two computers on one network, so the connection must
   be encrypted and authenticated.
@@ -125,7 +125,7 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | No administrator rights | Access denied, and nothing is watched |
 | A known AI program starts, in any Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
 | It stops | A stop event, which the monitor only counts. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
-| It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
+| It starts or stops just while a scan runs | The scan goes on, and the monitoring too |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times in a row |
 | Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
 | The watch ends | Windows gets up to 2 seconds to report the last starts. If it takes longer, that is a gap |

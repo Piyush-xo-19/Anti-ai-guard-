@@ -61,6 +61,9 @@ fn every_windows_function_is_in_the_document() {
             }
             let source = fs::read_to_string(&path).unwrap();
             let source = source.split("\nmod tests {").next().unwrap();
+            // Only tests start other programs.
+            let own = source.split("#[test]").next().unwrap();
+            assert!(!own.contains("Command::new("), "{path:?}");
             let c = path.extension().is_some_and(|name| name == "c");
             for line in source.lines() {
                 // Rust's own names start with a small letter, unlike those of Windows.

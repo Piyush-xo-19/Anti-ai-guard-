@@ -1,6 +1,6 @@
 //! Separate minimized runtime wire contract. No raw observations are serialized.
 use super::session::{FailurePhase, ResultSummary};
-use super::{Degradation, Health, Loss, SourceError};
+use super::{Health, Loss, SourceError};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -47,7 +47,6 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
     let health = match summary.health_at_stop {
         Health::Starting => "Starting",
         Health::Healthy => "Healthy",
-        Health::Degraded(Degradation::ContinuityUnknown) => "ContinuityUnknown",
         Health::Degraded(_) => "Degraded",
         Health::Unavailable(_) => "Unavailable",
         Health::Stopped(_) => "Stopped",
@@ -55,7 +54,7 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
     PublicRuntimeReport {
         report_kind: "runtime-diagnostic",
         schema_version: 2,
-        source: "wmi-experimental",
+        source: "event-tracing",
         eligibility: "NotIssued",
         scope: "known native name selectors in every Windows session",
         stopped: true,

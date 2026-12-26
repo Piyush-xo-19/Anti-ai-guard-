@@ -7,7 +7,7 @@ pub mod session;
 pub mod source;
 
 use crate::model::ProcessInstance;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// An opaque identifier assigned by the run owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,18 +32,9 @@ pub enum ProcessEventKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessEvent {
     pub kind: ProcessEventKind,
-    /// Source observation time, if the adapter can express it as wall time.
-    /// It may differ from receive time and is never used for the run deadline.
-    pub observed_at: Option<SystemTime>,
     /// Creation identity may be incomplete. Use ProcessInstance::correlate for
     /// identity within a reviewed, comparable boot and process time domain.
     pub instance: ProcessInstance,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LossReporting {
-    Observable,
-    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,12 +44,6 @@ pub enum Loss {
     QueueOverflow,
     InvalidMetadata,
     BaselineFailed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Degradation {
-    ContinuityUnknown,
-    Interrupted(Loss),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +67,7 @@ pub enum Health {
     /// The source is ready, a subsequent baseline completed, and no loss has
     /// been reported by the observable controls. This is a diagnostic state.
     Healthy,
-    Degraded(Degradation),
+    Degraded(Loss),
     Unavailable(SourceError),
     Stopped(StopReason),
 }
@@ -90,7 +75,7 @@ pub enum Health {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuntimeEvent {
     /// The caller confirmed actual source readiness through its reviewed probe.
-    SourceReady(LossReporting),
+    SourceReady,
     /// The caller completed the baseline for this stream.
     BaselineComplete,
     Loss(Loss),
@@ -112,7 +97,7 @@ pub struct HealthReducer {
     stream: StreamId,
     /// Elapsed time from run start at which observation stops.
     deadline: Duration,
-    source: Option<(LossReporting, Duration)>,
+    ready_at: Option<Duration>,
     baseline_complete: bool,
     first_loss: Option<Loss>,
     error: Option<SourceError>,
@@ -124,7 +109,7 @@ impl HealthReducer {
         let mut reducer = Self {
             stream,
             deadline,
-            source: None,
+            ready_at: None,
             baseline_complete: false,
             first_loss: None,
             error: None,
@@ -148,12 +133,12 @@ impl HealthReducer {
             return Health::Unavailable(error);
         }
         if let Some(loss) = self.first_loss {
-            return Health::Degraded(Degradation::Interrupted(loss));
+            return Health::Degraded(loss);
         }
-        match self.source.map(|(reporting, _)| reporting) {
-            Some(LossReporting::Unknown) => Health::Degraded(Degradation::ContinuityUnknown),
-            Some(LossReporting::Observable) if self.baseline_complete => Health::Healthy,
-            _ => Health::Starting,
+        if self.baseline_complete {
+            Health::Healthy
+        } else {
+            Health::Starting
         }
     }
 
@@ -191,12 +176,12 @@ impl HealthReducer {
             return Outcome::Inactive;
         }
         match event {
-            RuntimeEvent::SourceReady(_) if self.source.is_some() => return Outcome::AlreadyReady,
-            RuntimeEvent::SourceReady(reporting) => self.source = Some((*reporting, received_at)),
+            RuntimeEvent::SourceReady if self.ready_at.is_some() => return Outcome::AlreadyReady,
+            RuntimeEvent::SourceReady => self.ready_at = Some(received_at),
             RuntimeEvent::BaselineComplete
                 if !self
-                    .source
-                    .is_some_and(|(_, ready_at)| received_at >= ready_at) =>
+                    .ready_at
+                    .is_some_and(|ready_at| received_at >= ready_at) =>
             {
                 return Outcome::BaselineBeforeReadiness;
             }
