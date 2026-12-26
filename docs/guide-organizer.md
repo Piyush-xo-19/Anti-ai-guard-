@@ -60,6 +60,7 @@ So you still need people in the room.
    their table: a red line is an earlier alert. If all is well, press "Grant
    verification".
 4. Keep the page in view. Those who need someone are at the top, with a red border.
+   Laptops that were silent for a while come next.
 
 ## What you see, and what to do
 
@@ -73,6 +74,13 @@ So you still need people in the room.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.
+- "An alert is still waiting for a decision": the red lines in the table say what happened.
+  Stopping or restarting the program does not settle an alert. Your decision does: for
+  someone who is "Not verified" now, that is "Grant verification" after a new check. Someone
+  who left stays in the list.
+- "The laptop was silent for 20 minutes in total while it was verified": ask where it was.
+  On a phone hotspot, for example, AI websites are not blocked. If every laptop says the
+  same, your own computer slept or the network was down.
 - A red sentence about missing or changed records: the record cannot be trusted. Go and
   look.
 
