@@ -9,6 +9,10 @@ use crate::session::Signal;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+/// A source that worked for this long gets all its restarts back. Otherwise a few failures,
+/// hours apart, would end the monitoring of a long event.
+const STEADY: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     duration: Duration,
@@ -152,7 +156,8 @@ pub fn run_observed(
         failure_phase: None,
         latest_snapshot: None,
     };
-    for attempt in 0..=config.retries {
+    let mut restarts = 0;
+    loop {
         let now = clock.now();
         if stopped(now) {
             break;
@@ -160,7 +165,7 @@ pub fn run_observed(
         summary.generations += 1;
         let stream = StreamId {
             run,
-            generation: SourceGeneration(u64::from(attempt) + 1),
+            generation: SourceGeneration(summary.generations.into()),
         };
         let mut state = reconciler(stream, deadline);
         let mut error = None;
@@ -330,17 +335,21 @@ pub fn run_observed(
         if stopped(clock.now()) {
             break;
         }
-        if !matches!(
-            error,
-            Some((
-                _,
-                SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow
-            ))
-        ) || attempt == config.retries
-        {
+        let Some((
+            failed_at,
+            SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow,
+        )) = error
+        else {
+            break;
+        };
+        if failed_at.saturating_sub(ready_at) >= STEADY {
+            restarts = 0;
+        }
+        if restarts == config.retries {
             break;
         }
-        let backoff = Duration::from_millis(100u64 << attempt);
+        let backoff = Duration::from_millis(100u64 << restarts);
+        restarts += 1;
         let until = clock.now().saturating_add(backoff).min(deadline);
         while clock.now() < until && !cancelled.load(Ordering::Relaxed) {
             clock.sleep(Duration::from_millis(20).min(until.saturating_sub(clock.now())));

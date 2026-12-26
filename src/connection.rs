@@ -9,9 +9,10 @@ use crate::organizer::{now_ms, Organizer};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,6 +24,9 @@ const MAX_HELLO_BYTES: usize = 512;
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_REPLY_BYTES: usize = 4096;
 const MAX_OPEN: usize = 64;
+/// How many of these one address may hold, so that one computer cannot keep the others out.
+/// A laptop needs one. The rest is for laptops that share an address behind a router.
+const MAX_PER_ADDRESS: usize = 16;
 /// How long one exchange may take in all.
 const PATIENCE: Duration = Duration::from_secs(10);
 const VERSION: u32 = 1;
@@ -238,26 +242,34 @@ pub fn serve(listener: TcpListener, organizer: Arc<Mutex<Organizer>>) -> io::Res
         )
         .map_err(invalid)?;
     let config = Arc::new(config);
-    // Each connection holds a copy until it ends, however it ends.
-    let open = Arc::new(());
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else {
+    let mut open = HashMap::new();
+    loop {
+        let Ok((stream, address)) = listener.accept() else {
             // The computer is short of something. Asking again at once would not help.
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        // shortcut: a busy or hostile network can fill these. A laptop tries again a few
-        // seconds later, and the screen shows the ones that stay silent.
-        if Arc::strong_count(&open) > MAX_OPEN {
+        let Some(place) = place(&mut open, address.ip()) else {
             continue;
-        }
-        let (config, organizer, open) = (config.clone(), organizer.clone(), open.clone());
+        };
+        let (config, organizer) = (config.clone(), organizer.clone());
         let _ = std::thread::Builder::new().spawn(move || {
             let _ = connection(stream, config, &organizer);
-            drop(open);
+            drop(place);
         });
     }
-    Ok(())
+}
+
+/// A place for one more connection from this address, if there is one. The connection holds
+/// it until it ends, however it ends.
+// shortcut: several computers, or one with several addresses, can still take all places. A
+// laptop tries again a few seconds later, and the screen shows the ones that stay silent.
+fn place(open: &mut HashMap<IpAddr, Arc<()>>, address: IpAddr) -> Option<Arc<()>> {
+    open.retain(|_, held| Arc::strong_count(held) > 1);
+    let taken: usize = open.values().map(|held| Arc::strong_count(held) - 1).sum();
+    let held = open.entry(address).or_default();
+    let free = taken < MAX_OPEN && Arc::strong_count(held) <= MAX_PER_ADDRESS;
+    free.then(|| held.clone())
 }
 
 /// One exchange. A laptop that is refused gets no reply at all.
@@ -290,6 +302,23 @@ fn connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_address_gets_a_quarter_of_the_places() {
+        let mut open = HashMap::new();
+        let mut ask = |last: u8| place(&mut open, [10, 0, 0, last].into());
+        let one: Vec<_> = (0..20).filter_map(|_| ask(1)).collect();
+        assert_eq!(one.len(), 16);
+        let others: Vec<_> = (2..100).filter_map(&mut ask).collect();
+        assert_eq!(others.len(), 48);
+        drop(one);
+        let last = ask(1);
+        assert!(last.is_some());
+        drop(others);
+        assert!(ask(2).is_some());
+        // Nothing is kept about an address without a connection.
+        assert_eq!(open.len(), 2);
+    }
 
     #[test]
     fn a_connection_ends_when_its_time_is_up_although_bytes_still_arrive() {

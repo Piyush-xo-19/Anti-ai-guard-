@@ -29,3 +29,10 @@ The same day a scan started to say whether it may have missed a program. Before 
 missing detail about a running tool, for example one on a USB stick, ended the watch for good. A new
 test with made-up programs fails if that comes back, and if a skipped program is ignored. No
 USB stick was tried. The suite passed (252, six ignored).
+
+[Issue 95](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/95) was closed later that day:
+the fourth failure of the event source ended the watch, however far apart the failures were.
+A source that worked for a minute now gets its restarts back. In the report's own test, one
+scan fails in each hour. It ended after 4 of 8 hours before, and now it runs to its end. A new
+test fails without the change, and so did five wrong versions of it. The suite passed (256,
+six ignored). This was not tried with a real event source.
