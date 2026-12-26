@@ -16,7 +16,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
-/// In the folder and in the options of the program that is found.
+/// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
 
 /// Fails if a text holds the user, the computer, or the mark.
@@ -42,7 +42,12 @@ fn traces() -> String {
 
 #[test]
 fn a_participant_is_checked_verified_flagged_and_let_back_in() {
-    let event = Event::new();
+    let mut event = Event::new();
+    // A tool that is installed but does not run, and an entry that cannot be searched.
+    let tools = event.file(&format!("{PRIVATE}-tools"));
+    std::fs::create_dir(&tools).unwrap();
+    std::fs::write(Path::new(&tools).join("claude.cmd"), "").unwrap();
+    event.path = std::env::join_paths([OsStr::new("not-absolute"), &tools]).unwrap();
     let participant = event.join();
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
@@ -62,6 +67,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     }
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
+    assert!(arrived.contains("Installed: claude-code"));
     event.decide("GrantVerification");
     participant.wait_for("An organizer verified your session.");
     assert!(traces().contains("Anti-AI Guard"));

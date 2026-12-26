@@ -33,6 +33,16 @@ Provider-driven tests cover consent/cancellation/budgets before capture, current
 
 Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-identity.md), never a path hash alone. A pinned live instance may receive a diagnostic closure-and-rescan suggestion; unpinned/ambiguous evidence remains under review. All eligibility stays NotIssued. Default process fixtures are self-built; the separate real-artifact lab is opt-in and deliberately paused for deterministic image observation.
 
+## Complete scans
+
+A scan is complete if it read Windows' whole list and skipped no
+[known name](#known-program-names) in it, except for programs that had ended. Only a scan
+that is not complete fails the check before an event and counts as a gap of the watch.
+
+A detail that is missing about a tool does not make a scan incomplete, for example because
+the tool runs from a USB stick or a network drive. The tool is reported all the same, and
+the report still lists the missing detail as a gap. The same goes for a missing boot token.
+
 ## Known program names
 
 The scan compares the file name of each running program with this list. A name has to

@@ -57,7 +57,7 @@ mod windows {
     use std::sync::mpsc::{self, Receiver, SyncSender};
     use std::sync::{Arc, Mutex, OnceLock};
     use std::thread::JoinHandle;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     /// The session's name in Windows. A second monitor takes it over.
     const SESSION: &str = "Anti-AI Guard process events";
@@ -180,6 +180,23 @@ mod windows {
                 latest_scan: None,
             })
         }
+
+        /// The process of an event. What a start shows waits for `take_signals`.
+        fn read(&mut self, raw: &Raw) -> ProcessInstance {
+            let instance = ProcessInstance {
+                boot_id: self.boot_id.clone(),
+                pid: raw.pid,
+                start_time: Some(raw.created),
+            };
+            if let Some(tool) = raw.tool {
+                self.signals.push(Signal::AmbiguousExecution {
+                    tool_id: tool.into(),
+                    rule_id: NAME_RULE_ID.into(),
+                    instance: instance.clone(),
+                });
+            }
+            instance
+        }
     }
 
     impl EventSource for EtwSource {
@@ -270,18 +287,7 @@ mod windows {
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(SourceError::Disconnected),
             };
             self.receipt += 1;
-            let instance = ProcessInstance {
-                boot_id: self.boot_id.clone(),
-                pid: raw.pid,
-                start_time: Some(raw.created),
-            };
-            if let Some(tool) = raw.tool {
-                self.signals.push(Signal::AmbiguousExecution {
-                    tool_id: tool.into(),
-                    rule_id: NAME_RULE_ID.into(),
-                    instance: instance.clone(),
-                });
-            }
+            let instance = self.read(&raw);
             Ok(Some(ProcessEvent {
                 receipt: ReceiptId(self.receipt),
                 kind: raw.kind,
@@ -335,13 +341,26 @@ mod windows {
             if status == GONE {
                 let _ = self.loss.set(Loss::TransportFailed);
             }
+            // Windows reports a start with a delay. What it still had comes now, and then the
+            // consumer ends by itself. Closing the trace before that would cut it off.
+            let ended = matches!(status, 0 | GONE);
+            let patience = Instant::now() + Duration::from_secs(2);
+            while ended && !trace.consumer.is_finished() {
+                if Instant::now() > patience {
+                    let _ = self.loss.set(Loss::TransportFailed);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
             // SAFETY: closing ends the consumer also if the session could not be stopped.
             unsafe { guard_etw_close(trace.handle) };
             let joined = trace.consumer.join().is_ok();
             // SAFETY: the consumer thread has ended, so nothing uses the handle.
             unsafe { guard_etw_free(trace.handle) };
-            self.events = None;
-            if joined && matches!(status, 0 | GONE) {
+            for raw in self.events.take().iter().flat_map(Receiver::try_iter) {
+                self.read(&raw);
+            }
+            if joined && ended {
                 Ok(())
             } else {
                 Err(SourceError::Failed)
