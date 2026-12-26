@@ -76,7 +76,7 @@ So you still need people in the room.
 - "An alert is still waiting for a decision": the red lines in the table say what happened.
   Stopping or restarting the program does not settle an alert. Your decision does: for
   someone who is "Not verified" now, that is "Grant verification" after a new check. Someone
-  who left stays in the list.
+  who left stays in the list, so at the end of the event everyone is in it.
 - "The laptop was silent for 20 minutes in total while it was verified": ask where it was.
   On a phone hotspot, for example, AI websites are not blocked. If every laptop says the
   same, your own computer slept or the network was down.
