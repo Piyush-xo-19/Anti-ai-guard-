@@ -315,7 +315,9 @@ mod windows {
             let Some(trace) = self.trace.take() else {
                 return Ok(());
             };
-            let (mut events, mut buffers, mut status) = (0, 0, 0);
+            // What Windows says when the session is already gone.
+            const GONE: u32 = 4201;
+            let (mut events, mut buffers, mut status) = (0, 0, GONE);
             // A session that ended by itself is not ours to stop any more: its handle
             // could belong to a newer one.
             if !trace.consumer.is_finished() {
@@ -325,14 +327,17 @@ mod windows {
             if events > 0 || buffers > 0 {
                 let _ = self.loss.set(Loss::SourceReported);
             }
+            // Someone else ended it, perhaps after the last poll.
+            if status == GONE {
+                let _ = self.loss.set(Loss::TransportFailed);
+            }
             // SAFETY: closing ends the consumer also if the session could not be stopped.
             unsafe { guard_etw_close(trace.handle) };
             let joined = trace.consumer.join().is_ok();
             // SAFETY: the consumer thread has ended, so nothing uses the handle.
             unsafe { guard_etw_free(trace.handle) };
             self.events = None;
-            // 4201: the session is already gone, which `poll` reports.
-            if joined && matches!(status, 0 | 4201) {
+            if joined && matches!(status, 0 | GONE) {
                 Ok(())
             } else {
                 Err(SourceError::Failed)

@@ -256,6 +256,11 @@ fn error(status: &str) -> String {
 
 /// Whether an organizer should look at this participant.
 fn needs_attention(session: &SessionView) -> bool {
+    has_problem(session) || session.unanswered
+}
+
+/// Whether the status or the record itself is a reason to look.
+fn has_problem(session: &SessionView) -> bool {
     use SessionStatus::*;
     matches!(
         session.status,
@@ -275,8 +280,9 @@ fn page(
     stale: bool,
 ) -> Result<String, OrganizerError> {
     let mut sessions = organizer.sessions(now_ms)?;
-    // Those who need a person come first. Otherwise the order of enrollment stays.
-    sessions.sort_by_key(|session| !needs_attention(session));
+    // Those who need a person now come first. Someone who left with an open alert must not
+    // hide them. Then laptops that were away. Otherwise the order of enrollment stays.
+    sessions.sort_by_key(|s| (!has_problem(s), !s.unanswered, s.silent_ms == 0));
     let attention = sessions.iter().filter(|s| needs_attention(s)).count();
     let mut page = String::from(START);
     // Reload the plain address, so that a note does not stay. The key is hex digits.
@@ -337,6 +343,10 @@ fn participant(
             !session.current && session.status.is_some(),
             "No message for 30 seconds or more, so this status may no longer be true.",
         ),
+        (
+            session.unanswered && session.waiting.is_none(),
+            "An alert is still waiting for a decision.",
+        ),
         (session.log_failed, "The laptop could not save a change."),
         (
             session.log_lost,
@@ -352,6 +362,17 @@ fn participant(
         if shown {
             let _ = write!(page, "<p class=\"warn\">{warning}</p>");
         }
+    }
+    if session.silent_ms > 0 {
+        let (number, unit) = match session.silent_ms / 1000 {
+            seconds @ ..120 => (seconds, "seconds"),
+            seconds => (seconds / 60, "minutes"),
+        };
+        let _ = write!(
+            page,
+            "<p class=\"warn\">The laptop was silent for {number} {unit} in total while it was \
+             verified.</p>"
+        );
     }
     for (decision, label) in DECISIONS {
         if session.waiting == Some(decision) {

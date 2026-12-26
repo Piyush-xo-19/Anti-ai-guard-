@@ -8,6 +8,7 @@ tool runs on your laptop. You start it yourself, and you can stop it at any time
 - It looks at which programs run. Everything about programs that are not AI tools is
   dropped at once.
 - It tells the organizers which AI tool it found and when, and whether it still works.
+  They also see for how long your laptop did not report.
 - It does not read what you type, your screen, your documents, your browser, or what a
   program was started with.
 - It closes, blocks and changes nothing, and it installs nothing.
