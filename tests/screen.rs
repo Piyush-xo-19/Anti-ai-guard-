@@ -5,7 +5,7 @@ use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::screen::{new_key, respond, serve};
-use anti_ai_guard::session::{SessionStatus, Signal};
+use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
 use serde_json::json;
 use std::io::{Read, Write};
@@ -32,7 +32,11 @@ fn post(organizer: &mut Organizer, body: &str) -> String {
 
 /// The laptop sends what it has, and takes the reply.
 fn exchange(organizer: &mut Organizer, laptop: &mut AuditedSession) {
-    let reply = organizer.receive(ID, &message(laptop), NOW).unwrap();
+    exchange_at(organizer, laptop, NOW);
+}
+
+fn exchange_at(organizer: &mut Organizer, laptop: &mut AuditedSession, now: u64) {
+    let reply = organizer.receive(ID, &message(laptop), now).unwrap();
     receive(laptop, &reply).unwrap();
 }
 
@@ -161,6 +165,86 @@ fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
         .receive("quiet", &message.to_string(), NOW)
         .unwrap();
     assert!(!get(&mut organizer, &format!("/?key={KEY}")).contains("<b>"));
+}
+
+#[test]
+fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    let decide = |organizer: &mut Organizer, seen, decision| {
+        let body =
+            format!("key={KEY}&session=example+%3Csession%3E&seen={seen}&decision={decision}");
+        assert!(!post(organizer, &body).contains("&note=stale"));
+    };
+    let marked = |organizer: &mut Organizer| {
+        let page = get(organizer, &format!("/?key={KEY}"));
+        let marked = page.contains("Needing attention: 1");
+        assert_eq!(
+            marked,
+            page.contains("An alert is still waiting for a decision.")
+        );
+        marked
+    };
+    let found = Signal::AmbiguousExecution {
+        tool_id: "ollama".into(),
+        rule_id: "example.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 7,
+            start_time: None,
+        },
+    };
+    laptop.observe(found).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    assert!(marked(&mut organizer));
+    // The participant stops before the laptop hears of the decision, which is then dropped.
+    decide(&mut organizer, 1, "OpenReview");
+    laptop.observe(Signal::ParticipantStopped).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    assert_eq!(laptop.session().status(), SessionStatus::NotVerified);
+    assert!(marked(&mut organizer));
+    // Nor does a new check answer the alert.
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    laptop.observe(passed).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    assert!(marked(&mut organizer));
+    decide(&mut organizer, 4, "GrantVerification");
+    exchange(&mut organizer, &mut laptop);
+    exchange(&mut organizer, &mut laptop);
+    assert_eq!(laptop.session().status(), SessionStatus::Verified);
+    assert!(!marked(&mut organizer));
+}
+
+#[test]
+fn a_laptop_that_was_away_says_so_and_comes_before_the_others() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll("other").unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    laptop.observe(passed).unwrap();
+    let start = NOW - 345_000;
+    exchange_at(&mut organizer, &mut laptop, start);
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide(ID, 1, grant, start).unwrap();
+    exchange_at(&mut organizer, &mut laptop, start);
+    exchange_at(&mut organizer, &mut laptop, start);
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("Needing attention: 1") && !page.contains("was silent"));
+    for (back, silence) in [(start + 45_000, "45 seconds"), (NOW, "5 minutes")] {
+        exchange_at(&mut organizer, &mut laptop, back);
+        let page = get(&mut organizer, &format!("/?key={KEY}"));
+        assert!(
+            page.contains(&format!("was silent for {silence} in total")),
+            "{page}"
+        );
+        assert!(page.find("example &lt;session&gt;").unwrap() < page.find("other").unwrap());
+    }
+    // It is back, so nobody has to go there now.
+    assert!(get(&mut organizer, &format!("/?key={KEY}")).contains("Needing attention: 0"));
 }
 
 #[test]
