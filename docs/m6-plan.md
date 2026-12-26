@@ -1,8 +1,9 @@
 # M6 plan: controlled validation and release
 
-Updated: 2026-12-26 (Asia/Calcutta)
+Updated: 2026-12-27 (Asia/Calcutta)
 State: M6.1 (privacy checks), M6.2 (package and guides), M6.3 (measurements), M6.5
-(every Windows account) and M6.6 (libraries) are implemented. M6.4 is planned.
+(every Windows account), M6.6 (libraries) and M6.7 (audit fixes) are implemented. M6.4 is
+planned.
 
 [Status](../PROJECT_STATUS.md) | [M5 plan](m5-plan.md) | [Privacy](privacy.md) | [Handoff](handoff/PROJECT-HANDOFF.md#10-m6-controlled-validation-and-release)
 
@@ -23,6 +24,7 @@ account instead of one.
 | M6.4 | Acceptance and release | The postponed runs on real computers: Windows 11 as administrator, two computers on one network, and the open M2 and M3 desktop cases. Then the exact tested setups and the known limits are published |
 | M6.5 | Every Windows account | **Implemented.** A known AI tool raises an alert in whichever Windows account it runs, and also if it runs as a Windows service |
 | M6.6 | Libraries | **Implemented.** No library with a known flaw. A [check](development.md#required-checks-for-each-feature-chunk) looks for new ones every week and whenever a library changes |
+| M6.7 | Audit fixes | **Implemented.** Three findings of a review of the whole program. The monitor [keeps no list](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) that a long event could fill. A message without news makes the organizers' computer [write nothing](m5-plan.md#m51-rules). CI shows why a test failed |
 
 Only M6.4 needs administrator rights on a desktop or a second computer. CI runs the parts
 that need an administrator, on Windows Server. That is not evidence for Windows 11.
