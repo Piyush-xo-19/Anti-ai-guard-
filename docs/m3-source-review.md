@@ -25,6 +25,10 @@ owned synthetic corpus and retain only counts, schema versions and typed outcome
 The [lab preparation record](test-cases/runs/2026-11-15-m3-1-etw-lab.md)
 covers the build and host refusal controls. The elevated delivery run is pending.
 
+The [M5.4 source](m5-plan.md#m54-rules) (2026-12-24) uses the ETW process provider.
+CI runs it as administrator on Windows Server. It has not run as administrator on the
+Windows 11 desktop.
+
 For a bounded WMI experiment, Microsoft's
 [ExecNotificationQuery contract](https://learn.microsoft.com/en-us/windows/win32/api/wbemcli/nf-wbemcli-iwbemservices-execnotificationquery)
 requires return-immediately and forward-only flags. Releasing its enumerator

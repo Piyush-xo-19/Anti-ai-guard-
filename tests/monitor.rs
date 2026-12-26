@@ -57,6 +57,8 @@ struct Source {
     final_event_at: Option<Duration>,
     tick_after_event: Duration,
     shutdown_loss: Option<Loss>,
+    findings: Vec<Signal>,
+    late_findings: Vec<Signal>,
 }
 impl EventSource for Source {
     fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
@@ -106,11 +108,15 @@ impl EventSource for Source {
             })
             .collect())
     }
+    fn take_signals(&mut self) -> Vec<Signal> {
+        std::mem::take(&mut self.findings)
+    }
     fn take_scan(&mut self) -> Option<ScanResult> {
         self.snapshot_reports.pop_front()
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         self.stops += 1;
+        self.findings.append(&mut self.late_findings);
         self.time.set(self.time.get() + self.stop_takes);
         if self.cleanup_failed {
             Err(SourceError::Failed)
@@ -152,6 +158,8 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             final_event_at: None,
             tick_after_event: Duration::ZERO,
             shutdown_loss: None,
+            findings: Vec::new(),
+            late_findings: Vec::new(),
         },
         FakeClock {
             time,
@@ -301,6 +309,7 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
 #[test]
 fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration() {
     assert!(anti_ai_guard::runtime::source::WmiSource::new(false).is_err());
+    assert!(anti_ai_guard::runtime::etw::EtwSource::new(false).is_err());
     use anti_ai_guard::{parse_args, Command};
     let args = [
         "monitor",
@@ -356,6 +365,32 @@ fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it()
         assert_eq!(source.stops, 1);
         assert!(!report::project(&result).complete);
     }
+}
+
+#[test]
+fn what_an_event_shows_is_handed_on_without_a_scan() {
+    let (mut source, mut clock, cancel) = setup();
+    let finding = |pid| Signal::AmbiguousExecution {
+        tool_id: "fixture.tool".into(),
+        rule_id: "fixture.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid,
+            start_time: None,
+        },
+    };
+    source.findings = vec![finding(42)];
+    // The event of a tool that starts just before the end comes as the source stops.
+    source.late_findings = vec![finding(43)];
+    let mut seen = Vec::new();
+    session::run_observed(
+        config(1, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| seen.push(signal),
+    );
+    assert_eq!(seen, [finding(42), finding(43), Signal::MonitoringEnded]);
 }
 
 #[test]
