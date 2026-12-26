@@ -47,6 +47,8 @@ in `src/organizer.rs`.
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
+| A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted |
+| A change is an alert | It is open until the laptop takes a decision that was made after it. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
 | Someone sets the clock of the organizer's computer | These times stay right. They are measured with the time since the program started. The computer's clock only gives the times that people read |
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
@@ -70,6 +72,8 @@ must exist. The code is in `src/screen.rs`.
 | A request from this computer with the key in the address | The page |
 | No key or a wrong one, or an address under another name | Refused |
 | A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
+| An alert is still open, but the status no longer shows it, for example because the participant stopped | Needs attention too, and is listed next, with a sentence that says so. Someone who left stays there: a laptop that no longer runs the program takes no decision |
+| A laptop was silent while it was verified, and is back | Listed after those, with the total time |
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
