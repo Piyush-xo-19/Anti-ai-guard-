@@ -57,6 +57,8 @@ const SCHEMA: &str = "
     ) STRICT;
     CREATE TABLE identity (certificate BLOB NOT NULL, key BLOB NOT NULL) STRICT;
     CREATE TABLE change (
+        -- The order of arrival.
+        place INTEGER PRIMARY KEY,
         session_id TEXT NOT NULL,
         revision INTEGER NOT NULL,
         at_ms INTEGER NOT NULL,
@@ -73,7 +75,10 @@ const SCHEMA: &str = "
         session_id TEXT NOT NULL,
         at_ms INTEGER NOT NULL,
         revision INTEGER NOT NULL,
-        action TEXT NOT NULL
+        action TEXT NOT NULL,
+        -- The newest change that was stored when it was made.
+        last_change INTEGER NOT NULL,
+        taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
     PRAGMA user_version = 3;";
@@ -275,8 +280,7 @@ impl Organizer {
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
-                "SELECT revision, log_failed,
-                     iif(status = 'Verified', ?2 - coalesce(last_seen_ms, 0), 0)
+                "SELECT revision, log_failed, ?2 - coalesce(last_seen_ms, 0)
                  FROM session WHERE id = ?1",
                 params![session_id, now_ms as i64],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
@@ -285,8 +289,12 @@ impl Organizer {
         let Some((revision, log_failed, silence)): Option<(i64, bool, i64)> = stored else {
             return Err(OrganizerError::Rejected);
         };
-        // After a restart of this program, a silence counts from its start.
-        let silence = if silence >= LEASE_MS as i64 {
+        // After a restart of this program, a silence counts from its start. The organizers'
+        // view tells whether the laptop was verified, because it can only claim that.
+        let silence = if silence >= LEASE_MS as i64
+            && Self::views(&save, Some(session_id), now_ms)?[0].status
+                == Some(SessionStatus::Verified)
+        {
             silence
         } else {
             0
@@ -329,7 +337,7 @@ impl Organizer {
                 return Err(OrganizerError::Storage);
             }
             save.execute(
-                "INSERT INTO change VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO change VALUES (NULL, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     session_id,
                     number,
@@ -379,8 +387,17 @@ impl Organizer {
                 silence
             ],
         )?;
-        // A decision is repeated until the revision moves on. A changed history takes
-        // away what it rested on.
+        // A decision is repeated until the revision moves on. The laptop took it if its next
+        // change says so. A changed history takes away what it rested on.
+        if !altered {
+            save.execute(
+                "UPDATE decision SET taken = 1 WHERE session_id = ?1
+                     AND revision = (SELECT decision_revision FROM session WHERE id = ?1)
+                     AND EXISTS (SELECT 1 FROM change WHERE session_id = ?1
+                         AND revision = decision.revision + 1 AND cause = decision.action)",
+                [session_id],
+            )?;
+        }
         save.execute(
             "UPDATE session SET decision = NULL, decision_revision = NULL
              WHERE id = ?1 AND (revision > decision_revision OR ?2)",
@@ -455,9 +472,9 @@ impl Organizer {
         use SessionStatus::*;
         // Signed, because a start before this program is below zero.
         let lasts = |since: i64| now_ms as i64 - since;
-        // A decision answers the alerts before it once it is the laptop's next change. One
-        // that was dropped never is. A suspension ends as soon as they decide so, because a
-        // laptop with a new log would never take that.
+        // A decision that the laptop took answers the alerts which were stored when it was
+        // made. A suspension ends as soon as they decide so, because a laptop with a new log
+        // would never take that. What arrives later counts again, whatever its revision.
         let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
@@ -465,18 +482,15 @@ impl Organizer {
                      + (SELECT count(*) FROM decision WHERE session_id = session.id),
                  silent_ms,
                  EXISTS (SELECT 1 FROM change WHERE session_id = session.id AND alert
-                     AND revision > coalesce((SELECT max(revision) FROM decision
-                         WHERE session_id = session.id AND EXISTS (SELECT 1
-                             FROM change AS taken WHERE taken.session_id = decision.session_id
-                                 AND taken.revision = decision.revision + 1
-                                 AND taken.cause = decision.action)), 0)),
-                 EXISTS (SELECT 1 FROM decision WHERE session_id = session.id
+                     AND place > coalesce((SELECT max(last_change) FROM decision
+                         WHERE session_id = session.id AND taken), 0)),
+                 EXISTS (SELECT 1 FROM decision WHERE session_id = session.id AND taken
                      AND action = 'GrantVerification' AND revision = session.revision - 1),
                  (SELECT status FROM change WHERE session_id = session.id
                      AND status IN ('Suspended', 'UnderReview')
-                     AND revision > coalesce((SELECT max(revision) FROM decision
+                     AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND action = 'Reinstate'), 0)
-                     ORDER BY revision DESC LIMIT 1)
+                     ORDER BY place DESC LIMIT 1)
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -522,8 +536,8 @@ impl Organizer {
         Ok(changes)
     }
 
-    /// The newest changes of a participant, newest first. If there are more than `count`,
-    /// alerts are kept before anything else.
+    /// The newest `count` changes of a participant and the newest `count` alerts, newest
+    /// first.
     pub fn newest_changes(
         &self,
         session_id: &str,
@@ -531,8 +545,10 @@ impl Organizer {
     ) -> Result<Vec<ChangeView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT revision, at_ms, status, cause, alert, tool_id, rule_id, installed
-             FROM (SELECT rowid AS place, * FROM change WHERE session_id = ?1
-                 ORDER BY alert DESC, revision DESC, place DESC LIMIT ?2)
+             FROM change WHERE place IN (SELECT place FROM change WHERE session_id = ?1
+                     ORDER BY revision DESC, place DESC LIMIT ?2)
+                 OR place IN (SELECT place FROM change WHERE session_id = ?1 AND alert
+                     ORDER BY revision DESC, place DESC LIMIT ?2)
              ORDER BY revision DESC, place DESC",
         )?;
         let rows = query.query_map(params![session_id, count], |row| {
@@ -640,7 +656,8 @@ impl Organizer {
         let name = cause_name(&Cause::Decision(decision));
         let save = self.db.transaction()?;
         save.execute(
-            "INSERT INTO decision VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO decision (session_id, at_ms, revision, action, last_change)
+             VALUES (?1, ?2, ?3, ?4, (SELECT max(place) FROM change))",
             params![session_id, clock_ms() as i64, revision, name],
         )?;
         save.execute(

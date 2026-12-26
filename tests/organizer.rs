@@ -65,6 +65,19 @@ fn ambiguous(pid: u32) -> Signal {
     }
 }
 
+/// Decides, and lets the laptop take it and report that.
+fn decide(
+    organizer: &mut Organizer,
+    laptop: &mut AuditedSession,
+    decision: OrganizerDecision,
+) -> SessionView {
+    let read = view(organizer, 0).stored;
+    organizer.decide(ID, read, decision, 0).unwrap();
+    exchange(organizer, laptop, 0);
+    exchange(organizer, laptop, 0);
+    view(organizer, 0)
+}
+
 /// A message written by hand, for reports that the real agent would not send.
 fn report(revision: u64, log_failed: bool, changes: &[(u64, &str)]) -> Value {
     let changes: Vec<_> = changes
@@ -300,9 +313,12 @@ fn a_laptop_that_claims_to_be_verified_without_a_grant_is_not() {
     for decision in DECISIONS {
         assert!(!organizer.fits(&seen, decision), "{decision:?}");
     }
+    // Nor does a silence count as that of a verified laptop.
+    send(&mut organizer, &forged, LEASE_MS);
+    assert_eq!(view(&organizer, LEASE_MS).silent_ms, 0);
     // It stays marked, whatever it says next.
-    send(&mut organizer, &report(2, false, &[(2, "a")]), 0);
-    let seen = view(&organizer, 0);
+    send(&mut organizer, &report(2, false, &[(2, "a")]), LEASE_MS);
+    let seen = view(&organizer, LEASE_MS);
     assert_eq!(seen.status, Some(SessionStatus::ActionRequired));
     assert!(!seen.overruled && seen.altered);
 }
@@ -315,14 +331,6 @@ fn a_new_log_does_not_end_a_suspension_or_a_review() {
         let (_folder, path) = new_log();
         let mut organizer = event(&path);
         let mut laptop = AuditedSession::create(&path, ID).unwrap();
-        // Decides, and lets the laptop take it and report that.
-        let decide = |organizer: &mut Organizer, laptop: &mut AuditedSession, decision| {
-            let read = view(organizer, 0).stored;
-            organizer.decide(ID, read, decision, 0).unwrap();
-            exchange(organizer, laptop, 0);
-            exchange(organizer, laptop, 0);
-            view(organizer, 0)
-        };
         laptop.observe(passed()).unwrap();
         exchange(&mut organizer, &mut laptop, 0);
         decide(&mut organizer, &mut laptop, GrantVerification);
@@ -359,6 +367,31 @@ fn a_new_log_does_not_end_a_suspension_or_a_review() {
 }
 
 #[test]
+fn a_decision_does_not_count_for_what_arrives_later_under_an_older_revision() {
+    use OrganizerDecision::*;
+    use SessionStatus::*;
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(ambiguous(1)).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    assert!(view(&organizer, 0).unanswered);
+    decide(&mut organizer, &mut laptop, OpenReview);
+    let seen = decide(&mut organizer, &mut laptop, Reinstate);
+    assert_eq!((seen.status, seen.unanswered), (Some(NotVerified), false));
+
+    // The log is changed. What it now sends was not there when they decided.
+    let mut other = report(1, false, &[(1, "other")]);
+    send(&mut organizer, &other, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!((seen.status, seen.unanswered), (Some(NotVerified), true));
+    other["changes"][0]["status"] = json!("Suspended");
+    send(&mut organizer, &other, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!((seen.status, seen.overruled), (Some(Suspended), true));
+}
+
+#[test]
 fn a_change_that_the_laptop_says_is_stored_must_be_here() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
@@ -368,17 +401,18 @@ fn a_change_that_the_laptop_says_is_stored_must_be_here() {
 }
 
 #[test]
-fn ordinary_changes_do_not_push_an_alert_out_of_the_newest_ones() {
+fn neither_ordinary_changes_nor_alerts_push_the_other_out_of_the_newest_ones() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
-    let mut message = report(4, false, &[(1, "a"), (2, "b"), (3, "c"), (4, "d")]);
-    for later in 1..4 {
-        message["changes"][later]["alert"] = json!(false);
+    let changes: Vec<_> = (1..=8).map(|revision| (revision, "a")).collect();
+    let mut message = report(8, false, &changes);
+    for ordinary in 3..8 {
+        message["changes"][ordinary]["alert"] = json!(false);
     }
     send(&mut organizer, &message, 0);
     let newest = organizer.newest_changes(ID, 2).unwrap();
     let newest: Vec<_> = newest.iter().map(|change| change.revision).collect();
-    assert_eq!(newest, [4, 1]);
+    assert_eq!(newest, [8, 7, 3, 2]);
 }
 
 #[test]
@@ -461,6 +495,39 @@ fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
     assert_eq!(reply["decision"]["action"], "OpenReview");
     let reply = send(&mut organizer, &report(1, false, &[(1, "b")]), 2);
     assert_eq!(reply["decision"], Value::Null);
+}
+
+#[test]
+fn a_grant_counts_only_if_the_laptop_took_it_while_it_was_waiting() {
+    for changed_history in [false, true] {
+        let (_folder, path) = new_log();
+        let mut organizer = event(&path);
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        laptop.observe(passed()).unwrap();
+        let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+        send(&mut organizer, &forged, 0);
+        let grant = OrganizerDecision::GrantVerification;
+        organizer.decide(ID, 1, grant, 0).unwrap();
+        if changed_history {
+            // It comes together with the claim.
+            forged["changes"][0]["at_ms"] = json!(1);
+        } else {
+            // With other rules the grant is dropped before the claim.
+            forged["catalog_version"] = json!("old-catalog");
+            send(&mut organizer, &forged, 0);
+            assert_eq!(view(&organizer, 0).waiting, None);
+        }
+        forged["revision"] = json!(2);
+        forged["status"] = json!("Verified");
+        forged["changes"].as_array_mut().unwrap().push(json!({
+            "revision": 2, "at_ms": 1, "status": "Verified", "cause": "GrantVerification",
+            "alert": false, "tool_id": null, "rule_id": null, "installed": null,
+        }));
+        send(&mut organizer, &forged, 0);
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(SessionStatus::NotVerified));
+        assert!(seen.overruled && seen.altered);
+    }
 }
 
 #[test]
