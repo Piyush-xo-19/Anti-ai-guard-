@@ -24,11 +24,11 @@ struct Running(Child, Receiver<String>);
 
 impl Running {
     fn start(program: impl AsRef<OsStr>, args: &[&OsStr]) -> Self {
-        let mut child = Command::new(program)
-            .args(args)
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        Self::spawn(Command::new(program).args(args))
+    }
+
+    fn spawn(command: &mut Command) -> Self {
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
         let (send, lines) = mpsc::channel();
         let output = BufReader::new(child.stdout.take().unwrap());
         std::thread::spawn(move || {
@@ -131,18 +131,19 @@ fn a_participant_is_checked_verified_and_flagged() {
     );
     let address = organizer.wait_for("Organizer screen:");
     let key = address.split("?key=").nth(1).unwrap();
-    let participant = Running::start(
-        PROGRAM,
-        &[
-            text("join"),
-            text("--consent"),
-            text("--file"),
-            &join_file,
-            text("--log"),
-            &file("laptop.db"),
-            text("--duration-secs"),
-            text("30"),
-        ],
+    // A tool that is installed but does not run, and an entry that cannot be searched.
+    let tools = folder.join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    std::fs::write(tools.join("claude.cmd"), "").unwrap();
+    let path = std::env::join_paths([Path::new("not-absolute"), &tools]).unwrap();
+    let participant = Running::spawn(
+        Command::new(PROGRAM)
+            .args(["join", "--consent", "--include-path", "--file"])
+            .arg(&join_file)
+            .arg("--log")
+            .arg(file("laptop.db"))
+            .args(["--duration-secs", "30"])
+            .env("PATH", path),
     );
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
@@ -152,6 +153,7 @@ fn a_participant_is_checked_verified_and_flagged() {
     }
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
+    assert!(arrived.contains("Installed: claude-code"));
     let ready = page(screen, key, &["value=\"GrantVerification\""]);
     let body = format!(
         "key={key}&session={}&seen={}&decision=GrantVerification",
