@@ -12,7 +12,7 @@ Anti-AI Guard exists so participants can enjoy coding the manual way. During a c
 
 The design combines a pre-event software inventory, runtime observation of recognized coding assistants, and a competition-session policy. Participants retain control of their personal laptops.
 
-> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. The process scan also finds common AI chat apps and local AI runtimes by [program name](docs/process-snapshots.md#known-program-names). M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. Supported live delivery, installer and dashboard remain pending.
+> **Current stage: M2 preflight and experimental M3 runtime diagnostics.** Consented bounded installation inventory and current-session process-name candidates work with text/JSON output. The process scan also finds common AI chat apps and local AI runtimes by [program name](docs/process-snapshots.md#known-program-names). M2.6 validation tooling is available, but the full Windows 11 desktop exit gate remains incomplete. A guarded boot adapter and four [pinned native identity rules](docs/artifact-identity.md) are implemented; unpinned variants remain candidates. The finite WMI monitor is experimental. An event tracing source that counts lost events, an organizers' screen, an encrypted connection and the participant's [`join` command](docs/m5-plan.md#m55-rules) exist; they have not run on two computers. An installer and a supported release remain pending.
 
 The reports use [JSON schema v2](docs/report-schema-v2.md), preserving FILETIME
 identity as a decimal string and distinguishing operational gaps from expected
@@ -156,6 +156,9 @@ These are coverage goals, not a statement that all versions or installation meth
 
 ### Privacy commitments
 
+What the current program reads, keeps and sends, and how that is checked, is on the
+[privacy page](docs/privacy.md). The commitments:
+
 - Explicit participant consent and a disclosed inspection scope.
 - No keystroke capture, terminal-history collection, source-code capture, or personal-document inspection in v1.
 - Targeted discovery rather than whole-disk content scanning.
@@ -189,13 +192,13 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M1 — Coverage and design** | Windows 11 target matrix (Windows 10 best-effort), proposed privilege scope, evidence rules and acceptance plan | Documents ready for review; tests not run |
 | **M2 — Read-only preflight** | Rust structure, detection interfaces, installation/process inventory, reports, and tests | Collectors, reports and four native identity pins implemented; full boot/desktop acceptance incomplete |
 | **M3 — Runtime observation** | Process-event collectors, reconciliation, health checks, and failure reporting | Experimental WMI adapter, finite lifecycle, reconciliation, recovery and runtime reports implemented. Desktop source validation remains open. |
-| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor implemented as a library. Nothing is connected to the CLI or sent yet, and [some decisions](docs/m4-plan.md#still-open) are open. |
-| **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract is implemented as a library. There is no network, screen or participant command yet. |
-| **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | Planned |
+| **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
+| **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
+| **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |
 
 Windows 11 is the required first-prototype desktop platform; Windows 10 is best-effort. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
 
-The initial engineering targets are at least 95% recall for supported known-agent cases, below 2% false positives across representative benign sessions, and detection of observable prohibited launches within five seconds. **These are unmeasured targets, not achieved results.**
+The initial engineering targets are at least 95% recall for supported known-agent cases, below 2% false positives across representative benign sessions, and detection of observable prohibited launches within five seconds. **A [first measurement](docs/m6-plan.md#m63-measurements) meets them with harmless stand-ins on Windows Server. They are not measured with real tools or on Windows 11.**
 
 ## Working in small chunks
 

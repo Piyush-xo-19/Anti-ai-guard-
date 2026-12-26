@@ -60,7 +60,10 @@ pub(crate) fn valid_root(path: &Path) -> bool {
     windows::valid_root(path)
 }
 
-fn same_location(a: &Path, b: &Path) -> bool {
+/// Different folders in one request, counted for each kind.
+pub(crate) const MAX_ROOTS: usize = 32;
+
+pub(crate) fn same_location(a: &Path, b: &Path) -> bool {
     a.components().count() == b.components().count()
         && a.components()
             .zip(b.components())
@@ -114,7 +117,7 @@ impl InventoryRequest {
                 unique.push(root);
             }
         }
-        if unique.len() > 32 {
+        if unique.len() > MAX_ROOTS {
             return Err(RequestError::InvalidScope);
         }
         Ok(Self {

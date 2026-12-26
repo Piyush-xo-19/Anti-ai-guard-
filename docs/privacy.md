@@ -1,0 +1,78 @@
+# What the program reads, keeps and sends
+
+Updated: 2026-12-25 (Asia/Calcutta)
+
+For participants and organizers. It describes the `join`, `enroll` and `organizer`
+commands.
+
+[README](../README.md) | [Guide for participants](guide-participant.md) | [Guide for organizers](guide-organizer.md) | [M6 plan](m6-plan.md)
+
+## In short
+
+- It looks for running AI tools on a participant's laptop, only after `--consent` and
+  only while its window is open. Nothing is installed, and nothing starts by itself.
+- It never reads what you type, your screen, your clipboard, your documents, your
+  browser, or what a program was started with.
+- It closes, blocks and changes nothing.
+- You can stop it at any time with Ctrl+C or by closing its window. That ends your
+  verification and nothing else.
+
+## What it reads on the laptop
+
+| What | Why |
+| --- | --- |
+| The names of the running programs. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
+| Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself | To tell the real tool from another program with that name |
+| With `--include-path`, in the folders in which Windows looks for programs (PATH), and in those that you name with `--bin-root` or `--npm-prefix`: whether Codex, Claude Code or OpenCode is there, and the name and version in its package description | To list installed AI tools. This is information, not an alert |
+| The version of Windows, whether the program runs as administrator, and Windows' own number for the time since it last started | To know what the check could see, and to tell two programs with the same number apart |
+
+## What it keeps and sends
+
+| Where | What |
+| --- | --- |
+| The session log on the laptop, at `--log` | For each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, and the number for the last start of Windows |
+| The messages to the organizers, encrypted | The same without the last three, the installed AI tools of a passed check, the version of the tool list, and the random ID of the session |
+| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, and the secrets that let the laptops connect |
+| The join file | The random ID, a secret, the organizer's address and the event's certificate |
+
+None of these holds a name of a person or computer, a file path, or a command line. The
+organizers need their own list of who got which join file, and that list is not part of
+the program. While a laptop is connected, the organizer's computer sees its network
+address. It is not kept.
+
+The program deletes nothing. The log and the database stay until someone deletes the
+files. How long the organizers may keep them has
+[no rule yet](decisions.md#open-architecture-decisions).
+
+## How this is checked
+
+- `tests/privacy.rs` searches the finished program. Every way to read keys, the
+  clipboard, other windows, the screen, or another program's memory or command line
+  needs a Windows function or field that would be in it by name. None is.
+- The same test compares the source with the list below, so that a new Windows function
+  is noticed and reviewed.
+- `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
+  program in folders with a marked name, the program also with a marked option, and then
+  searches everything that was stored and shown for the marks, the user name and the
+  computer name. It also checks that the program that was found still runs, and that the
+  trace is gone.
+
+These tests look for what we thought of. They do not replace reading a change to the
+source.
+
+## The Windows functions it uses
+
+| For | Functions |
+| --- | --- |
+| Listing the running programs | `CreateToolhelp32Snapshot`, `Process32FirstW`, `Process32NextW`, `ProcessIdToSessionId` |
+| Looking at one program. The access that it asks for cannot read memory, stop the program or change it | `OpenProcess`, `GetProcessTimes`, `QueryFullProcessImageNameW`, `WaitForSingleObject`, `GetExitCodeProcess`, `CloseHandle` |
+| Whether a file is the one that a program runs (class 44), and the start of Windows from the program's own record (class 64) | `NtQueryInformationProcess`, `GetCurrentProcess` |
+| Hearing of programs that start and stop | `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
+| Fingerprints of program files, and random numbers | `BCryptOpenAlgorithmProvider`, `BCryptCreateHash`, `BCryptHashData`, `BCryptFinishHash`, `BCryptDestroyHash`, `BCryptCloseAlgorithmProvider`, `BCryptGenRandom` |
+| The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
+| Whether a folder is on a disk of this computer | `GetDriveTypeW` |
+| The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary`, `GetSystemDirectoryW` |
+
+Files, the console and the network are used through Rust's standard library. The older
+`monitor` command also starts Windows PowerShell with a fixed script that asks Windows
+for the process number, session and time of starts and stops.

@@ -1,0 +1,248 @@
+//! The participant's side of a whole run, with the real organizers' store. The event
+//! source is made up, and the connection is a function call.
+mod support;
+
+use anti_ai_guard::audit::AuditedSession;
+use anti_ai_guard::model::ProcessInstance;
+use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::participant::{run, Link};
+use anti_ai_guard::runtime::{
+    session::Config, source::EventSource, LossReporting, ProcessEvent, SourceError,
+};
+use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use support::new_log;
+
+const ID: &str = "example-session";
+const NOW: u64 = 1_000_000;
+
+#[derive(Default)]
+struct Source {
+    findings: Arc<Mutex<Vec<Signal>>>,
+    denied: bool,
+}
+impl EventSource for Source {
+    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+        if self.denied {
+            return Err(SourceError::AccessDenied);
+        }
+        Ok(LossReporting::Observable)
+    }
+    fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+        Ok(None)
+    }
+    fn take_signals(&mut self) -> Vec<Signal> {
+        std::mem::take(&mut self.findings.lock().unwrap())
+    }
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+        Ok(Vec::new())
+    }
+    fn stop(&mut self) -> Result<(), SourceError> {
+        Ok(())
+    }
+}
+
+fn passed() -> Vec<Signal> {
+    vec![Signal::PreflightPassed {
+        installed: vec!["codex-cli".into()],
+    }]
+}
+
+fn found() -> Signal {
+    Signal::ProhibitedExecution {
+        tool_id: "claude-code".into(),
+        rule_id: "example.rule".into(),
+        instance: ProcessInstance {
+            boot_id: Some("boot".into()),
+            pid: 7,
+            start_time: Some(100),
+        },
+    }
+}
+
+#[test]
+fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut source = Source::default();
+    let findings = source.findings.clone();
+    let cancelled = AtomicBool::new(false);
+    let (mut granted, mut started) = (false, false);
+    let mut exchange = |message: &str| {
+        let mut reply = organizer.receive(ID, message, NOW).unwrap();
+        let status = organizer.sessions(NOW).unwrap()[0].status;
+        if !granted {
+            granted = organizer
+                .decide(ID, 1, OrganizerDecision::GrantVerification, NOW)
+                .is_ok();
+            reply = organizer.receive(ID, message, NOW).unwrap();
+        } else if status == Some(SessionStatus::Verified) && !started {
+            findings.lock().unwrap().push(found());
+            started = true;
+        } else if status == Some(SessionStatus::Suspended) {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+        Some(reply)
+    };
+    let mut told = Vec::new();
+    // Selecting text in a console window can hold up whoever writes to it. Here that lasts
+    // until the organizers know of the tool.
+    let mut tell = |line: &str| {
+        let limit = Instant::now() + Duration::from_secs(10);
+        while !cancelled.load(Ordering::Relaxed) {
+            assert!(Instant::now() < limit, "the window held up the reports");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        told.push(line.to_owned());
+    };
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    // The duration only ends the test if something above goes wrong.
+    let config = Config::for_event(true, 20).unwrap();
+    let summary = run(
+        &mut session,
+        passed(),
+        &mut source,
+        config,
+        link,
+        &cancelled,
+    );
+
+    assert!(summary.cancelled);
+    assert_eq!(session.session().status(), SessionStatus::Suspended);
+    assert!(session.pending().is_empty());
+    let seen = &organizer.sessions(NOW).unwrap()[0];
+    assert_eq!(seen.status, Some(SessionStatus::Suspended));
+    let changes = organizer.changes(ID).unwrap();
+    let alert = changes.iter().find(|change| change.alert).unwrap();
+    assert_eq!(alert.tool_id.as_deref(), Some("claude-code"));
+    assert!(told[0].starts_with("The check passed."), "{told:?}");
+    assert!(told[1].starts_with("An organizer verified"), "{told:?}");
+    assert!(told[2].starts_with("claude-code is running."), "{told:?}");
+    assert_eq!(told.len(), 3, "{told:?}");
+}
+
+#[test]
+fn a_message_that_hangs_holds_up_no_alert() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut source = Source::default();
+    let findings = source.findings.clone();
+    let (alerted, cancelled) = (AtomicBool::new(false), AtomicBool::new(false));
+    // The tool starts while a message is on its way. It hangs until the participant knows.
+    let mut exchange = |_: &str| {
+        findings.lock().unwrap().push(found());
+        let limit = Instant::now() + Duration::from_secs(5);
+        while !alerted.load(Ordering::Relaxed) {
+            assert!(Instant::now() < limit, "the message held up the alert");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cancelled.store(true, Ordering::Relaxed);
+        None
+    };
+    let mut tell = |line: &str| {
+        if line.starts_with("claude-code is running.") {
+            alerted.store(true, Ordering::Relaxed);
+        }
+    };
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    let config = Config::for_event(true, 10).unwrap();
+    let check = passed();
+    run(&mut session, check, &mut source, config, link, &cancelled);
+    // It is saved as well, for the organizers.
+    let causes = session.pending().iter().map(|entry| &entry.transition);
+    assert_eq!(causes.filter(|change| change.alert).count(), 1);
+}
+
+#[test]
+fn an_unreachable_organizer_is_said_once_and_nothing_is_lost() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let cancelled = AtomicBool::new(false);
+    let mut calls = 0;
+    let mut exchange = |message: &str| {
+        calls += 1;
+        match calls {
+            1 | 2 => None,
+            3 => Some("not a reply".to_owned()),
+            _ => {
+                cancelled.store(true, Ordering::Relaxed);
+                Some(organizer.receive(ID, message, NOW).unwrap())
+            }
+        }
+    };
+    let mut told = Vec::new();
+    let mut tell = |line: &str| told.push(line.to_owned());
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    let config = Config::for_event(true, 20).unwrap();
+    run(
+        &mut session,
+        passed(),
+        &mut Source::default(),
+        config,
+        link,
+        &cancelled,
+    );
+
+    assert!(session.pending().is_empty());
+    assert_eq!(organizer.changes(ID).unwrap()[0].cause, "PreflightPassed");
+    let count = |start: &str| told.iter().filter(|line| line.starts_with(start)).count();
+    assert_eq!(count("The organizers cannot be reached."), 1, "{told:?}");
+    assert_eq!(count("The organizers can be reached again."), 1, "{told:?}");
+}
+
+#[test]
+fn a_watch_that_cannot_start_is_reported() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut source = Source {
+        denied: true,
+        ..Source::default()
+    };
+    let mut exchange = |_: &str| None;
+    let mut told = Vec::new();
+    let mut tell = |line: &str| told.push(line.to_owned());
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    let config = Config::for_event(true, 20).unwrap();
+    let summary = run(
+        &mut session,
+        passed(),
+        &mut source,
+        config,
+        link,
+        &AtomicBool::new(false),
+    );
+
+    assert_eq!(summary.last_error, Some(SourceError::AccessDenied));
+    assert_eq!(session.session().status(), SessionStatus::ActionRequired);
+    assert!(told
+        .iter()
+        .any(|line| line.starts_with("Monitoring is not working.")));
+    assert!(
+        told.last().unwrap().starts_with("Part of your record"),
+        "{told:?}"
+    );
+    assert!(Config::for_event(false, 60).is_err());
+    assert!(Config::for_event(true, 0).is_err() && Config::for_event(true, 86_401).is_err());
+}

@@ -1,0 +1,207 @@
+//! The real program on one computer: an event with its organizer and one participant.
+
+use super::support::{new_log, Folder};
+use std::cell::RefCell;
+use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
+const PATIENCE: Duration = Duration::from_secs(60);
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
+}
+
+/// A started program and the lines that it prints. Stopped when the test ends.
+pub struct Running {
+    pub child: Child,
+    lines: Receiver<(Instant, String)>,
+    pub seen: RefCell<Vec<String>>,
+}
+
+impl Running {
+    pub fn start(program: impl AsRef<OsStr>, args: &[impl AsRef<OsStr>]) -> Self {
+        Self::spawn(Command::new(program).args(args))
+    }
+
+    fn spawn(command: &mut Command) -> Self {
+        let mut child = command
+            .stdout(Stdio::piped())
+            // A group of its own, so that `stop` reaches nothing else.
+            .creation_flags(0x200)
+            .spawn()
+            .unwrap();
+        let (send, lines) = mpsc::channel();
+        let output = BufReader::new(child.stdout.take().unwrap());
+        std::thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                let _ = send.send((Instant::now(), line));
+            }
+        });
+        let seen = RefCell::default();
+        Self { child, lines, seen }
+    }
+
+    /// The next line and when it came, if one comes in time.
+    pub fn next_line(&self, patience: Duration) -> Option<(Instant, String)> {
+        let (at, line) = self.lines.recv_timeout(patience).ok()?;
+        self.seen.borrow_mut().push(line.clone());
+        Some((at, line))
+    }
+
+    /// The first line from now on that starts so.
+    pub fn wait_for(&self, start: &str) -> String {
+        let end = Instant::now() + PATIENCE;
+        while let Some((_, line)) = self.next_line(end.saturating_duration_since(Instant::now())) {
+            if line.starts_with(start) {
+                return line;
+            }
+        }
+        panic!("no line starting with {start:?}; got {:#?}", self.seen);
+    }
+
+    /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a
+    /// single group.
+    pub fn stop(&self) {
+        // SAFETY: plain numbers. The group is the program that was started here.
+        assert_ne!(unsafe { GenerateConsoleCtrlEvent(1, self.child.id()) }, 0);
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A free port on this computer only, so that Windows has nothing to ask about.
+pub fn free() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap()
+}
+
+/// An event with one enrolled laptop and a running organizer.
+pub struct Event {
+    pub organizer: Running,
+    /// PATH of the participant's laptop. At first the one of this computer.
+    pub path: OsString,
+    screen: u16,
+    key: String,
+    log: PathBuf,
+    // Last, so that the organizer has closed its files when the folder goes.
+    _folder: Folder,
+}
+
+impl Event {
+    pub fn new() -> Self {
+        let (folder, log) = new_log();
+        let (laptops, screen) = (free().to_string(), free().port());
+        let database = log.with_file_name("event.db");
+        let enrolled = Command::new(PROGRAM)
+            .args(["enroll", "--new", "--address", &laptops, "--database"])
+            .arg(&database)
+            .arg("--out")
+            .arg(log.with_file_name("join.json"))
+            .output()
+            .unwrap();
+        assert!(enrolled.status.success(), "{enrolled:?}");
+        let port = screen.to_string();
+        let text = OsStr::new;
+        let organizer = Running::start(
+            PROGRAM,
+            &[
+                text("organizer"),
+                text("--database"),
+                database.as_os_str(),
+                text("--port"),
+                text(&port),
+                text("--listen"),
+                text(&laptops),
+            ],
+        );
+        let address = organizer.wait_for("Organizer screen:");
+        let key = address.split("?key=").nth(1).unwrap().into();
+        Self {
+            organizer,
+            path: std::env::var_os("PATH").unwrap_or_default(),
+            screen,
+            key,
+            log,
+            _folder: folder,
+        }
+    }
+
+    pub fn file(&self, name: &str) -> OsString {
+        self.log.with_file_name(name).into()
+    }
+
+    /// Starts the participant's program as the guide does. The same call again continues the
+    /// session.
+    pub fn join(&self) -> Running {
+        Running::spawn(
+            Command::new(PROGRAM)
+                .args(["join", "--consent", "--include-path", "--file"])
+                .arg(self.file("join.json"))
+                .arg("--log")
+                .arg(self.file("laptop.db"))
+                .env("PATH", &self.path),
+        )
+    }
+
+    fn http(&self, request: String) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.screen)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    /// The organizer's page, once it shows all of `expected`.
+    pub fn page(&self, expected: &[&str]) -> String {
+        let (key, port) = (&self.key, self.screen);
+        let end = Instant::now() + PATIENCE;
+        loop {
+            let page = self.http(format!(
+                "GET /?key={key} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+            ));
+            if expected.iter().all(|text| page.contains(text)) {
+                return page;
+            }
+            let said = &self.organizer.seen;
+            assert!(Instant::now() < end, "no {expected:?} in {page}; {said:?}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Presses a button of the page, once it is there.
+    pub fn decide(&self, decision: &str) {
+        let page = self.page(&[&format!("value=\"{decision}\"")]);
+        let body = format!(
+            "key={}&session={}&seen={}&decision={decision}",
+            self.key,
+            field(&page, "session"),
+            field(&page, "seen")
+        );
+        let answer = self.http(format!(
+            "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {}\r\n\r\n{body}",
+            self.screen,
+            body.len()
+        ));
+        assert!(answer.starts_with("HTTP/1.1 303"), "{answer}");
+    }
+}
+
+/// The value of the first hidden field of that name.
+fn field<'a>(page: &'a str, name: &str) -> &'a str {
+    let start = format!("name=\"{name}\" value=\"");
+    let rest = &page[page.find(&start).unwrap() + start.len()..];
+    &rest[..rest.find('"').unwrap()]
+}

@@ -1,0 +1,116 @@
+# M6 plan: controlled validation and release
+
+Updated: 2026-12-25 (Asia/Calcutta)
+State: M6.1 (privacy checks), M6.2 (package and guides) and M6.3 (measurements) are
+implemented. M6.4 is planned.
+
+[Status](../PROJECT_STATUS.md) | [M5 plan](m5-plan.md) | [Privacy](privacy.md) | [Handoff](handoff/PROJECT-HANDOFF.md#10-m6-controlled-validation-and-release)
+
+## Outcome and boundary
+
+A version that a real competition can try: checked for what it reads and keeps, easy to
+copy to a laptop, explained on one page for each side, measured, and with its limits
+written down. M6 adds no new way of detecting anything.
+
+## Chunks
+
+| Chunk | Deliverable | Acceptance |
+| --- | --- | --- |
+| M6.1 | Privacy checks | **Implemented.** A page that says what the program reads, keeps and sends, and tests that hold the program to it, on the finished program and after a full run |
+| M6.2 | Package and guides | **Implemented.** One zip with the program, the licenses and a short guide for [organizers](guide-organizer.md) and for [participants](guide-participant.md), built by CI. The program needs no library that does not belong to Windows. Removing it means deleting the folder |
+| M6.3 | Measurements | **Implemented.** On a declared list of programs: the time from start to alert, missed and false alerts, processor time, memory, the time of the check and how the files grow. The tests fail when a target is missed |
+| M6.4 | Acceptance and release | The postponed runs on real computers: Windows 11 as administrator, two computers on one network, and the open M2 and M3 desktop cases. Then the exact tested setups and the known limits are published |
+
+M6.1 to M6.3 need no administrator rights on a desktop and no second computer. CI runs the
+parts that need an administrator, on Windows Server. That is not evidence for Windows 11.
+
+The targets for M6.3 come from the [README](../README.md#development-roadmap): at least
+95% of supported tools noticed, less than 2% false alerts in ordinary use, and an alert
+within five seconds.
+
+## M6.2: package and guides
+
+| Piece | Behavior |
+| --- | --- |
+| [`scripts/package.ps1`](../scripts/package.ps1) | Builds the optimized program and the zip. It stops if the program needs a library that does not belong to Windows, or if a library in the program has no license file. Then it starts the program from an unpacked copy |
+| The zip | The program, both guides as text files, this project's license, and the licenses of the libraries and of the Rust library |
+| CI | Runs the program from start to end with the optimized build, then makes the zip with Visual C++ and keeps it with the run, under "Artifacts". GitHub shows its SHA-256 there, and downloading it needs a GitHub account. Nothing is released |
+| The guides | A test checks that the program accepts their commands. The end-to-end test settles a case as the guide for organizers says |
+| Closing the program's window | Ends it like Ctrl+C. Before, Windows ended it at once, so nothing ended its trace |
+
+There is no installer: the program is one file and needs none. On the organizers' computer
+Windows keeps the firewall permission after the folder is gone.
+
+Not shown yet: a start on a computer that never had developer tools, and a run in which
+people follow the guides. Both belong to the [run on two computers](test-cases/m5.md#m5-on-two-computers).
+
+## M6.3: measurements
+
+`tests/measurements.rs` runs the real program and fails when a limit is passed. The numbers
+come from [four runs](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/51820478556) of the optimized program on 2026-12-25, as administrator, on
+GitHub's computers: two with Windows Server 2022 and two with 2025. CI measures again each
+time and prints the numbers in the log of the package job, in lines with `MEASURED`.
+
+| What | How | Limit | Measured |
+| --- | --- | --- | --- |
+| Missed programs | Each run starts 60 stand-ins, twelve at once: harmless programs under the [24 known names](process-snapshots.md#known-program-names) | At least 95% noticed | 240 started, none missed |
+| From start to alert | The same starts, until the participant's window shows the alert | 5 seconds | Usually 2.1 s, slowest 3.1 s |
+| From start to the organizers' page | All twelve of a round | 5 seconds | Slowest 3.2 s. A browser loads the page every 5 seconds, which can come on top |
+| False alerts | Each run starts at least 149 ordinary programs, here 189: Git, Node, npm, Python, compilers, PowerShell and others | Less than 2% | 756 started, none caused an alert |
+| Processor time | Both programs over the whole run | 2% of one processor | Participant at most 0.4%, organizer at most 0.3% |
+| Memory | The most that each program used | 50 MB | Participant 8 MB, organizer 7 MB |
+| The check at the start | From the `join` command until it has passed | None | At most 0.1 s. Since 2026-12-26 it also searches PATH: on a Windows 11 laptop it then usually took 0.05 s, and 0.2 s the first time |
+| Files | Their size before and after | Ordinary work adds nothing | Nothing. 72 changes added 12 KB on the laptop and 8 KB at the organizer |
+| Laptops for one organizer | 40 laptops send without a pause, all on one computer | 200 laptops | At least 469. A laptop sends every 5 seconds |
+
+With 60 starts and no miss, at least 95% are noticed. With 149 starts and no alert, fewer
+than 2% cause one. Both hold with a confidence of 95%, for these lists on these computers.
+
+The numbers do not show:
+
+- That a real AI tool has one of the known names. The stand-ins only carry them. What is
+  [not found at all](process-snapshots.md#known-program-names), such as a renamed program,
+  is not in the count.
+- How it is on Windows 11, on a slow laptop, or in a competition with an editor and a
+  browser open. That belongs to M6.4.
+- What a real network with many laptops does.
+
+## M6.4: what is left to run
+
+Each of these needs a person at a real computer. In this order, because each builds on the
+one before:
+
+| Run | Needs | What it shows |
+| --- | --- | --- |
+| 1. The tests as administrator, below | One Windows 11 computer on which no AI tool runs | Live events, the whole run and the measurements on Windows 11 |
+| 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, and a real connection that breaks and returns |
+| 3. Real AI tools: start each one that is at hand, look at the alert, close it | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones |
+| 4. A code editor with AI features | The same | What the program sees of it, for the decision on editors (V1-D05) |
+| 5. The open cases of the [M2 checklist](m2-completion.md) and the [M3 plan](m3-plan.md) | A computer that may be restarted | Boot identity and the remaining variants |
+
+For run 1, open a terminal as administrator in the project folder:
+
+```powershell
+$env:CI = '1'
+cargo test --release --locked --test processes --test end_to_end --test measurements -- --nocapture
+```
+
+With `CI` set, the tests do not skip what needs an administrator. They take about three
+minutes and start harmless programs under the names of AI tools.
+
+After these runs, the exact tested setups and the known limits are published.
+
+## Still open
+
+- **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
+  proposal is a first release for Windows only.
+- **Other Windows sessions.** An AI tool of a second account that is signed in at the same
+  time, or one that runs as a Windows service, raises no alert. That limit comes from M2,
+  which had no administrator rights. The proposal is to report these tools too.
+- **How long the organizers keep an event's data, and who may read it** (V1-D07).
+- **Signing.** The program is not signed. Windows can warn when a downloaded copy is
+  started. With Smart App Control, Windows
+  [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)
+  unsigned programs that it does not know, so such a laptop cannot take part. Both guides
+  say to try it before the day.
+- Everything that the [M5 plan](m5-plan.md#still-open) lists as open.
