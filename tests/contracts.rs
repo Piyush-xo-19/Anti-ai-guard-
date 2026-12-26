@@ -78,7 +78,7 @@ fn snapshot(observations: Vec<Observation>) -> Snapshot {
             DeclaredScope {
                 id: ScopeId(2),
                 kind: ScopeKind::AllSessionProcesses,
-                label: "current session".into(),
+                label: "every session".into(),
             },
         ],
         coverage: requested
