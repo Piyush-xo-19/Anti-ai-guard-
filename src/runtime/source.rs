@@ -341,7 +341,8 @@ mod windows {
                 read_helper(BufReader::new(stdout), send, &loss)
             }));
             self.input = Some(receive);
-            let until = Instant::now() + remaining.min(Duration::from_secs(8));
+            // On a busy computer, starting PowerShell alone can take seconds.
+            let until = Instant::now() + remaining.min(Duration::from_secs(30));
             while Instant::now() < until {
                 if let Some(line) = self.line(Duration::from_millis(50))? {
                     return match line.as_str() {
