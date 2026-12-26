@@ -41,3 +41,8 @@ After that, a long record was sent to its end. Only three messages followed the 
 With more unsent changes than fit in them, the participant was told that the record had not
 arrived, although the organizers could be reached. Now only messages that achieve nothing are
 counted. A new test fails on the older code. The suite passed (262, six ignored).
+
+A review then found two more. A first scan that took a minute and failed gave the restarts
+back, so such a source was started again without end. And if the decision in the reply to
+the last message could not be saved, the organizers never heard of it. Both tests for these
+fail on the older code. The suite passed (263, six ignored).

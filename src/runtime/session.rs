@@ -183,6 +183,8 @@ pub fn run_observed(
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
         let mut reported = false;
+        // When the first scan came through. The restarts come back a minute after that.
+        let mut watching_since = None;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
@@ -231,6 +233,7 @@ pub fn run_observed(
                             error = Some((captured_at, SourceError::Failed));
                             break;
                         }
+                        watching_since = Some(captured_at);
                     }
                     Ok(instances) => {
                         // A rejected rescan retains the prior live records and
@@ -342,7 +345,7 @@ pub fn run_observed(
         else {
             break;
         };
-        if failed_at.saturating_sub(ready_at) >= STEADY {
+        if watching_since.is_some_and(|since| failed_at.saturating_sub(since) >= STEADY) {
             restarts = 0;
         }
         if restarts == config.retries {
