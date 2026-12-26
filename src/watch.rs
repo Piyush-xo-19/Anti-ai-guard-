@@ -3,7 +3,7 @@
 
 use crate::alert::participant_text;
 use crate::audit::{AuditError, AuditedSession};
-use crate::model::{Collector, CoverageState, GapReason, ObservationKind, RuleApproval};
+use crate::model::{ObservationKind, RuleApproval};
 use crate::policy::SuggestedAction;
 use crate::scan::ScanResult;
 use crate::session::{Cause, Outcome, Signal, Transition};
@@ -54,21 +54,13 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
 /// with the installed AI tools. That list is what the scan found, not proof that
 /// nothing else is installed.
 pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
-    let snapshot = &scan.diagnostic.snapshot;
     let mut signals = running_tools(scan);
-    if !snapshot.coverage.iter().any(|coverage| {
-        coverage.target.collector == Collector::ProcessSnapshot
-            && match coverage.state {
-                CoverageState::Inspected => coverage.gaps.is_empty(),
-                // A program that ended while it was looked at does not run any more.
-                CoverageState::Partial => coverage.gaps == [GapReason::ProcessExited],
-                _ => false,
-            }
-    }) {
+    if !scan.processes_complete {
         signals.push(Signal::MonitoringUnavailable);
     }
     if signals.is_empty() {
-        let installed = snapshot.observations.iter().filter_map(|observation| {
+        let found = scan.diagnostic.snapshot.observations.iter();
+        let installed = found.filter_map(|observation| {
             let tool = observation.identity.tool.as_ref()?;
             (observation.kind == ObservationKind::Installation).then(|| tool.id.clone())
         });

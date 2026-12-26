@@ -191,6 +191,7 @@ fn snapshot_report(sequence: u64) -> ScanResult {
         }),
         metrics: Default::default(),
         location_links: vec![],
+        processes_complete: true,
     }
 }
 
