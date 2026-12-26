@@ -45,6 +45,10 @@
             "integration_id": 15368
           },
           {
+            "context": "Package (Windows)",
+            "integration_id": 15368
+          },
+          {
             "context": "CodeRabbit",
             "integration_id": 347564
           }
