@@ -67,11 +67,12 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan |
+| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan or the watch ends just then |
 | It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
 | Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
+| The watch ends | Windows gets up to 2 seconds to report the last starts. If it takes longer, that is a gap |
 | A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch. The first one's next attempt takes the trace back, so then both report gaps |
 | A trace is left over from a run that crashed | Stopped, and a new one is started |
 
@@ -87,7 +88,7 @@ trace; not every kind of tampering is noticed.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
   a competition has no rule yet.
 - One run of the monitor lasts at most an hour. Each time it starts to watch, it takes at most
-  4,096 events and keeps at most 512 processes. One more is a gap that stays until the run
-  ends, so the session cannot be verified again before that. The participant command (M5.5)
-  has to cover a whole event.
+  4,096 events and keeps at most 512 processes. One more is a gap. The watch goes on, but the
+  session needs a new check before an organizer can verify it again. The participant command
+  (M5.5) has to cover a whole event, and must not do that check in a run with such a gap.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.
