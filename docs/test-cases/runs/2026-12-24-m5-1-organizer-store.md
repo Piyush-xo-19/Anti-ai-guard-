@@ -58,4 +58,6 @@ A seventh round found that setting the clock back still hid some silence: the ti
 last look before it and the first one after it. A log that was behind could also look fine for the
 first ten seconds after a restart, if the caller's time began at zero. Nothing is measured with
 the computer's clock any more, and such a log counts as lost from the first moment, with a check
-that failed before. Full suite: 230 tests and doctests passed, six intentionally ignored.
+that failed before. Full suite: 230 tests and doctests passed, six intentionally ignored. This
+run used the sources of `e770ec05767a1814aeb87abbda22ce7f714d0343` just before they were
+committed.

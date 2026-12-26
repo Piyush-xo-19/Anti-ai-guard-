@@ -266,12 +266,16 @@ fn a_check_passes_only_after_a_complete_process_scan_without_ai_tools() {
     // The list of installed tools is information, so a gap there blocks nothing.
     let gap = vec![GapReason::MissingRoot];
     let coverage = vec![covered(PROCESSES, vec![]), covered(INVENTORY, gap)];
-    assert_eq!(preflight(&evaluated(coverage, twice)), passed);
+    assert_eq!(preflight(&evaluated(coverage, twice.clone())), passed);
+    // Neither does a tool that ended just then.
+    let ended = covered(PROCESSES, vec![GapReason::ProcessExited]);
+    assert_eq!(preflight(&evaluated(vec![ended], twice)), passed);
 
     let tool = preflight(&scan(vec![running(None)]));
     assert!(matches!(tool[..], [Signal::AmbiguousExecution { .. }]));
     let blind = [Signal::MonitoringUnavailable];
-    let partial = covered(PROCESSES, vec![GapReason::ProcessExited]);
+    let gaps = vec![GapReason::ProcessExited, GapReason::AccessDenied];
+    let partial = covered(PROCESSES, gaps);
     assert_eq!(preflight(&evaluated(vec![partial], vec![])), blind);
     let skipped = covered(INVENTORY, vec![]);
     assert_eq!(preflight(&evaluated(vec![skipped], vec![])), blind);

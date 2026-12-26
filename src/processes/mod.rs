@@ -95,15 +95,15 @@ impl EnrichmentBudget<'_> {
     // A reused PID can point to a different executable by the time it is
     // opened. Check before image file I/O and again when consuming metadata.
     fn check_snapshot(&self, start: Option<u64>, image: Option<&Path>) -> Result<(), GapReason> {
-        if start.is_some_and(|time| time > self.checkpoint)
-            || image.is_some_and(|path| {
-                path.file_name()
-                    .is_none_or(|name| !name.eq_ignore_ascii_case(self.expected_basename))
-            })
-        {
-            return Err(GapReason::ProcessIdentityChanged);
-        }
-        Ok(())
+        let same = match image {
+            // The opened program itself has the name. It counts, even if it is newer than
+            // the snapshot.
+            Some(path) => path
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(self.expected_basename)),
+            None => start.is_none_or(|time| time <= self.checkpoint),
+        };
+        same.then_some(()).ok_or(GapReason::ProcessIdentityChanged)
     }
 }
 struct Metadata {
@@ -192,7 +192,7 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
         ],
     ),
 ];
-fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
+pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
     KNOWN_TOOLS
         .iter()
         .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))

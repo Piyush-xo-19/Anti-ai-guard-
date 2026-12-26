@@ -82,6 +82,7 @@ mod native {
             size: *mut u32,
         ) -> i32;
         fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
+        fn GetExitCodeProcess(handle: Handle, code: *mut u32) -> i32;
     }
     struct Owned(Handle);
     impl Drop for Owned {
@@ -97,6 +98,16 @@ mod native {
             Some(5) => GapReason::AccessDenied,
             Some(87 | 1168) => GapReason::ProcessExited,
             _ => GapReason::CollectorFailed,
+        }
+    }
+    /// A program that is ending has an exit code before Windows signals its end. In between,
+    /// Windows refuses other questions about it as if the rights were missing.
+    fn ended(process: &Owned) -> bool {
+        let mut code = 0;
+        // SAFETY: the handle is open, and code points to writable storage.
+        unsafe {
+            WaitForSingleObject(process.0, 0) == 0
+                || GetExitCodeProcess(process.0, &mut code) != 0 && code != 259
         }
     }
     fn session(pid: u32) -> Result<u32, GapReason> {
@@ -153,7 +164,8 @@ mod native {
                 if std::io::Error::last_os_error().raw_os_error() == Some(18) {
                     return Ok(None);
                 }
-                return Err(error());
+                // Never the reason of a single program that ended: the list is incomplete.
+                return Err(GapReason::CollectorFailed);
             }
             let len = entry
                 .exe
@@ -226,7 +238,13 @@ mod native {
                     gaps.push(error());
                     None
                 };
-            budget.check_snapshot(start, image.as_deref())?;
+            if let Err(reason) = budget.check_snapshot(start, image.as_deref()) {
+                return Err(if ended(&handle) {
+                    GapReason::ProcessExited
+                } else {
+                    reason
+                });
+            }
             let state = match unsafe { WaitForSingleObject(handle.0, 0) } {
                 0 => ProcessState::ExitedDuringEnrichment,
                 258 => ProcessState::AliveAtSnapshot,
@@ -258,8 +276,10 @@ mod native {
                 None
             };
             // Recheck liveness after bounded hashing; never turn an exited
-            // process into a live closure suggestion.
-            let state = if unsafe { WaitForSingleObject(handle.0, 0) } == 0 {
+            // process into a live closure suggestion. What could not be read of it
+            // is no gap of its own then.
+            let state = if ended(&handle) {
+                gaps.clear();
                 ProcessState::ExitedDuringEnrichment
             } else {
                 state
@@ -272,5 +292,39 @@ mod native {
                 gaps,
             })
         }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn of_a_program_that_ended_only_the_end_is_reported() {
+        let program = std::env::current_exe().unwrap();
+        let mut command = std::process::Command::new(&program);
+        let null = std::process::Stdio::null;
+        // It ends at once, because this option does not exist.
+        let started = command
+            .arg("--no-such-option")
+            .stdout(null())
+            .stderr(null());
+        let mut child = started.spawn().unwrap();
+        child.wait().unwrap();
+        let mut budget = EnrichmentBudget {
+            cancelled: &AtomicBool::new(false),
+            deadline: Instant::now() + Duration::from_secs(10),
+            selected_tool_id: "chatgpt",
+            expected_basename: program.file_name().unwrap(),
+            checkpoint: u64::MAX,
+            remaining_artifact_bytes: &mut 0,
+        };
+        let mut provider = NativeProvider::default();
+        assert!(provider.capture().is_ok());
+        // It can still be opened, because `child` holds it.
+        let ended = provider.metadata(child.id(), &mut budget);
+        let ended = ended.unwrap_or_else(|reason| panic!("{reason:?}"));
+        assert_eq!(ended.state, ProcessState::ExitedDuringEnrichment);
+        assert_eq!(ended.gaps, vec![]);
+        // Newer than the snapshot, and nothing shows its name any more.
+        budget.checkpoint = 0;
+        let newer = provider.metadata(child.id(), &mut budget);
+        assert!(matches!(newer, Err(GapReason::ProcessExited)));
     }
 }
