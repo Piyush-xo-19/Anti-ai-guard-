@@ -161,9 +161,19 @@ fn the_commands_enroll_a_laptop_and_take_its_message() {
     assert!(enrolled.status.success(), "{enrolled:?}");
     // A join file is never written over.
     assert_eq!(enroll().output().unwrap().status.code(), Some(2));
+    // An address where it cannot listen: there is no screen to open either.
+    let taken = TcpListener::bind(laptops).unwrap();
+    let screen = screen.to_string();
+    let refused = command("organizer")
+        .args(["--port", &screen, "--listen", &address])
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stdout.is_empty(), "{refused:?}");
+    drop(taken);
 
     let mut organizer = command("organizer")
-        .args(["--port", &screen.to_string(), "--listen", &address])
+        .args(["--port", &screen, "--listen", &address])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
