@@ -31,3 +31,13 @@ event source of `join` ([pull request run](https://github.com/Piyush-xo-19/Anti-
 | Wrong versions of the new code | PASS | 4 of the words and 8 of the monitor. Each failed a test. A typo in one word no longer compiles |
 | Full Rust suite | PASS | All CI jobs; locally 258 passed, eight intentionally ignored |
 | `monitor` or live events on Windows 11 as administrator | NOT RUN | See [M6.4](../../m6-plan.md#m64-what-is-left-to-run) |
+
+The third revision approves the four pinned versions as session evidence
+([decision](../../decisions.md#an-exact-version-match-counts-as-proof-2026-12-27)).
+
+| Check | Outcome | Evidence |
+| --- | --- | --- |
+| Every built-in rule is session evidence, and the approval reaches the assessment | PASS | `src/catalog.rs` |
+| A confirmed tool flags the session, a tool known by name only asks for a review | PASS | `tests/watch.rs`, with made-up observations |
+| Full Rust suite | PASS | Locally 259 passed, eight intentionally ignored |
+| A real tool of a pinned version suspending a session | NOT RUN | It needs the real programs, see [the pilot](../../artifact-identity.md) |

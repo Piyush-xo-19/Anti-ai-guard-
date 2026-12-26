@@ -26,7 +26,7 @@ This log makes project direction understandable without access to private notes.
 
 M2.1 authorization covers CLI/project setup, and the subsequent M2.2 authorization covers shared types and diagnostic evaluation of synthetic preclassified inputs. Neither approves standard-user/elevated collection coverage, x64 test configurations, real strong-identity predicates or automatic competition enforcement. The subsequent M2.3 authorization covers the narrow installation scope documented in the [inventory guide](installation-inventory.md). It does not settle real-artifact identity, exact desktop validation or process privilege coverage. The milestone plan otherwise remains unchanged.
 
-M2.2 implements the existing diagnostic-only boundary: separate inventory/execution/coverage, retain versioned rule references and require review for incomplete identity. Rule approval in the shared type means approval for a diagnostic closure suggestion only. It is not catalog authentication or authorization to suspend a competition session. M4.5 adds a second, separate approval for [session evidence](m4-plan.md#m45-rules), which no rule has yet. See the [shared-contract guide](shared-contracts.md) for the implemented behavior and fixture boundary.
+M2.2 implements the existing diagnostic-only boundary: separate inventory/execution/coverage, retain versioned rule references and require review for incomplete identity. Rule approval in the shared type means approval for a diagnostic closure suggestion only. It is not catalog authentication or authorization to suspend a competition session. M4.5 adds a second, separate approval for [session evidence](m4-plan.md#m45-rules), which the four built-in rules have since 2026-12-27. See the [shared-contract guide](shared-contracts.md) for the implemented behavior and fixture boundary.
 
 Administrator elevation is not a switch to Ring 0. Any later elevation proposal still needs a narrow purpose, explicit capability reporting and review.
 
@@ -44,7 +44,7 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
 | V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23) | Choose retention, access, appeal preservation and deletion after the event |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
-| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval that no rule has yet (2026-12-23) | Decide which rules may suspend; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
+| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval, which the four pinned versions have (2026-12-27) | Which rules may suspend is decided for these four; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
 ## M1-to-M2 review gate
 
@@ -392,3 +392,17 @@ Known limit: a program that runs a model inside its own process, such as a
 Python script, cannot be reliably detected. Running AI chat apps and local runtimes
 are detected [by program name](#chat-apps-and-local-ai-by-program-name-2026-12-23) since
 2026-12-23.
+
+## An exact version match counts as proof (2026-12-27)
+
+- **Decision** by the maintainer: the four pinned versions of Codex, Claude Code and
+  OpenCode are session evidence. A match ends a verified session: it becomes Suspended,
+  and the participant and the organizers are alerted. An organizer still reviews in
+  person. The tool closes and blocks nothing.
+- **Why.** The other choice was to delete the check, which until now gave the same alert
+  as finding the tool by its name.
+- **Limits.** Only these four versions match; every update of a tool ends its match, and
+  the tool is then found by name, which asks an organizer to look. A match shows that the
+  exact published program ran, not that anyone used it for the event.
+- **Catalog version** `windows-artifact-pins-2026-12-27-v3`: organizers and laptops with
+  different rules cannot verify each other.

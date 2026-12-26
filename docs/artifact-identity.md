@@ -22,7 +22,7 @@ rules/digests. Unsupported versions/packaging remain candidates. The matching
 digest identifies OpenCode's generation; its shared basename cannot do so.
 A rule's approval is `diagnostic-closure`, or `session-evidence` once the maintainer
 allows it to suspend a participant ([M4.5 rules](m4-plan.md#m45-rules)). All four
-rules have the first value today.
+rules have the second value since 2026-12-27.
 Do not treat this pilot as completion of the full matrix.
 
 ## Binding a digest to the actual process image
@@ -45,7 +45,7 @@ Do not treat this pilot as completion of the full matrix.
    all image reads share a 1 GiB invocation budget. No artifact hash cache is used.
 6. Recheck native file/image binding and liveness while guards and the original
    process handle remain held. Only a complete digest match can produce
-   Corroborated evidence with the compiled diagnostic-closure rule reference.
+   Corroborated evidence with the compiled rule reference and its approval.
    Missing boot/start identity still prevents stable-instance closure suggestions.
 
 The native comparison uses NtQueryInformationProcess class 44 with a file handle
@@ -65,7 +65,8 @@ best-effort and not required.
 
 This identifies the process's original mapped executable artifact; it does not
 attest memory integrity or rule out injection/hollowing, an administrator-controlled
-OS, or a separate tool calling APIs. There is no automatic enforcement or eligibility.
+OS, or a separate tool calling APIs. A match flags a participant for an organizer's review;
+nothing is enforced on the laptop, and there is no eligibility decision.
 The existing selected-name boundary still misses arbitrary renamed/custom agents.
 
 ## Reports and compatibility
