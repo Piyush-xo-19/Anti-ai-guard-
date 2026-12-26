@@ -17,7 +17,7 @@ cargo test --locked --offline --test processes where_windows_allows
 | M3.5-MANY | `any_number_of_programs_is_no_loss`: 5,000 programs start during a run of ten minutes. All are counted, nothing is reported as lost, and the report is complete. |
 | M3.6-RECOVERY | Disconnect retries in a new generation with a fresh baseline, while historical gap stays set. |
 | M3.6-EXHAUST | Retry exhaustion stays incomplete. Failed cleanup prevents another source attachment. |
-| M3.6-STEADY | A source that fails again and again gets all its retries back whenever it worked for a minute in between, and not after 59 seconds. Without retries it is never started again. |
+| M3.6-STEADY | A source that fails again and again gets all its retries back whenever it worked for a minute after its first scan in between, and not after 59 seconds. A first scan that takes a minute and fails gives none back. Without retries it is never started again. |
 | M3.6-OVERFLOW | A full queue is a typed loss. It still counts after the source recovered, so the run is not complete. |
 | M3.7-PRIVACY | Runtime text/JSON omit synthetic raw identity and preserve NotIssued eligibility. |
 | M3.7-CLI | Explicit consent, process scope and bounded duration are required. Invalid values stay out of errors. |

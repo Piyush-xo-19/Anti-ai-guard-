@@ -157,13 +157,13 @@ because installed tools are only information.
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
-| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop |
+| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
 seconds to send the rest. Starting it again with the same `--log` continues the session,
 and the restart is reported. It scans the processes every 10 seconds. A failed event source
-is started again up to three times in a row. One that then works for a minute gets all three
+is started again up to three times in a row. One that then works for a minute after its first scan gets all three
 back, so failures that are hours apart do not end the watch. Every gap is reported. The connection
 runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 

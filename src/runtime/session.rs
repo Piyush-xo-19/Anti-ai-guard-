@@ -163,6 +163,8 @@ pub fn run_observed(
         }
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
+        // When the first scan came through. The restarts come back a minute after that.
+        let mut watching_since = None;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
@@ -192,7 +194,10 @@ pub fn run_observed(
                 }
                 next_rescan = Some(captured_at.saturating_add(config.rescan));
                 let event = match snapshot {
-                    Ok(()) => RuntimeEvent::BaselineComplete,
+                    Ok(()) => {
+                        watching_since.get_or_insert(captured_at);
+                        RuntimeEvent::BaselineComplete
+                    }
                     Err(reason) => {
                         error = Some((captured_at, reason));
                         RuntimeEvent::Loss(Loss::BaselineFailed)
@@ -285,7 +290,7 @@ pub fn run_observed(
         else {
             break;
         };
-        if failed_at.saturating_sub(ready_at) >= STEADY {
+        if watching_since.is_some_and(|since| failed_at.saturating_sub(since) >= STEADY) {
             restarts = 0;
         }
         if restarts == config.retries {

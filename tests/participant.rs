@@ -20,6 +20,8 @@ const NOW: u64 = 1_000_000;
 struct Source {
     findings: Arc<Mutex<Vec<Signal>>>,
     denied: bool,
+    /// Set to make the watch fail for good.
+    broken: Arc<AtomicBool>,
 }
 impl EventSource for Source {
     fn start(&mut self) -> Result<(), SourceError> {
@@ -29,6 +31,9 @@ impl EventSource for Source {
         Ok(())
     }
     fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
+        if self.broken.load(Ordering::Relaxed) {
+            return Err(SourceError::AccessDenied);
+        }
         Ok(None)
     }
     fn take_signals(&mut self) -> Vec<Signal> {
@@ -251,6 +256,57 @@ fn a_long_record_is_sent_without_a_pause() {
         assert!(session.pending().is_empty());
         assert_eq!(told, Vec::<String>::new());
     }
+}
+
+#[test]
+fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    drop(AuditedSession::create(&path, ID).unwrap());
+    let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON event
+        WHEN NEW.cause = 'OpenReview' BEGIN SELECT RAISE(ABORT, 'refused'); END";
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(refuse).unwrap();
+    drop(db);
+    let mut session = AuditedSession::open(&path, ID).unwrap();
+    let mut source = Source::default();
+    let broken = source.broken.clone();
+    let mut calls = 0;
+    // The first message goes out at once, the second reports that the watch failed, and the
+    // third follows the end of the watch. Its reply confirms all and carries a decision.
+    let mut exchange = |message: &str| {
+        calls += 1;
+        let mut reply = organizer.receive(ID, message, NOW).unwrap();
+        if calls == 1 {
+            broken.store(true, Ordering::Relaxed);
+        }
+        if calls == 3 {
+            let revision = organizer.sessions(NOW).unwrap()[0].revision;
+            let open = OrganizerDecision::OpenReview;
+            organizer.decide(ID, revision, open, NOW).unwrap();
+            reply = organizer.receive(ID, message, NOW).unwrap();
+        }
+        Some(reply)
+    };
+    let mut tell = |_: &str| {};
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_secs(60),
+    };
+    let config = Config::for_event(true, 20).unwrap();
+    run(
+        &mut session,
+        vec![found()],
+        &mut source,
+        config,
+        link,
+        &AtomicBool::new(false),
+    );
+
+    assert!(session.failed() && session.pending().is_empty());
+    assert!(organizer.sessions(NOW).unwrap()[0].log_failed);
 }
 
 #[test]
