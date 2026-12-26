@@ -117,11 +117,12 @@ fn a_stranger_gets_no_reply_and_stores_nothing() {
 }
 
 #[test]
-fn a_crowd_of_silent_connections_keeps_laptops_out_only_while_it_lasts() {
+fn silent_connections_keep_only_their_own_address_out_and_only_while_they_last() {
     let event = event();
     let client = changed(&event.join, |_| {});
     let report = message(&AuditedSession::create(&event.log, ID).unwrap());
-    let crowd: Vec<_> = (0..64)
+    // The laptop has the same address here.
+    let crowd: Vec<_> = (0..16)
         .map(|_| TcpStream::connect(event.join.address).unwrap())
         .collect();
     assert_eq!(client.exchange(&report), None);
