@@ -261,6 +261,26 @@ fn retry_exhaustion_and_cleanup_failure_remain_incomplete() {
 }
 
 #[test]
+fn a_source_that_worked_for_a_minute_gets_its_restarts_back() {
+    // The seconds that each start works before the source fails.
+    let failures: [(&[u64], u8, usize); 4] = [
+        (&[60; 6], 3, 7),
+        (&[59; 6], 3, 4),
+        (&[0, 0, 0, 60, 0, 0, 0, 0], 3, 7),
+        (&[60], 0, 1),
+    ];
+    for (worked, retries, starts) in failures {
+        let (mut source, mut clock, cancel) = setup();
+        source.snapshot_delays = worked.iter().copied().map(Duration::from_secs).collect();
+        source.poll_errors = vec![SourceError::Disconnected; worked.len()].into();
+        let result = session::run_with(config(600, retries), &mut source, &mut clock, &cancel);
+        assert_eq!(source.starts as usize, starts);
+        assert_eq!(result.unavailable, starts <= worked.len());
+        assert!(result.historical_gap);
+    }
+}
+
+#[test]
 fn cancellation_before_start_and_during_backoff_stops_work() {
     let (mut source, mut clock, cancel) = setup();
     cancel.store(true, Ordering::Relaxed);

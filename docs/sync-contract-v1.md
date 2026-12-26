@@ -113,6 +113,13 @@ unknown field, or names another version or session.
 9. An alert is open until the agent takes a later decision: the change after the
    decision's revision has that decision as its cause. A new status alone does not
    answer an alert, because the participant can cause one by stopping the agent.
+10. Only the organizers verify, reinstate and end a review, so check these statuses against
+    their own decisions. Take `Verified` only at the revision after their grant. Once
+    `Suspended` or `UnderReview` is stored, take only these two until they decide to
+    reinstate. An agent keeps to this by itself. A report that does not comes from a
+    changed program or log: show that, go on with what the decisions say, and offer
+    nothing but a reinstatement. It counts from the moment they decide it, because an
+    agent with a new log refuses it.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so

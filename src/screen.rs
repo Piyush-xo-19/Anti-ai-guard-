@@ -18,10 +18,11 @@ const MAX_BODY_BYTES: usize = 4 * 1024;
 const MAX_OPEN: usize = 16;
 /// How long one request may take to arrive, however slowly it comes.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// The rows shown for each participant, newest first. The database keeps every change.
+/// The rows shown for each participant, newest first, and every older alert. The database
+/// keeps every change.
 const SHOWN_ROWS: usize = 20;
-/// shortcut: a row counts only changes among this many, so that one laptop with a long
-/// history cannot slow the page down. Raise it if one tool gets near.
+/// shortcut: a row counts only changes among this many, alerts first, so that one laptop
+/// with a long history cannot slow the page down. Raise it if one tool gets near.
 const READ_CHANGES: i64 = 1000;
 const DECISIONS: [(OrganizerDecision, &str); 3] = [
     (OrganizerDecision::GrantVerification, "Grant verification"),
@@ -355,7 +356,8 @@ fn participant(
         (session.gap, "Some changes never arrived."),
         (
             session.altered,
-            "A change arrived again with other content.",
+            "The laptop contradicts what it sent before, or claims a status that no organizer \
+             gave it.",
         ),
         (other_catalog, "The laptop uses another list of AI tools."),
     ] {
@@ -415,9 +417,12 @@ fn participant(
             (&a.status, &a.cause, &a.tool_id, &a.installed)
                 == (&b.status, &b.cause, &b.tool_id, &b.installed)
         };
-        for changes in changes.chunk_by(same).take(SHOWN_ROWS) {
-            let (change, first) = (&changes[0], &changes[changes.len() - 1]);
+        for (place, changes) in changes.chunk_by(same).enumerate() {
             let alert = changes.iter().any(|change| change.alert);
+            if place >= SHOWN_ROWS && !alert {
+                continue;
+            }
+            let (change, first) = (&changes[0], &changes[changes.len() - 1]);
             let class = if alert { " class=\"alert\"" } else { "" };
             let (mut at, last) = (time(first.at_ms, zone), time(change.at_ms, zone));
             if at != last {
