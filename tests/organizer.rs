@@ -476,14 +476,17 @@ fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
     send(&mut organizer, &sent, 1000);
     let grant = OrganizerDecision::GrantVerification;
     organizer.decide(ID, 1, grant, 1000).unwrap();
-    // The same report again: the grant is repeated.
-    let reply = send(&mut organizer, &sent, 2000);
-    assert_eq!(reply["decision"]["action"], "GrantVerification");
+    // The same report again, also after a silence: the grant is repeated.
+    let later = 2000 + LEASE_MS;
+    for now in [2000, later] {
+        let reply = send(&mut organizer, &sent, now);
+        assert_eq!(reply["decision"]["action"], "GrantVerification");
+    }
     // At the same revision, the laptop now has other rules.
     let mut other = sent.clone();
     other["catalog_version"] = json!("old-catalog");
-    assert_eq!(send(&mut organizer, &other, 3000)["decision"], Value::Null);
-    assert_eq!(view(&organizer, 3000).waiting, None);
+    assert_eq!(send(&mut organizer, &other, later)["decision"], Value::Null);
+    assert_eq!(view(&organizer, later).waiting, None);
 
     // A changed history drops a decision even if the status still allows it.
     let (_folder, path) = new_log();
@@ -549,6 +552,8 @@ fn a_report_is_stored_only_together_with_the_end_of_a_decision() {
     assert_eq!(failed, Err(OrganizerError::Storage));
     let seen = view(&organizer, 1);
     assert_eq!((seen.log_failed, seen.waiting), (false, Some(review)));
+    // Nor does the laptop count as heard from.
+    assert!(!seen.current);
 }
 
 #[test]

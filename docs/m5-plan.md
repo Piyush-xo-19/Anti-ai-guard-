@@ -44,6 +44,7 @@ in `src/organizer.rs`.
 | A message that is over 64 KiB, malformed, with an unknown field or value, with over 4 KiB of IDs and names in one change, for another session or version, or from a participant who is not enrolled | Refused. Nothing is stored |
 | A change arrives | It is stored before it is confirmed. Nothing past what the message carried, or past a jump inside it, is confirmed |
 | A revision arrives again with the same content | Ignored |
+| A message says nothing new, as most do | Nothing is written to the disk. When a laptop was last heard from is only kept in memory |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A laptop says that it is verified without the organizers' grant, also after a grant that was dropped before the laptop took it, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |

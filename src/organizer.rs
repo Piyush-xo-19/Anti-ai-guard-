@@ -11,6 +11,7 @@ use crate::session::{Cause, OrganizerDecision, SessionStatus};
 use crate::sync::{Action, Decision, Reply, MAX_CHANGES, VERSION};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -46,7 +47,6 @@ const SCHEMA: &str = "
         status TEXT,
         log_failed INTEGER NOT NULL DEFAULT 0,
         catalog_version TEXT,
-        last_seen_ms INTEGER,
         silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
         gap INTEGER NOT NULL DEFAULT 0,
@@ -193,6 +193,9 @@ pub fn now_ms() -> u64 {
 /// The only writer of the event's database.
 pub struct Organizer {
     db: Connection,
+    /// When each laptop was last heard from. It changes with every message, so it is not
+    /// worth a write to the disk.
+    seen: HashMap<String, u64>,
 }
 
 impl Organizer {
@@ -207,7 +210,8 @@ impl Organizer {
         setup.execute_batch(SCHEMA)?;
         setup.execute("INSERT INTO identity VALUES (?1, ?2)", identity)?;
         setup.commit()?;
-        Ok(Self { db })
+        let seen = HashMap::new();
+        Ok(Self { db, seen })
     }
 
     /// Continues an event. A missing file is an error, not a clean new event.
@@ -216,13 +220,14 @@ impl Organizer {
         if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 3 {
             return Err(OrganizerError::Storage);
         }
-        // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
-        // was behind counts as lost from the first moment until it has caught up.
+        // `now_ms` starts again with every program. A log that was behind counts as lost from
+        // the first moment until it has caught up.
         db.execute(
-            "UPDATE session SET last_seen_ms = NULL, behind_since_ms = min(behind_since_ms, ?1)",
+            "UPDATE session SET behind_since_ms = min(behind_since_ms, ?1)",
             [-(BEHIND_MS as i64)],
         )?;
-        Ok(Self { db })
+        let seen = HashMap::new();
+        Ok(Self { db, seen })
     }
 
     /// Adds a participant and returns their new secret token. The ID must be random, not
@@ -269,7 +274,8 @@ impl Organizer {
     }
 
     /// Stores a message from the laptop enrolled as `session_id`, and returns the
-    /// reply. A change is confirmed only after it is stored.
+    /// reply. A change is confirmed only after it is stored. Most messages say nothing new;
+    /// they must change no row, or each of them waits for the disk.
     pub fn receive(
         &mut self,
         session_id: &str,
@@ -280,22 +286,22 @@ impl Organizer {
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
-                "SELECT revision, log_failed, ?2 - coalesce(last_seen_ms, 0)
-                 FROM session WHERE id = ?1",
-                params![session_id, now_ms as i64],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                "SELECT revision, log_failed FROM session WHERE id = ?1",
+                [session_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let Some((revision, log_failed, silence)): Option<(i64, bool, i64)> = stored else {
+        let Some((revision, log_failed)): Option<(i64, bool)> = stored else {
             return Err(OrganizerError::Rejected);
         };
         // After a restart of this program, a silence counts from its start. The organizers'
         // view tells whether the laptop was verified, because it can only claim that.
-        let silence = if silence >= LEASE_MS as i64
-            && Self::views(&save, Some(session_id), now_ms)?[0].status
+        let silence = now_ms.saturating_sub(self.seen.get(session_id).copied().unwrap_or(0));
+        let silence = if silence >= LEASE_MS
+            && Self::views(&save, &self.seen, Some(session_id), now_ms)?[0].status
                 == Some(SessionStatus::Verified)
         {
-            silence
+            silence as i64
         } else {
             0
         };
@@ -362,7 +368,9 @@ impl Organizer {
         if claimed > revision || (claimed == revision && (message.log_failed || !log_failed)) {
             save.execute(
                 "UPDATE session SET revision = ?2, status = ?3, log_failed = ?4,
-                     catalog_version = ?5 WHERE id = ?1",
+                     catalog_version = ?5
+                 WHERE id = ?1
+                     AND (revision, status, log_failed, catalog_version) IS NOT (?2, ?3, ?4, ?5)",
                 params![
                     session_id,
                     claimed,
@@ -372,18 +380,19 @@ impl Organizer {
                 ],
             )?;
         }
+        // Only if one of the four really changes.
         save.execute(
-            "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
-                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END,
-                 silent_ms = silent_ms + ?7
-             WHERE id = ?1",
+            "UPDATE session SET gap = gap OR ?3, altered = altered OR ?4,
+                 behind_since_ms = CASE WHEN ?5 THEN coalesce(behind_since_ms, ?2) END,
+                 silent_ms = silent_ms + ?6
+             WHERE id = ?1 AND (gap < ?3 OR altered < ?4 OR ?6 > 0
+                 OR (behind_since_ms IS NULL) = ?5)",
             params![
                 session_id,
                 now_ms as i64,
                 gap,
                 altered,
-                claimed,
-                revision,
+                claimed < revision,
                 silence
             ],
         )?;
@@ -405,13 +414,17 @@ impl Organizer {
         )?;
         // Before the report is stored for good, so that a crash cannot keep a decision which
         // this report takes the ground from.
-        let session = Self::views(&save, Some(session_id), now_ms)?.remove(0);
+        let mut session = Self::views(&save, &self.seen, Some(session_id), now_ms)?.remove(0);
+        // `seen` does not have this message yet.
+        session.current = true;
         let decision = Self::decision_to_send(&save, &session)?;
         // Only a changed program or log gets here, so it stays marked.
-        if session.overruled {
+        if session.overruled && !session.altered {
             save.execute("UPDATE session SET altered = 1 WHERE id = ?1", [session_id])?;
         }
         save.commit()?;
+        // A message that could not be stored does not count as heard from.
+        self.seen.insert(session_id.into(), now_ms);
         // A decision goes out only to a laptop at its revision, with a report that leaves it
         // nothing unsent. An older copy of its log can reach the same revision with other
         // content, which shows only as the changes arrive.
@@ -460,27 +473,25 @@ impl Organizer {
 
     /// Every participant of the event, in the order of enrollment.
     pub fn sessions(&self, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
-        Self::views(&self.db, None, now_ms)
+        Self::views(&self.db, &self.seen, None, now_ms)
     }
 
     /// Everyone's view, or only that of the participant named.
     fn views(
         db: &Connection,
+        seen: &HashMap<String, u64>,
         only: Option<&str>,
         now_ms: u64,
     ) -> Result<Vec<SessionView>, OrganizerError> {
         use SessionStatus::*;
-        // Signed, because a start before this program is below zero.
-        let lasts = |since: i64| now_ms as i64 - since;
         // A decision that the laptop took answers the alerts which were stored when it was
         // made. A suspension ends as soon as they decide so, because a laptop with a new log
         // would never take that. What arrives later counts again, whatever its revision.
         let mut query = db.prepare(
-            "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
+            "SELECT id, status, revision, log_failed, catalog_version, silent_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
                      + (SELECT count(*) FROM decision WHERE session_id = session.id),
-                 silent_ms,
                  EXISTS (SELECT 1 FROM change WHERE session_id = session.id AND alert
                      AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND taken), 0)),
@@ -498,29 +509,32 @@ impl Organizer {
                 let name = row.get::<_, Option<String>>(column)?;
                 Ok(name.as_deref().and_then(status_from_name))
             };
-            let (claimed, held) = (status(1)?, status(14)?);
+            let (claimed, held) = (status(1)?, status(13)?);
             // The laptop is verified only until its next change.
-            let granted = row.get::<_, bool>(13)?;
+            let granted = row.get::<_, bool>(12)?;
             let status = match claimed {
                 Some(NotVerified | Verified | ActionRequired) if held.is_some() => held,
                 Some(Verified) if !granted => Some(NotVerified),
                 claimed => claimed,
             };
-            let seen = row.get::<_, Option<i64>>(5)?;
+            let id: String = row.get(0)?;
             let behind = row.get::<_, Option<i64>>(6)?;
             let waiting = row.get::<_, Option<String>>(9)?;
             Ok(SessionView {
-                id: row.get(0)?,
                 status,
                 overruled: status != claimed,
                 revision: row.get::<_, i64>(2)? as u64,
-                current: seen.is_some_and(|seen| lasts(seen) < LEASE_MS as i64),
+                current: seen
+                    .get(&id)
+                    .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
+                id,
                 log_failed: row.get(3)?,
-                log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
+                // Signed, because a start before this program is below zero.
+                log_lost: behind.is_some_and(|since| now_ms as i64 - since >= BEHIND_MS as i64),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
-                unanswered: row.get(12)?,
-                silent_ms: row.get::<_, i64>(11)? as u64,
+                unanswered: row.get(11)?,
+                silent_ms: row.get::<_, i64>(5)? as u64,
                 stored: row.get::<_, i64>(10)? as u64,
                 catalog_version: row.get(4)?,
                 waiting: waiting.as_deref().and_then(decision_from_name),
@@ -641,7 +655,7 @@ impl Organizer {
         decision: OrganizerDecision,
         now_ms: u64,
     ) -> Result<(), OrganizerError> {
-        let session = Self::views(&self.db, Some(session_id), now_ms)?.pop();
+        let session = Self::views(&self.db, &self.seen, Some(session_id), now_ms)?.pop();
         let Some(session) = session.filter(|session| self.fits(session, decision)) else {
             return Err(OrganizerError::NotAllowed);
         };
@@ -739,4 +753,44 @@ pub(crate) fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
     ]
     .into_iter()
     .find(|decision| cause_name(&Cause::Decision(*decision)) == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_message_without_news_changes_no_row() {
+        let mut organizer = Organizer::create(Path::new(":memory:")).unwrap();
+        organizer.enroll("a").unwrap();
+        let mut message = json!({
+            "version": 1, "session_id": "a", "catalog_version": "old-catalog", "revision": 1,
+            "log_failed": false, "status": "NotVerified",
+            "changes": [{
+                "revision": 1, "at_ms": 1, "status": "NotVerified", "cause": "PreflightPassed",
+                "alert": false, "tool_id": null, "rule_id": null, "installed": [],
+            }],
+        });
+        for (field, value) in [
+            ("version", json!(1)),
+            ("changes", json!([])),
+            // Without a grant.
+            ("status", json!("Verified")),
+            // Changes are missing.
+            ("revision", json!(3)),
+            ("log_failed", json!(true)),
+            // The log is behind.
+            ("revision", json!(2)),
+        ] {
+            message[field] = value;
+            let text = message.to_string();
+            organizer.receive("a", &text, 0).unwrap();
+            let rows = organizer.db.total_changes();
+            organizer.receive("a", &text, 1).unwrap();
+            assert_eq!(organizer.db.total_changes(), rows, "{text}");
+        }
+        let seen = &organizer.sessions(BEHIND_MS).unwrap()[0];
+        assert!(seen.altered && seen.gap && seen.log_failed && seen.log_lost);
+    }
 }
