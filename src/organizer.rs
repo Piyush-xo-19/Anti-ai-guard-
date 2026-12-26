@@ -46,6 +46,7 @@ const SCHEMA: &str = "
         log_failed INTEGER NOT NULL DEFAULT 0,
         catalog_version TEXT,
         last_seen_ms INTEGER,
+        silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
         gap INTEGER NOT NULL DEFAULT 0,
         altered INTEGER NOT NULL DEFAULT 0,
@@ -53,6 +54,8 @@ const SCHEMA: &str = "
         decision_revision INTEGER
     ) STRICT;
     CREATE TABLE change (
+        -- The order of arrival.
+        place INTEGER PRIMARY KEY,
         session_id TEXT NOT NULL,
         revision INTEGER NOT NULL,
         at_ms INTEGER NOT NULL,
@@ -69,10 +72,13 @@ const SCHEMA: &str = "
         session_id TEXT NOT NULL,
         at_ms INTEGER NOT NULL,
         revision INTEGER NOT NULL,
-        action TEXT NOT NULL
+        action TEXT NOT NULL,
+        -- The newest change that was stored when it was made.
+        last_change INTEGER NOT NULL,
+        taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 1;";
+    PRAGMA user_version = 2;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -96,8 +102,11 @@ impl From<rusqlite::Error> for OrganizerError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionView {
     pub id: String,
-    /// The last reported status. None before the first message.
+    /// The last reported status, unless `overruled`. None before the first message.
     pub status: Option<SessionStatus>,
+    /// The laptop claims to be verified without a grant, or no longer suspended without a
+    /// reinstatement. `status` then follows from the organizers' own decisions.
+    pub overruled: bool,
     pub revision: u64,
     /// Heard from within `LEASE_MS`. Without this the status is no longer true.
     pub current: bool,
@@ -107,8 +116,13 @@ pub struct SessionView {
     pub log_lost: bool,
     /// Some changes never arrived.
     pub gap: bool,
-    /// A change arrived again with other content.
+    /// A change arrived again with other content, or the laptop was `overruled`.
     pub altered: bool,
+    /// An alert came after the last decision that the laptop took. A laptop that stops or
+    /// starts again does not answer it, and neither does a decision that was dropped.
+    pub unanswered: bool,
+    /// How long it was silent while verified, in silences of `LEASE_MS` or more.
+    pub silent_ms: u64,
     /// How many changes and decisions are stored. Every new one raises it, also another
     /// version of an old change.
     pub stored: u64,
@@ -194,7 +208,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 2 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
@@ -230,13 +244,24 @@ impl Organizer {
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
-                "SELECT revision, log_failed FROM session WHERE id = ?1",
-                [session_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+                "SELECT revision, log_failed, ?2 - coalesce(last_seen_ms, 0)
+                 FROM session WHERE id = ?1",
+                params![session_id, now_ms as i64],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        let Some((revision, log_failed)) = stored else {
+        let Some((revision, log_failed, silence)): Option<(i64, bool, i64)> = stored else {
             return Err(OrganizerError::Rejected);
+        };
+        // After a restart of this program, a silence counts from its start. The organizers'
+        // view tells whether the laptop was verified, because it can only claim that.
+        let silence = if silence >= LEASE_MS as i64
+            && Self::views(&save, Some(session_id), now_ms)?[0].status
+                == Some(SessionStatus::Verified)
+        {
+            silence
+        } else {
+            0
         };
         let (mut rows, mut newest) = save.query_row(
             "SELECT count(*), coalesce(max(revision), 0) FROM change WHERE session_id = ?1",
@@ -276,7 +301,7 @@ impl Organizer {
                 return Err(OrganizerError::Storage);
             }
             save.execute(
-                "INSERT INTO change VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO change VALUES (NULL, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     session_id,
                     number,
@@ -313,12 +338,30 @@ impl Organizer {
         }
         save.execute(
             "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
-                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
+                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END,
+                 silent_ms = silent_ms + ?7
              WHERE id = ?1",
-            params![session_id, now_ms as i64, gap, altered, claimed, revision],
+            params![
+                session_id,
+                now_ms as i64,
+                gap,
+                altered,
+                claimed,
+                revision,
+                silence
+            ],
         )?;
-        // A decision is repeated until the revision moves on. A changed history takes
-        // away what it rested on.
+        // A decision is repeated until the revision moves on. The laptop took it if its next
+        // change says so. A changed history takes away what it rested on.
+        if !altered {
+            save.execute(
+                "UPDATE decision SET taken = 1 WHERE session_id = ?1
+                     AND revision = (SELECT decision_revision FROM session WHERE id = ?1)
+                     AND EXISTS (SELECT 1 FROM change WHERE session_id = ?1
+                         AND revision = decision.revision + 1 AND cause = decision.action)",
+                [session_id],
+            )?;
+        }
         save.execute(
             "UPDATE session SET decision = NULL, decision_revision = NULL
              WHERE id = ?1 AND (revision > decision_revision OR ?2)",
@@ -326,7 +369,12 @@ impl Organizer {
         )?;
         // Before the report is stored for good, so that a crash cannot keep a decision which
         // this report takes the ground from.
-        let decision = Self::decision_to_send(&save, session_id, now_ms)?;
+        let session = Self::views(&save, Some(session_id), now_ms)?.remove(0);
+        let decision = Self::decision_to_send(&save, &session)?;
+        // Only a changed program or log gets here, so it stays marked.
+        if session.overruled {
+            save.execute("UPDATE session SET altered = 1 WHERE id = ?1", [session_id])?;
+        }
         save.commit()?;
         // A decision goes out only to a laptop at its revision, with a report that leaves it
         // nothing unsent. An older copy of its log can reach the same revision with other
@@ -355,19 +403,15 @@ impl Organizer {
     /// The waiting decision for a reply. One that could not be offered now is dropped.
     fn decision_to_send(
         db: &Connection,
-        session_id: &str,
-        now_ms: u64,
+        session: &SessionView,
     ) -> Result<Option<Decision>, OrganizerError> {
-        let Some(session) = Self::views(db, Some(session_id), now_ms)?.pop() else {
-            return Ok(None);
-        };
         let Some(waiting) = session.waiting else {
             return Ok(None);
         };
-        if !Self::allowed(db, &session, waiting) {
+        if !Self::allowed(db, session, waiting) {
             db.execute(
                 "UPDATE session SET decision = NULL, decision_revision = NULL WHERE id = ?1",
-                [session_id],
+                [&session.id],
             )?;
             return Ok(None);
         }
@@ -389,29 +433,58 @@ impl Organizer {
         only: Option<&str>,
         now_ms: u64,
     ) -> Result<Vec<SessionView>, OrganizerError> {
+        use SessionStatus::*;
         // Signed, because a start before this program is below zero.
         let lasts = |since: i64| now_ms as i64 - since;
+        // A decision that the laptop took answers the alerts which were stored when it was
+        // made. A suspension ends as soon as they decide so, because a laptop with a new log
+        // would never take that. What arrives later counts again, whatever its revision.
         let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
-                     + (SELECT count(*) FROM decision WHERE session_id = session.id)
+                     + (SELECT count(*) FROM decision WHERE session_id = session.id),
+                 silent_ms,
+                 EXISTS (SELECT 1 FROM change WHERE session_id = session.id AND alert
+                     AND place > coalesce((SELECT max(last_change) FROM decision
+                         WHERE session_id = session.id AND taken), 0)),
+                 EXISTS (SELECT 1 FROM decision WHERE session_id = session.id AND taken
+                     AND action = 'GrantVerification' AND revision = session.revision - 1),
+                 (SELECT status FROM change WHERE session_id = session.id
+                     AND status IN ('Suspended', 'UnderReview')
+                     AND place > coalesce((SELECT max(last_change) FROM decision
+                         WHERE session_id = session.id AND action = 'Reinstate'), 0)
+                     ORDER BY place DESC LIMIT 1)
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
-            let status = row.get::<_, Option<String>>(1)?;
+            let status = |column: usize| -> rusqlite::Result<Option<SessionStatus>> {
+                let name = row.get::<_, Option<String>>(column)?;
+                Ok(name.as_deref().and_then(status_from_name))
+            };
+            let (claimed, held) = (status(1)?, status(14)?);
+            // The laptop is verified only until its next change.
+            let granted = row.get::<_, bool>(13)?;
+            let status = match claimed {
+                Some(NotVerified | Verified | ActionRequired) if held.is_some() => held,
+                Some(Verified) if !granted => Some(NotVerified),
+                claimed => claimed,
+            };
             let seen = row.get::<_, Option<i64>>(5)?;
             let behind = row.get::<_, Option<i64>>(6)?;
             let waiting = row.get::<_, Option<String>>(9)?;
             Ok(SessionView {
                 id: row.get(0)?,
-                status: status.as_deref().and_then(status_from_name),
+                status,
+                overruled: status != claimed,
                 revision: row.get::<_, i64>(2)? as u64,
                 current: seen.is_some_and(|seen| lasts(seen) < LEASE_MS as i64),
                 log_failed: row.get(3)?,
                 log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
+                unanswered: row.get(12)?,
+                silent_ms: row.get::<_, i64>(11)? as u64,
                 stored: row.get::<_, i64>(10)? as u64,
                 catalog_version: row.get(4)?,
                 waiting: waiting.as_deref().and_then(decision_from_name),
@@ -420,12 +493,29 @@ impl Organizer {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// All changes of a participant, oldest first.
     pub fn changes(&self, session_id: &str) -> Result<Vec<ChangeView>, OrganizerError> {
+        let mut changes = self.newest_changes(session_id, MAX_ROWS)?;
+        changes.reverse();
+        Ok(changes)
+    }
+
+    /// The newest `count` changes of a participant and the newest `count` alerts, newest
+    /// first.
+    pub fn newest_changes(
+        &self,
+        session_id: &str,
+        count: i64,
+    ) -> Result<Vec<ChangeView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT revision, at_ms, status, cause, alert, tool_id, rule_id, installed
-             FROM change WHERE session_id = ?1 ORDER BY revision, rowid",
+             FROM change WHERE place IN (SELECT place FROM change WHERE session_id = ?1
+                     ORDER BY revision DESC, place DESC LIMIT ?2)
+                 OR place IN (SELECT place FROM change WHERE session_id = ?1 AND alert
+                     ORDER BY revision DESC, place DESC LIMIT ?2)
+             ORDER BY revision DESC, place DESC",
         )?;
-        let rows = query.query_map([session_id], |row| {
+        let rows = query.query_map(params![session_id, count], |row| {
             Ok(ChangeView {
                 revision: row.get::<_, i64>(0)? as u64,
                 at_ms: row.get::<_, i64>(1)? as u64,
@@ -438,6 +528,12 @@ impl Organizer {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The time zone of this computer, in seconds to add to UTC.
+    pub fn time_zone(&self) -> Result<i64, OrganizerError> {
+        let seconds = "SELECT strftime('%s', 'now', 'localtime') - strftime('%s', 'now')";
+        Ok(self.db.query_row(seconds, [], |row| row.get(0))?)
     }
 
     /// Every decision for a participant, oldest first.
@@ -474,6 +570,10 @@ impl Organizer {
         };
         // A laptop with a lost log is at an older revision and would refuse any decision.
         if versions == 0 || session.log_failed || session.log_lost {
+            return false;
+        }
+        // It would refuse this one too, but the organizers' own record needs it.
+        if session.overruled && decision != OrganizerDecision::Reinstate {
             return false;
         }
         match decision {
@@ -520,7 +620,8 @@ impl Organizer {
         let name = cause_name(&Cause::Decision(decision));
         let save = self.db.transaction()?;
         save.execute(
-            "INSERT INTO decision VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO decision (session_id, at_ms, revision, action, last_change)
+             VALUES (?1, ?2, ?3, ?4, (SELECT max(place) FROM change))",
             params![session_id, clock_ms() as i64, revision, name],
         )?;
         save.execute(
@@ -543,7 +644,7 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
 }
 
 /// The rules that this build of the organizer knows.
-fn own_catalog() -> Option<&'static str> {
+pub(crate) fn own_catalog() -> Option<&'static str> {
     crate::sync::rules_version()
 }
 
@@ -594,7 +695,7 @@ fn action(decision: OrganizerDecision) -> Action {
     }
 }
 
-fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
+pub(crate) fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
     [
         OrganizerDecision::GrantVerification,
         OrganizerDecision::OpenReview,

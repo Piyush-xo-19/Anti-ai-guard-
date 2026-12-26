@@ -1,9 +1,9 @@
 # M5 plan: organizer workflow
 
 Updated: 2026-12-24 (Asia/Calcutta)
-State: M5.1 (the organizers' store) and M5.4 (live events) are implemented and not yet
-used by the CLI. Nothing listens on a network, and there is no screen or participant
-command yet.
+State: M5.1 (the organizers' store), M5.3 (the organizers' screen) and M5.4 (live
+events) are implemented. Nothing listens on a network, and there is no command for a
+participant yet, so no laptop can send anything.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -29,7 +29,7 @@ A full test from start to end is possible only after M5.5.
 | --- | --- | --- |
 | M5.1 | The organizers' store and rules | **Implemented.** Messages of the real agent code are stored, confirmed and judged; only fitting decisions are offered |
 | M5.2 | Enrollment and encrypted connection | One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
-| M5.3 | Organizer screen | A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions |
+| M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
 | M5.5 | Participant command | Check, watch, send and show alerts, from start to end on two computers |
 
@@ -44,9 +44,12 @@ in `src/organizer.rs`.
 | A change arrives | It is stored before it is confirmed. Nothing past what the message carried, or past a jump inside it, is confirmed |
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
+| A laptop says that it is verified without the organizers' grant, also after a grant that was dropped before the laptop took it, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
+| A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted, and neither is the silence of a laptop that only says it is verified |
+| A change is an alert | It is open until the laptop takes a decision that was made after the change arrived. An older one does not count, whatever the revisions say. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
 | Someone sets the clock of the organizer's computer | These times stay right. They are measured with the time since the program started. The computer's clock only gives the times that people read |
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
@@ -59,6 +62,32 @@ decisions, and changes that the laptops no longer send because they were confirm
 show that: a session is marked as having a gap only if a revision is missing. The laptop's own
 log still holds its changes.
 
+## M5.3 rules
+
+`anti-ai-guard organizer --database PATH [--new] [--port N]` serves the screen of one
+event and prints its address. `--new` starts the event's database; without it the file
+must exist. The code is in `src/screen.rs`.
+
+| Situation | Result |
+| --- | --- |
+| A request from this computer with the key in the address | The page |
+| No key or a wrong one, or an address under another name | Refused |
+| A participant needs attention: action required, suspended, under review, a damaged or lost log, or verified and silent | Listed first |
+| An alert is still open, but the status no longer shows it, for example because the participant stopped | Needs attention too, and is listed next, with a sentence that says so. Someone who left stays there: a laptop that no longer runs the program takes no decision |
+| A laptop was silent while it was verified, and is back | Listed after those, with the total time |
+| A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
+| A decision from a page that is out of date | Not taken, and the page says so |
+| The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
+| A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
+| Text from a laptop | Shown as text, never as part of the page |
+
+The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
+at most 16 connections at once. A request has 5 seconds to arrive.
+The key changes each time the organizer command starts; anyone who can read this
+computer's screen or browser history can use it until then. Times in the table are the
+laptop's clock, and those of decisions the organizer's. Both are in the time zone of the
+organizer's computer.
+
 ## M5.4 rules
 
 `src/runtime/etw.rs` reads the process events of Windows event tracing. The calls to
@@ -67,7 +96,7 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan or the watch ends just then |
+| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
 | It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
@@ -88,7 +117,9 @@ trace; not every kind of tampering is noticed.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
   a competition has no rule yet.
 - One run of the monitor lasts at most an hour. Each time it starts to watch, it takes at most
-  4,096 events and keeps at most 512 processes. One more is a gap. The watch goes on, but the
-  session needs a new check before an organizer can verify it again. The participant command
-  (M5.5) has to cover a whole event, and must not do that check in a run with such a gap.
+  4,096 events and keeps at most 512 processes. One more is a gap. The watch goes on, unless
+  its first scan already found more than 512: then it starts again, and ends if that keeps
+  happening. After such a gap the session needs a new check before an organizer can verify it
+  again. The participant command (M5.5) has to cover a whole event, and must not do that check
+  in a run with such a gap.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.

@@ -17,7 +17,7 @@ Updated: 2026-12-24 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: Windows fixture harness, sanitized artifacts and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Both hosted Windows Server jobs passed 64 tests each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store (M5.1) and an event tracing source that counts lost events (M5.4) exist as libraries. A server, installer and dashboard remain planned. Installed inventory never proves execution, and eligibility stays NotIssued.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite experimental WMI monitor now connects runtime health, reconciliation, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3) and an event tracing source that counts lost events (M5.4) exist; no laptop can send to them yet. A server, installer and dashboard remain planned. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -28,7 +28,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M2: read-only preflight | Bounded preflight and four native pins available; NOT complete | Trusted identity/boot requirements and required Windows 11 real-tool/privacy/failure lab outcomes |
 | M3: runtime observation | Runtime contracts, reconciliation, experimental WMI source, finite lifecycle, recovery and reports implemented. | Successful source receipt/scope/loss/cleanup evidence and Windows 11 runtime matrix |
 | M4: sessions/audit | Started 2026-12-23: [M4.1 session state machine, M4.2 audit log, M4.3 alert rules, M4.4 sync contract and M4.5 connection to the monitor](docs/m4-plan.md) implemented with synthetic tests; not connected to the CLI, and nothing is sent. [M4.6](docs/m4-plan.md#m46-rules) finds running chat apps and local AI by program name | A run against real processes and apps, and [open decisions](docs/m4-plan.md#still-open): which rules may suspend someone, what monitoring a verified session needs, and log retention (V1-D07) |
-| M5: organizer workflow | Started 2026-12-24: [M5.1 organizers' store and rules, and M5.4 live events](docs/m5-plan.md), implemented with tests; no network, screen or participant command yet | Encrypted connection and enrollment, organizer screen and the participant command |
+| M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.3 screen and M5.4 live events](docs/m5-plan.md), implemented with tests; no network or participant command yet | Encrypted connection and enrollment, and the participant command |
 | M6: controlled validation | Not started | Broader release/platform/performance evidence |
 
 Linux remains a later v1 target. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.

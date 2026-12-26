@@ -1,3 +1,5 @@
+mod support;
+
 use std::process::{Command, Output};
 
 fn run(args: &[&str]) -> Output {
@@ -161,6 +163,55 @@ fn help_explains_required_scope_options() {
     assert!(text
         .contains("Inventory requires at least one of --bin-root, --npm-prefix or --include-path"));
     assert!(text.contains("Scan requires at least one of those scope options or --processes"));
+}
+
+/// Nobody could open the screen, and the event's database would stay in use.
+#[test]
+fn the_organizer_command_ends_if_nobody_can_read_its_address() {
+    let (_folder, path) = support::new_log();
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port().to_string();
+    drop(free);
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut organizer = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"))
+        .args(["organizer", "--new", "--port", &port, "--database"])
+        .arg(&path)
+        .stdout(writer)
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let ended = (0..200).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        organizer.try_wait().unwrap()
+    });
+    let _ = organizer.kill();
+    assert_eq!(ended.and_then(|status| status.code()), Some(2));
+}
+
+#[test]
+fn the_organizer_screen_needs_a_database_and_never_starts_one_unasked() {
+    for args in [
+        vec!["organizer"],
+        vec!["organizer", "--new"],
+        vec!["organizer", "--database"],
+        vec!["organizer", "--database", "event.db", "--port", "0"],
+        vec![
+            "organizer",
+            "--database",
+            "event.db",
+            "--database",
+            "other.db",
+        ],
+        vec!["organizer", "--database", "event.db", "--listen"],
+    ] {
+        assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+    }
+    let missing = concat!(env!("CARGO_TARGET_TMPDIR"), "/no-such-event.db");
+    let output = run(&["organizer", "--database", missing]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(!std::path::Path::new(missing).exists());
 }
 
 #[test]

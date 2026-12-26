@@ -104,10 +104,23 @@ unknown field, or names another version or session.
    that has its revision and leaves the agent nothing unsent: one without changes,
    or whose last change has that revision. An older copy of a log can reach the same
    revision with other content, which shows only as its changes arrive.
-6. Silence is not good news. A status must expire when messages stop.
+6. Silence is not good news. A status must expire when messages stop. When a verified
+   laptop is back, show how long it was silent.
 7. A message is a claim from the participant's own laptop, not proof.
 8. Check `catalog_version` before granting verification. An agent with older rules
    does not know newer tools.
+9. An alert is open until the agent takes a decision that was made after the alert
+   arrived: the change after the decision's revision has that decision as its cause.
+   Go by the order of arrival, because a changed log can send a new alert under an old
+   revision. A new status alone does not answer an alert, because the participant can
+   cause one by stopping the agent.
+10. Only the organizers verify, reinstate and end a review, so check these statuses against
+    their own decisions. Take `Verified` only at the revision after their grant, and only
+    if the grant was not dropped before that. Once `Suspended` or `UnderReview` is stored,
+    take only these two until they decide to reinstate. An agent keeps to this by itself. A
+    report that does not comes from a changed program or log: show that, go on with what
+    the decisions say, and offer nothing but a reinstatement. It counts from the moment
+    they decide it, because an agent with a new log refuses it.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so

@@ -65,6 +65,19 @@ fn ambiguous(pid: u32) -> Signal {
     }
 }
 
+/// Decides, and lets the laptop take it and report that.
+fn decide(
+    organizer: &mut Organizer,
+    laptop: &mut AuditedSession,
+    decision: OrganizerDecision,
+) -> SessionView {
+    let read = view(organizer, 0).stored;
+    organizer.decide(ID, read, decision, 0).unwrap();
+    exchange(organizer, laptop, 0);
+    exchange(organizer, laptop, 0);
+    view(organizer, 0)
+}
+
 /// A message written by hand, for reports that the real agent would not send.
 fn report(revision: u64, log_failed: bool, changes: &[(u64, &str)]) -> Value {
     let changes: Vec<_> = changes
@@ -285,12 +298,121 @@ fn missing_changed_and_lost_changes_are_shown() {
 }
 
 #[test]
+fn a_laptop_that_claims_to_be_verified_without_a_grant_is_not() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+    forged["status"] = json!("Verified");
+    forged["changes"][0]["status"] = json!("Verified");
+    send(&mut organizer, &forged, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!(seen.status, Some(SessionStatus::NotVerified));
+    assert!(seen.overruled);
+    for decision in DECISIONS {
+        assert!(!organizer.fits(&seen, decision), "{decision:?}");
+    }
+    // Nor does a silence count as that of a verified laptop.
+    send(&mut organizer, &forged, LEASE_MS);
+    assert_eq!(view(&organizer, LEASE_MS).silent_ms, 0);
+    // It stays marked, whatever it says next.
+    send(&mut organizer, &report(2, false, &[(2, "a")]), LEASE_MS);
+    let seen = view(&organizer, LEASE_MS);
+    assert_eq!(seen.status, Some(SessionStatus::ActionRequired));
+    assert!(!seen.overruled && seen.altered);
+}
+
+#[test]
+fn a_new_log_does_not_end_a_suspension_or_a_review() {
+    use OrganizerDecision::*;
+    use SessionStatus::*;
+    for held in [Suspended, UnderReview] {
+        let (_folder, path) = new_log();
+        let mut organizer = event(&path);
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        laptop.observe(passed()).unwrap();
+        exchange(&mut organizer, &mut laptop, 0);
+        decide(&mut organizer, &mut laptop, GrantVerification);
+        laptop.observe(prohibited(1)).unwrap();
+        exchange(&mut organizer, &mut laptop, 0);
+        if held == UnderReview {
+            decide(&mut organizer, &mut laptop, OpenReview);
+        }
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(held));
+        assert!(!seen.overruled && !seen.altered);
+
+        // The participant deletes the log and starts again until the new one is longer.
+        drop(laptop);
+        std::fs::remove_file(&path).unwrap();
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        while laptop.session().revision() <= seen.revision {
+            laptop.observe(passed()).unwrap();
+        }
+        exchange(&mut organizer, &mut laptop, 0);
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(held));
+        assert!(seen.overruled && seen.altered);
+        let mut offered = DECISIONS.to_vec();
+        offered.retain(|decision| organizer.fits(&seen, *decision));
+        assert_eq!(offered, [Reinstate]);
+
+        // The organizers can end it, although this laptop has nothing to end.
+        let seen = decide(&mut organizer, &mut laptop, Reinstate);
+        assert_eq!((seen.status, seen.waiting), (Some(NotVerified), None));
+        let seen = decide(&mut organizer, &mut laptop, GrantVerification);
+        assert_eq!((seen.status, seen.overruled), (Some(Verified), false));
+    }
+}
+
+#[test]
+fn a_decision_does_not_count_for_what_arrives_later_under_an_older_revision() {
+    use OrganizerDecision::*;
+    use SessionStatus::*;
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(ambiguous(1)).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    assert!(view(&organizer, 0).unanswered);
+    decide(&mut organizer, &mut laptop, OpenReview);
+    let seen = decide(&mut organizer, &mut laptop, Reinstate);
+    assert_eq!((seen.status, seen.unanswered), (Some(NotVerified), false));
+
+    // The log is changed. What it now sends was not there when they decided.
+    let mut other = report(1, false, &[(1, "other")]);
+    send(&mut organizer, &other, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!((seen.status, seen.unanswered), (Some(NotVerified), true));
+    other["changes"][0]["status"] = json!("Suspended");
+    send(&mut organizer, &other, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!((seen.status, seen.overruled), (Some(Suspended), true));
+}
+
+#[test]
 fn a_change_that_the_laptop_says_is_stored_must_be_here() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
     let reply = send(&mut organizer, &report(4, false, &[]), 0);
     assert_eq!(reply["acknowledged"], Value::Null);
     assert!(view(&organizer, 0).gap);
+}
+
+#[test]
+fn neither_ordinary_changes_nor_alerts_push_the_other_out_of_the_newest_ones() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let changes: Vec<_> = (1..=8).map(|revision| (revision, "a")).collect();
+    let mut message = report(8, false, &changes);
+    for ordinary in 3..8 {
+        message["changes"][ordinary]["alert"] = json!(false);
+    }
+    send(&mut organizer, &message, 0);
+    let newest = organizer.newest_changes(ID, 2).unwrap();
+    let newest: Vec<_> = newest.iter().map(|change| change.revision).collect();
+    assert_eq!(newest, [8, 7, 3, 2]);
 }
 
 #[test]
@@ -376,6 +498,39 @@ fn a_waiting_decision_is_dropped_when_a_later_report_takes_its_ground_away() {
 }
 
 #[test]
+fn a_grant_counts_only_if_the_laptop_took_it_while_it_was_waiting() {
+    for changed_history in [false, true] {
+        let (_folder, path) = new_log();
+        let mut organizer = event(&path);
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        laptop.observe(passed()).unwrap();
+        let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+        send(&mut organizer, &forged, 0);
+        let grant = OrganizerDecision::GrantVerification;
+        organizer.decide(ID, 1, grant, 0).unwrap();
+        if changed_history {
+            // It comes together with the claim.
+            forged["changes"][0]["at_ms"] = json!(1);
+        } else {
+            // With other rules the grant is dropped before the claim.
+            forged["catalog_version"] = json!("old-catalog");
+            send(&mut organizer, &forged, 0);
+            assert_eq!(view(&organizer, 0).waiting, None);
+        }
+        forged["revision"] = json!(2);
+        forged["status"] = json!("Verified");
+        forged["changes"].as_array_mut().unwrap().push(json!({
+            "revision": 2, "at_ms": 1, "status": "Verified", "cause": "GrantVerification",
+            "alert": false, "tool_id": null, "rule_id": null, "installed": null,
+        }));
+        send(&mut organizer, &forged, 0);
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(SessionStatus::NotVerified));
+        assert!(seen.overruled && seen.altered);
+    }
+}
+
+#[test]
 fn a_report_is_stored_only_together_with_the_end_of_a_decision() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
@@ -440,6 +595,39 @@ fn an_organizer_decides_only_on_all_that_is_stored() {
     organizer.decide(ID, read + 1, review, 3).unwrap();
     assert_eq!(view(&organizer, 3).waiting, Some(review));
     assert_eq!(organizer.decisions(ID).unwrap().len(), 1);
+}
+
+#[test]
+fn only_long_silences_of_a_verified_laptop_are_added_up() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    // Nobody relied on the laptop yet.
+    let mut now = 9 * LEASE_MS;
+    exchange(&mut organizer, &mut laptop, now);
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide(ID, 1, grant, now).unwrap();
+    exchange(&mut organizer, &mut laptop, now);
+    exchange(&mut organizer, &mut laptop, now);
+    for (silence, counted) in [
+        (LEASE_MS - 1, 0),
+        (LEASE_MS, LEASE_MS),
+        (2 * LEASE_MS, 3 * LEASE_MS),
+    ] {
+        now += silence;
+        exchange(&mut organizer, &mut laptop, now);
+        assert_eq!(view(&organizer, now).silent_ms, counted);
+    }
+    // The time starts again with the organizers' program. A laptop that is back at once was
+    // not away, and what was counted before stays.
+    for (back, counted) in [(LEASE_MS - 1, 3 * LEASE_MS), (LEASE_MS, 4 * LEASE_MS)] {
+        drop(organizer);
+        organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+        exchange(&mut organizer, &mut laptop, back);
+        assert_eq!(view(&organizer, back).silent_ms, counted);
+    }
 }
 
 #[test]
