@@ -161,7 +161,7 @@ Both sides are one program. The organizers' side keeps an event in one SQLite fi
 | **Suspended** | Confirmed prohibited execution or essential monitoring loss ended verified status |
 | **Under Review** | An authorized organizer is evaluating evidence and context |
 
-Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. The organizers' page shows a laptop as silent after 30 seconds without a message, and the laptop sends what it kept once it is connected again. What a longer silence means for the verification still needs agreement.
+Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. The organizers' page shows a laptop as silent after 30 seconds without a message, and the laptop sends what it kept once it is connected again. The page then says for how long a verified laptop was silent. What a longer silence means for the verification still needs agreement.
 
 ## Scope and privacy
 
