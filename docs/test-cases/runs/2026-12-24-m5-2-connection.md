@@ -27,3 +27,8 @@ program was run before and after the change on this computer, with 64 silent con
 one of its own addresses. Before, a TLS connection from another one was refused; now it is
 taken. Five wrong versions of the rule each failed a test. The suite passed (263, six
 ignored). Several computers together, or one with several addresses, can still take all places.
+
+Later that day the program began to listen for laptops before it shows the page's address.
+Before, a wrong `--listen` address still printed the address of a page that never opened. The
+test of the commands now covers this and fails on the older code. The suite passed (269, six
+ignored).
