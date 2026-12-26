@@ -47,6 +47,7 @@ const SCHEMA: &str = "
         log_failed INTEGER NOT NULL DEFAULT 0,
         catalog_version TEXT,
         last_seen_ms INTEGER,
+        silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
         gap INTEGER NOT NULL DEFAULT 0,
         altered INTEGER NOT NULL DEFAULT 0,
@@ -75,7 +76,7 @@ const SCHEMA: &str = "
         action TEXT NOT NULL
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 2;";
+    PRAGMA user_version = 3;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -112,6 +113,11 @@ pub struct SessionView {
     pub gap: bool,
     /// A change arrived again with other content.
     pub altered: bool,
+    /// An alert came after the last decision that the laptop took. A laptop that stops or
+    /// starts again does not answer it, and neither does a decision that was dropped.
+    pub unanswered: bool,
+    /// How long it was silent while verified, in silences of `LEASE_MS` or more.
+    pub silent_ms: u64,
     /// How many changes and decisions are stored. Every new one raises it, also another
     /// version of an old change.
     pub stored: u64,
@@ -199,7 +205,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 2 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 3 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
@@ -266,13 +272,21 @@ impl Organizer {
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
-                "SELECT revision, log_failed FROM session WHERE id = ?1",
-                [session_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+                "SELECT revision, log_failed,
+                     iif(status = 'Verified', ?2 - coalesce(last_seen_ms, 0), 0)
+                 FROM session WHERE id = ?1",
+                params![session_id, now_ms as i64],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        let Some((revision, log_failed)) = stored else {
+        let Some((revision, log_failed, silence)): Option<(i64, bool, i64)> = stored else {
             return Err(OrganizerError::Rejected);
+        };
+        // After a restart of this program, a silence counts from its start.
+        let silence = if silence >= LEASE_MS as i64 {
+            silence
+        } else {
+            0
         };
         let (mut rows, mut newest) = save.query_row(
             "SELECT count(*), coalesce(max(revision), 0) FROM change WHERE session_id = ?1",
@@ -349,9 +363,18 @@ impl Organizer {
         }
         save.execute(
             "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
-                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
+                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END,
+                 silent_ms = silent_ms + ?7
              WHERE id = ?1",
-            params![session_id, now_ms as i64, gap, altered, claimed, revision],
+            params![
+                session_id,
+                now_ms as i64,
+                gap,
+                altered,
+                claimed,
+                revision,
+                silence
+            ],
         )?;
         // A decision is repeated until the revision moves on. A changed history takes
         // away what it rested on.
@@ -427,11 +450,20 @@ impl Organizer {
     ) -> Result<Vec<SessionView>, OrganizerError> {
         // Signed, because a start before this program is below zero.
         let lasts = |since: i64| now_ms as i64 - since;
+        // A decision answers the alerts before it once it is the laptop's next change. One
+        // that was dropped never is.
         let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
-                     + (SELECT count(*) FROM decision WHERE session_id = session.id)
+                     + (SELECT count(*) FROM decision WHERE session_id = session.id),
+                 silent_ms,
+                 EXISTS (SELECT 1 FROM change WHERE session_id = session.id AND alert
+                     AND revision > coalesce((SELECT max(revision) FROM decision
+                         WHERE session_id = session.id AND EXISTS (SELECT 1
+                             FROM change AS taken WHERE taken.session_id = decision.session_id
+                                 AND taken.revision = decision.revision + 1
+                                 AND taken.cause = decision.action)), 0))
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -448,6 +480,8 @@ impl Organizer {
                 log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
+                unanswered: row.get(12)?,
+                silent_ms: row.get::<_, i64>(11)? as u64,
                 stored: row.get::<_, i64>(10)? as u64,
                 catalog_version: row.get(4)?,
                 waiting: waiting.as_deref().and_then(decision_from_name),

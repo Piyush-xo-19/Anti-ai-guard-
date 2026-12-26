@@ -32,7 +32,7 @@ commands.
 | --- | --- |
 | The session log on the laptop, at `--log` | For each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, and the number for the last start of Windows |
 | The messages to the organizers, encrypted | The same without the last three, the installed AI tools of a passed check, the version of the tool list, and the random ID of the session |
-| The event's database on the organizer's computer | The messages, when they arrived, the organizers' decisions, and the secrets that let the laptops connect |
+| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, and the secrets that let the laptops connect |
 | The join file | The random ID, a secret, the organizer's address and the event's certificate |
 
 None of these holds a name of a person or computer, a file path, or a command line. The
