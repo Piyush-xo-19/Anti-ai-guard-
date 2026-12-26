@@ -215,6 +215,11 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
     exchange(&mut organizer, &mut laptop);
     assert_eq!(laptop.session().status(), SessionStatus::Verified);
     assert!(!marked(&mut organizer));
+    // Someone who was verified and stops is marked too, although no tool was found.
+    laptop.observe(Signal::ParticipantStopped).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    assert_eq!(laptop.session().status(), SessionStatus::NotVerified);
+    assert!(marked(&mut organizer));
 }
 
 #[test]
@@ -285,6 +290,38 @@ fn a_long_history_shows_its_newest_rows_every_alert_and_one_row_for_equal_change
     assert!(page.find(&app).unwrap() < page.find(&oldest).unwrap());
     assert!(page.find(&oldest).unwrap() < page.find(&alert).unwrap());
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
+}
+
+#[test]
+fn a_flood_of_alerts_hides_no_newer_change_and_is_announced() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    organizer.enroll(ID).unwrap();
+    // 1,000 tools, then one more, and then the participant stops.
+    let change = |revision: u64| {
+        let stop = revision == 1002;
+        json!({"revision": revision, "at_ms": 1,
+            "status": if stop { "NotVerified" } else { "ActionRequired" },
+            "cause": if stop { "ParticipantStopped" } else { "AmbiguousExecution" },
+            "alert": !stop, "tool_id": (!stop).then(|| format!("tool-{revision}.")),
+            "rule_id": (!stop).then_some("example.rule"), "installed": null})
+    };
+    let mut send = |changes: std::ops::RangeInclusive<u64>| {
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+            "revision": changes.end(), "log_failed": false, "status": "NotVerified",
+            "changes": changes.map(change).collect::<Vec<_>>()});
+        organizer.receive(ID, &message.to_string(), NOW).unwrap();
+        get(&mut organizer, &format!("/?key={KEY}"))
+    };
+    for hundred in 0..9 {
+        send(hundred * 100 + 1..=hundred * 100 + 100);
+    }
+    let all = send(901..=999);
+    assert!(all.contains("tool-1.") && !all.contains("Only the newest"));
+    let page = send(1000..=1002);
+    assert!(page.contains("Participant stopped"));
+    assert!(page.contains("tool-1001.") && page.contains("tool-2.") && !page.contains("tool-1."));
+    assert!(page.contains("Only the newest 1000 alerts are shown"));
 }
 
 #[test]

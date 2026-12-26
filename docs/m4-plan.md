@@ -162,9 +162,10 @@ session changes, and alerts into text for the participant.
 | The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
 
 A check before the session passes only when the process scan is complete and no AI
-tool runs. A tool that has already ended when the scan looks at it is not reported,
-because it does not run any more. A gap in the list of installed tools blocks
-nothing, because that list is information.
+tool runs. A tool that ended before the scan could open it is not reported, because it
+does not run any more. One that ends while the scan looks at it is still an ambiguous
+tool. A gap in the list of installed tools blocks nothing, because that list is
+information.
 
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.
