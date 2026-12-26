@@ -127,8 +127,8 @@ fn join(options: JoinOptions) -> ExitCode {
     ));
     let cancellation = anti_ai_guard::cancellation::Session::start();
     let path = options.scan.include_path.then(|| std::env::var_os("PATH"));
-    let scan = scan::run(options.scan, path.flatten().as_deref(), cancellation.flag());
-    let scan = match scan {
+    let scan = options.scan.with_usable_path(path.flatten().as_deref());
+    let scan = match scan::run(scan, None, cancellation.flag()) {
         Ok(scan) => scan,
         Err(error) => return fail(&error.to_string()),
     };
