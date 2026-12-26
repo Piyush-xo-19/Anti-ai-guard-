@@ -20,3 +20,10 @@
 On 2026-12-25 the time limit of a connection began to cover sending as well as receiving. Two
 tests were added: one for this limit, which failed on the older code, and one for the limit of
 64 connections, which fails if that limit is raised. The suite passed (247, six ignored).
+
+[Issue 94](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/94) was closed on 2026-12-26:
+one computer could hold all 64 places. One address now gets 16 of them. The organizer's
+program was run before and after the change on this computer, with 64 silent connections from
+one of its own addresses. Before, a TLS connection from another one was refused; now it is
+taken. Five wrong versions of the rule each failed a test. The suite passed (263, six
+ignored). Several computers together, or one with several addresses, can still take all places.

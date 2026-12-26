@@ -285,12 +285,100 @@ fn missing_changed_and_lost_changes_are_shown() {
 }
 
 #[test]
+fn a_laptop_that_claims_to_be_verified_without_a_grant_is_not() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+    forged["status"] = json!("Verified");
+    forged["changes"][0]["status"] = json!("Verified");
+    send(&mut organizer, &forged, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!(seen.status, Some(SessionStatus::NotVerified));
+    assert!(seen.overruled);
+    for decision in DECISIONS {
+        assert!(!organizer.fits(&seen, decision), "{decision:?}");
+    }
+    // It stays marked, whatever it says next.
+    send(&mut organizer, &report(2, false, &[(2, "a")]), 0);
+    let seen = view(&organizer, 0);
+    assert_eq!(seen.status, Some(SessionStatus::ActionRequired));
+    assert!(!seen.overruled && seen.altered);
+}
+
+#[test]
+fn a_new_log_does_not_end_a_suspension_or_a_review() {
+    use OrganizerDecision::*;
+    use SessionStatus::*;
+    for held in [Suspended, UnderReview] {
+        let (_folder, path) = new_log();
+        let mut organizer = event(&path);
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        // Decides, and lets the laptop take it and report that.
+        let decide = |organizer: &mut Organizer, laptop: &mut AuditedSession, decision| {
+            let read = view(organizer, 0).stored;
+            organizer.decide(ID, read, decision, 0).unwrap();
+            exchange(organizer, laptop, 0);
+            exchange(organizer, laptop, 0);
+            view(organizer, 0)
+        };
+        laptop.observe(passed()).unwrap();
+        exchange(&mut organizer, &mut laptop, 0);
+        decide(&mut organizer, &mut laptop, GrantVerification);
+        laptop.observe(prohibited(1)).unwrap();
+        exchange(&mut organizer, &mut laptop, 0);
+        if held == UnderReview {
+            decide(&mut organizer, &mut laptop, OpenReview);
+        }
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(held));
+        assert!(!seen.overruled && !seen.altered);
+
+        // The participant deletes the log and starts again until the new one is longer.
+        drop(laptop);
+        std::fs::remove_file(&path).unwrap();
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        while laptop.session().revision() <= seen.revision {
+            laptop.observe(passed()).unwrap();
+        }
+        exchange(&mut organizer, &mut laptop, 0);
+        let seen = view(&organizer, 0);
+        assert_eq!(seen.status, Some(held));
+        assert!(seen.overruled && seen.altered);
+        let mut offered = DECISIONS.to_vec();
+        offered.retain(|decision| organizer.fits(&seen, *decision));
+        assert_eq!(offered, [Reinstate]);
+
+        // The organizers can end it, although this laptop has nothing to end.
+        let seen = decide(&mut organizer, &mut laptop, Reinstate);
+        assert_eq!((seen.status, seen.waiting), (Some(NotVerified), None));
+        let seen = decide(&mut organizer, &mut laptop, GrantVerification);
+        assert_eq!((seen.status, seen.overruled), (Some(Verified), false));
+    }
+}
+
+#[test]
 fn a_change_that_the_laptop_says_is_stored_must_be_here() {
     let (_folder, path) = new_log();
     let mut organizer = event(&path);
     let reply = send(&mut organizer, &report(4, false, &[]), 0);
     assert_eq!(reply["acknowledged"], Value::Null);
     assert!(view(&organizer, 0).gap);
+}
+
+#[test]
+fn ordinary_changes_do_not_push_an_alert_out_of_the_newest_ones() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut message = report(4, false, &[(1, "a"), (2, "b"), (3, "c"), (4, "d")]);
+    for later in 1..4 {
+        message["changes"][later]["alert"] = json!(false);
+    }
+    send(&mut organizer, &message, 0);
+    let newest = organizer.newest_changes(ID, 2).unwrap();
+    let newest: Vec<_> = newest.iter().map(|change| change.revision).collect();
+    assert_eq!(newest, [4, 1]);
 }
 
 #[test]
