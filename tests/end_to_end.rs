@@ -20,7 +20,7 @@ use support::new_log;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
-/// In the folder and in the options of the program that is found.
+/// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
 
 /// A started program, the lines that it prints, and those already looked at. Stopped when
@@ -158,7 +158,7 @@ fn a_participant_is_checked_verified_and_flagged() {
     let address = organizer.wait_for("Organizer screen:");
     let key = address.split("?key=").nth(1).unwrap();
     // A tool that is installed but does not run, and an entry that cannot be searched.
-    let tools = folder.join("tools");
+    let tools = folder.join(format!("{PRIVATE}-tools"));
     std::fs::create_dir(&tools).unwrap();
     std::fs::write(tools.join("claude.cmd"), "").unwrap();
     let path = std::env::join_paths([Path::new("not-absolute"), &tools]).unwrap();
