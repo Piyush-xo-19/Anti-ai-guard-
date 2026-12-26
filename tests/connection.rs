@@ -4,14 +4,14 @@ mod support;
 
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{serve, Client, Join};
-use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::organizer::{now_ms, Organizer};
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use support::{new_log, Folder};
 
 const ID: &str = "laptop-1";
@@ -63,8 +63,7 @@ fn a_check_and_a_grant_cross_the_encrypted_connection() {
     receive(&mut laptop, &reply).unwrap();
     assert!(laptop.pending().is_empty());
 
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let now = now.as_millis() as u64;
+    let now = now_ms();
     let mut organizer = event.organizer.lock().unwrap();
     let seen = &organizer.sessions(now).unwrap()[0];
     assert_eq!(seen.status, Some(SessionStatus::NotVerified));

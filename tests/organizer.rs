@@ -184,12 +184,6 @@ fn a_grant_needs_a_fresh_check_from_a_laptop_with_the_same_rules() {
     send(&mut organizer, &old, now);
     let read = view(&organizer, now).stored;
     assert_eq!(organizer.decide(ID, read, grant, now), refused);
-
-    // After the clock was set back, time still goes on: a silent laptop stops being current,
-    // and stays so when the clock shows the old time again.
-    assert!(view(&organizer, 0).current);
-    assert!(!view(&organizer, LEASE_MS).current);
-    assert!(!view(&organizer, now).current);
 }
 
 #[test]
@@ -277,13 +271,17 @@ fn missing_changed_and_lost_changes_are_shown() {
     assert!(seen.log_failed);
     assert!(!organizer.fits(&seen, review));
 
-    // A clock that is set back must not hide that the log is behind, nor must a restart.
+    // A restart must not hide that the log is behind, not even at its first moment.
     send(&mut organizer, &report(1, false, &[]), 15_000);
-    assert!(!view(&organizer, 5000).log_lost);
-    assert!(view(&organizer, 15_000).log_lost);
+    assert!(!view(&organizer, 15_000).log_lost);
     drop(organizer);
-    let organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
-    assert!(view(&organizer, 10_000).log_lost);
+    let mut organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+    assert!(view(&organizer, 0).log_lost);
+    send(&mut organizer, &report(1, false, &[]), 1);
+    assert!(view(&organizer, 1).log_lost);
+    // It ends when the log has caught up.
+    send(&mut organizer, &report(3, false, &[]), 2);
+    assert!(!view(&organizer, 2).log_lost);
 }
 
 #[test]
@@ -462,11 +460,9 @@ fn an_older_decision_sent_again_does_not_replace_a_newer_one() {
     assert_eq!(again, Err(OrganizerError::NotAllowed));
     let reply = send(&mut organizer, &suspended, 4);
     assert_eq!(reply["decision"]["action"], "OpenReview");
-    // The replaced one can still be read.
+    // The replaced one can still be read. The times are those of this computer's clock.
     let made = organizer.decisions(ID).unwrap();
-    let made: Vec<_> = made
-        .iter()
-        .map(|made| (made.at_ms, &*made.action))
-        .collect();
-    assert_eq!(made, [(1, "Reinstate"), (2, "OpenReview")]);
+    assert!(made.iter().all(|made| made.at_ms > 1_700_000_000_000));
+    let made: Vec<_> = made.iter().map(|made| &*made.action).collect();
+    assert_eq!(made, ["Reinstate", "OpenReview"]);
 }

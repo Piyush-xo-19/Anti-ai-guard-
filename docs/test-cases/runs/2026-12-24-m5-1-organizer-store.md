@@ -53,3 +53,9 @@ of the file misses. Full suite: 229 tests and doctests passed, six intentionally
 Reading the code again showed that a laptop that had gone silent still looked current after the
 organizer's clock was set back. It no longer does, with a check that failed before. Full suite:
 229 tests and doctests passed, six intentionally ignored.
+
+A seventh round found that setting the clock back still hid some silence: the time between the
+last look before it and the first one after it. A log that was behind could also look fine for the
+first ten seconds after a restart, if the caller's time began at zero. Nothing is measured with
+the computer's clock any more, and such a log counts as lost from the first moment, with a check
+that failed before. Full suite: 230 tests and doctests passed, six intentionally ignored.
