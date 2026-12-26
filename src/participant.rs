@@ -22,7 +22,8 @@ const UNSENT: &str = "Part of your record has not reached the organizers. Show t
 /// Shows the participant one line.
 pub type Tell<'a> = dyn FnMut(&str) + Send + 'a;
 
-/// The way to the organizers, and to the person at the laptop.
+/// The way to the organizers, and to the person at the laptop. Both functions must return
+/// within a bounded time, also when they fail: `run` waits for them before it ends.
 pub struct Link<'a> {
     /// Sends one message and returns the reply, or nothing when the organizers cannot be
     /// reached. The connection must authenticate them.
@@ -98,7 +99,8 @@ fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link
     let mut tries = 3;
     while tries > 0 {
         let more = sync(session, &mut link, &mut reachable);
-        if reachable && session.lock().unwrap().pending().is_empty() {
+        // `more` also covers a save that failed just now: the organizers must hear of it.
+        if reachable && !more && session.lock().unwrap().pending().is_empty() {
             return;
         }
         tries -= i32::from(!more);
