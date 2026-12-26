@@ -18,6 +18,7 @@ The [M6 case index](m6.md) covers the privacy checks, the package, the measureme
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-27 | [M6.7 audit fixes](runs/2026-12-27-m6-7-audit-fixes.md) | 5,000 programs in ten made-up minutes are no loss, and messages without news write nothing, PASS locally and in CI. No long event with real programs was run |
 | 2026-12-26 | [M6.6 libraries](runs/2026-12-26-m6-6-libraries.md) | The audit fails with the old serde_json and passes with the new one, PASS in CI. The weekly run starts once it is on main |
 | 2026-12-26 | [M6.5 every Windows account](runs/2026-12-26-m6-5-every-account.md) | A known name in another Windows session is found, live and by a scan, PASS as administrator on Windows Server in CI. No second person signed in, and no Windows 11 as administrator |
 | 2026-12-25 | [M6.3 measurements](runs/2026-12-25-m6-3-measurements.md) | All limits PASS with harmless programs under known names on Windows Server in CI. No real AI tool, and no Windows 11 as administrator |
