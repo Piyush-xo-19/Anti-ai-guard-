@@ -192,10 +192,14 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
         return fail("Windows gave no random numbers");
     };
     let address = format!("http://127.0.0.1:{}/?key={key}", options.port);
-    let _ = writeln!(
+    let shown = writeln!(
         io::stdout(),
         "Organizer screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop."
     );
+    // Nobody could open it, and the database would stay in use.
+    if shown.is_err() {
+        return fail("could not show the address of the screen");
+    }
     let database = Arc::new(Mutex::new(database));
     if let Some(address) = options.listen {
         let Ok(laptops) = TcpListener::bind(address) else {

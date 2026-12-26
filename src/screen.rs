@@ -17,12 +17,13 @@ const MAX_HEAD_BYTES: usize = 8 * 1024;
 const MAX_BODY_BYTES: usize = 4 * 1024;
 const MAX_OPEN: usize = 16;
 /// How long one request may take to arrive, however slowly it comes.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Duration::from_secs(5);
 /// The rows shown for each participant, newest first, and every older alert. The database
 /// keeps every change.
 const SHOWN_ROWS: usize = 20;
-/// shortcut: a row counts only changes among this many, alerts first, so that one laptop
-/// with a long history cannot slow the page down. Raise it if one tool gets near.
+/// shortcut: this many changes and this many alerts are read, and a row counts only those,
+/// so that one laptop with a long history cannot slow the page down. Raise it if one tool
+/// gets near.
 const READ_CHANGES: i64 = 1000;
 const DECISIONS: [(OrganizerDecision, &str); 3] = [
     (OrganizerDecision::GrantVerification, "Grant verification"),
@@ -115,9 +116,8 @@ fn connection(
     key: &str,
     port: u16,
 ) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    let request = read_request(&mut stream)?;
+    stream.set_write_timeout(Some(PATIENCE))?;
+    let request = read_request(&mut stream, PATIENCE)?;
     let answer = match organizer.lock() {
         Ok(mut organizer) => respond(&mut organizer, &request, key, port, now_ms()),
         Err(_) => error("500 Internal Server Error"),
@@ -126,7 +126,7 @@ fn connection(
 }
 
 /// One request with its body, both of bounded size.
-fn read_request(stream: &mut impl Read) -> io::Result<String> {
+fn read_request(stream: &mut TcpStream, patience: Duration) -> io::Result<String> {
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
     let began = Instant::now();
     let mut request = Vec::new();
@@ -145,9 +145,8 @@ fn read_request(stream: &mut impl Read) -> io::Result<String> {
         } else if request.len() > MAX_HEAD_BYTES {
             return Err(invalid());
         }
-        if began.elapsed() > PATIENCE {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
+        // With no time left, this is an error too.
+        stream.set_read_timeout(Some(patience.saturating_sub(began.elapsed())))?;
         let read = stream.read(&mut buffer)?;
         if read == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
@@ -408,6 +407,13 @@ fn participant(
         );
     }
     let changes = organizer.newest_changes(&session.id, READ_CHANGES)?;
+    if changes.iter().filter(|change| change.alert).count() as i64 >= READ_CHANGES {
+        let _ = write!(
+            page,
+            "<p class=\"warn\">Only the newest {READ_CHANGES} alerts are shown. The event's \
+             file holds all of them.</p>"
+        );
+    }
     if !changes.is_empty() {
         *page += "<table><tr><th>Time (laptop's clock)</th><th>Status</th><th>What happened</th>\
                   <th>Tool</th></tr>";
@@ -497,4 +503,24 @@ fn escape(text: &str) -> String {
         }
     }
     escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_must_arrive_before_its_time_is_up() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut slow = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut stream = listener.accept().unwrap().0;
+        let late = std::thread::spawn(move || {
+            slow.write_all(b"GET / HTTP/1.1\r\n").unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            // The other side may be gone by now.
+            let _ = slow.write_all(b"\r\n");
+        });
+        assert!(read_request(&mut stream, Duration::from_millis(200)).is_err());
+        assert!(!late.is_finished(), "it waited for the rest");
+    }
 }
