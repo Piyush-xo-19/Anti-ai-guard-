@@ -19,3 +19,9 @@
 | Full Rust suite | PASS | All CI jobs; locally 252 passed, seven intentionally ignored |
 | Windows 11 desktop as administrator | NOT RUN | No administrator run on a desktop |
 | Real AI tools | NOT RUN | The copies only have their names |
+
+On 2026-12-26 one address got at most 16 connections at once
+([issue 94](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/94)). The 40 laptops of
+M6.3-HALL share an address, so eight of them now send at a time. On the Windows 11 desktop, in
+a build without optimizations, the older version gave 1,481 and 1,403 laptops, and this one
+1,472 and 1,534. The suite passed (272, seven ignored).

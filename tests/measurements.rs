@@ -258,12 +258,14 @@ fn the_participant_program_is_quick_exact_and_small() {
 fn one_organizer_serves_a_full_hall() {
     const LAPTOPS: usize = 40;
     const MESSAGES: usize = 10;
+    // They all share this computer's address, which gets only 16 connections.
+    const AT_ONCE: usize = 8;
     let _alone = ONE_AT_A_TIME.lock();
     let (_folder, log) = support::new_log();
     let database = log.with_file_name("event.db");
     let address = free();
     let mut organizer = Organizer::create(&database).unwrap();
-    let laptops: Vec<_> = (0..LAPTOPS)
+    let mut laptops: Vec<_> = (0..LAPTOPS)
         .map(|laptop| {
             let file = log.with_file_name(format!("{laptop}.json"));
             let id = enroll(&mut organizer, address, &file).unwrap();
@@ -289,23 +291,28 @@ fn one_organizer_serves_a_full_hall() {
     program.wait_for("Laptops connect to");
     let began = Instant::now();
     let slowest = std::thread::scope(|scope| {
-        let laptops: Vec<_> = laptops
-            .into_iter()
-            .map(|(client, mut session)| {
+        let groups: Vec<_> = laptops
+            .chunks_mut(LAPTOPS / AT_ONCE)
+            .map(|group| {
                 scope.spawn(move || {
-                    let passed = Signal::PreflightPassed { installed: vec![] };
-                    session.observe(passed).unwrap();
-                    let exchange = |_| {
-                        let began = Instant::now();
-                        let reply = client.exchange(&message(&session)).expect("no reply");
-                        receive(&mut session, &reply).unwrap();
-                        began.elapsed()
-                    };
-                    (0..MESSAGES).map(exchange).max().unwrap()
+                    for (_, session) in group.iter_mut() {
+                        let passed = Signal::PreflightPassed { installed: vec![] };
+                        session.observe(passed).unwrap();
+                    }
+                    let mut slowest = Duration::ZERO;
+                    for _ in 0..MESSAGES {
+                        for (client, session) in group.iter_mut() {
+                            let began = Instant::now();
+                            let reply = client.exchange(&message(session)).expect("no reply");
+                            receive(session, &reply).unwrap();
+                            slowest = slowest.max(began.elapsed());
+                        }
+                    }
+                    slowest
                 })
             })
             .collect();
-        let slowest = laptops.into_iter().map(|laptop| laptop.join().unwrap());
+        let slowest = groups.into_iter().map(|group| group.join().unwrap());
         slowest.max().unwrap()
     });
     // A laptop sends one message every five seconds.

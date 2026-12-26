@@ -61,7 +61,7 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 | Memory | The most that each program used | 50 MB | Participant 8 MB, organizer 7 MB |
 | The check at the start | From the `join` command until it has passed | None | At most 0.1 s. Since 2026-12-26 it also searches PATH: on a Windows 11 laptop it then usually took 0.05 s, and 0.2 s the first time |
 | Files | Their size before and after | Ordinary work adds nothing | Nothing. 72 changes added 12 KB on the laptop and 8 KB at the organizer |
-| Laptops for one organizer | 40 laptops send without a pause, all on one computer | 200 laptops | At least 469. A laptop sends every 5 seconds |
+| Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | At least 469, with all 40 at a time. Both ways gave about the same on a Windows 11 laptop. A laptop sends every 5 seconds |
 
 With 60 starts and no miss, at least 95% are noticed. With 149 starts and no alert, fewer
 than 2% cause one. Both hold with a confidence of 95%, for these lists on these computers.
