@@ -20,3 +20,12 @@ On 2026-12-25 the lines for the participant got a thread of their own. Before th
 that takes no output held up the reports to the organizers. Selecting text in a console window
 can do that. The flow test now has such a window, made up like the event source, and it failed
 on the older code. The suite passed (241, six ignored).
+
+On 2026-12-26 the monitor started to save and show a finding itself, so that a message that
+hangs holds up no alert. In a new test a message hangs until the participant has been told. It
+failed on the older code.
+
+The same day a scan started to say whether it may have missed a program. Before that, any
+missing detail about a running tool, for example one on a USB stick, ended the watch for good. A new
+test with made-up programs fails if that comes back, and if a skipped program is ignored. No
+USB stick was tried. The suite passed (252, six ignored).

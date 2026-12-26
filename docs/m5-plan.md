@@ -115,6 +115,8 @@ The participant's loop in `src/participant.rs`. It uses the check of
 | --- | --- |
 | The check passed | Recorded and sent. The participant is told to wait for an organizer |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
+| A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
+| A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
 | Nothing new | A message at a fixed interval, shorter than the organizers' 30 seconds |
 | The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
@@ -123,7 +125,7 @@ The participant's loop in `src/participant.rs`. It uses the check of
 
 One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event
 source is started again up to three times, and every gap is reported. The connection
-runs beside the watch, so a slow network does not delay it.
+runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 
 ## Still open
 
@@ -131,6 +133,7 @@ runs beside the watch, so a slow network does not delay it.
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
 - The 30 seconds were chosen for testing (V1-D04), and a long network failure during
+  a competition has no rule yet.
 - One run of the participant's watch lasts up to 24 hours. Each time it starts to watch, it
   takes at most 4,096 events of known programs and keeps at most 512 of their processes. One
   more is a gap that stays until the run ends, so the session cannot be verified again
