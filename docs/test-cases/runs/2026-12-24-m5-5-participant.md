@@ -36,3 +36,8 @@ A source that worked for a minute now gets its restarts back. In the report's ow
 scan fails in each hour. It ended after 4 of 8 hours before, and now it runs to its end. A new
 test fails without the change, and so did five wrong versions of it. The suite passed (256,
 six ignored). This was not tried with a real event source.
+
+After that, a long record was sent to its end. Only three messages followed the end of a run.
+With more unsent changes than fit in them, the participant was told that the record had not
+arrived, although the organizers could be reached. Now only messages that achieve nothing are
+counted. A new test fails on the older code. The suite passed (262, six ignored).

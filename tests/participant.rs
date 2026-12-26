@@ -209,6 +209,53 @@ fn an_unreachable_organizer_is_said_once_and_nothing_is_lost() {
 }
 
 #[test]
+fn a_long_record_is_sent_without_a_pause() {
+    // Once the run is over as it starts, and once it goes on until the organizers have it all.
+    for over in [true, false] {
+        let (_folder, path) = new_log();
+        let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+        organizer.enroll(ID).unwrap();
+        let mut session = AuditedSession::create(&path, ID).unwrap();
+        // Found while the organizers could not be reached. With such an ID, 20 fill a message.
+        for pid in 1..=120 {
+            let instance = ProcessInstance {
+                boot_id: Some("boot".into()),
+                pid,
+                start_time: Some(100),
+            };
+            let found = Signal::AmbiguousExecution {
+                tool_id: "x".repeat(3000),
+                rule_id: "example.rule".into(),
+                instance,
+            };
+            session.observe(found).unwrap();
+        }
+        let cancelled = AtomicBool::new(over);
+        let mut exchange = |message: &str| {
+            let reply = organizer.receive(ID, message, NOW).unwrap();
+            if organizer.changes(ID).unwrap().len() >= 120 {
+                cancelled.store(true, Ordering::Relaxed);
+            }
+            Some(reply)
+        };
+        let mut told = Vec::new();
+        let mut tell = |line: &str| told.push(line.to_owned());
+        let link = Link {
+            exchange: &mut exchange,
+            tell: &mut tell,
+            every: Duration::from_secs(60),
+        };
+        let config = Config::for_event(true, 5).unwrap();
+        let mut source = Source::default();
+        let summary = run(&mut session, vec![], &mut source, config, link, &cancelled);
+
+        assert!(summary.cancelled, "it paused until the time was over");
+        assert!(session.pending().is_empty());
+        assert_eq!(told, Vec::<String>::new());
+    }
+}
+
+#[test]
 fn a_watch_that_cannot_start_is_reported() {
     let (_folder, path) = new_log();
     let mut session = AuditedSession::create(&path, ID).unwrap();
