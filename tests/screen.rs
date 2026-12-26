@@ -248,15 +248,16 @@ fn a_laptop_that_was_away_says_so_and_comes_before_the_others() {
 }
 
 #[test]
-fn a_long_history_shows_its_newest_rows_and_one_for_equal_changes() {
+fn a_long_history_shows_its_newest_rows_every_alert_and_one_row_for_equal_changes() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path).unwrap();
     organizer.enroll(ID).unwrap();
-    // 22 tools, and then one app that is three processes. The first of them is the alert.
+    // 22 tools, and then one app that is three processes. The first of them is an alert, and
+    // so is the oldest tool.
     let change = |revision: u64| {
         let tool = format!("tool-{}", revision.min(23));
         json!({"revision": revision, "at_ms": revision * 1000, "status": "ActionRequired",
-            "cause": "AmbiguousExecution", "alert": revision == 23, "tool_id": tool,
+            "cause": "AmbiguousExecution", "alert": matches!(revision, 1 | 23), "tool_id": tool,
             "rule_id": "example.rule", "installed": null})
     };
     let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
@@ -278,9 +279,11 @@ fn a_long_history_shows_its_newest_rows_and_one_for_equal_changes() {
         time(25)
     );
     assert!(page.contains(&app), "{page}");
-    assert_eq!(page.matches("tool-").count(), 20);
+    assert_eq!(page.matches("tool-").count(), 21);
     let oldest = format!("<tr><td>{}</td>", time(4));
+    let alert = format!("<tr class=\"alert\"><td>{}</td>", time(1));
     assert!(page.find(&app).unwrap() < page.find(&oldest).unwrap());
+    assert!(page.find(&oldest).unwrap() < page.find(&alert).unwrap());
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
 }
 

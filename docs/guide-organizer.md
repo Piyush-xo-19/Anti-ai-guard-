@@ -64,7 +64,8 @@ So you still need people in the room.
 
 - "Verified (reporting)": all is well.
 - "Verified (silent)": no message for 30 seconds. The laptop sleeps, has no network, or
-  the program was stopped. Go and look.
+  the program was stopped. Go and look. If all laptops turn silent at once, look at your own
+  computer and the network first. Several computers together can also block it on purpose.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
   - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
     name of one. A name alone proves nothing. "(10 processes)" is usually one app that was
@@ -83,8 +84,10 @@ So you still need people in the room.
 - "The laptop was silent for 20 minutes in total while it was verified": ask where it was.
   On a phone hotspot, for example, AI websites are not blocked. If every laptop says the
   same, your own computer slept or the network was down.
-- A red sentence about missing or changed records: the record cannot be trusted. Go and
-  look.
+- A red sentence about missing changes, or about a laptop that contradicts what it sent or
+  claims a status that you did not give: its record cannot be trusted. Someone may have
+  deleted its file or changed the program. Go and look. If the page offers only "Reinstate",
+  press it once the case is settled. The participant then types the command again.
 
 To settle a case, press "Open a review" and look at the laptop. If all is well, press
 "Reinstate". The participant then presses Ctrl+C and types the same command again, and you

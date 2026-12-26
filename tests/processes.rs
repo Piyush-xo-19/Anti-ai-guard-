@@ -309,7 +309,8 @@ fn traced_events_identify_known_programs_where_windows_allows_them() {
     assert_eq!(source.transport_loss(), Some(Loss::TransportFailed));
     // Cleaning up the first one left the second one's session alone.
     second.poll(Duration::from_millis(100)).unwrap();
-    // Windows has not reported this start yet when the source stops.
+    // Windows usually reports a start about two seconds late, so only the wait in `stop`
+    // catches this one.
     let last = start_copy(false, "jan", "jan-cli.exe");
     second.stop().unwrap();
     assert_eq!(second.transport_loss(), None);

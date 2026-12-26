@@ -45,6 +45,7 @@ in `src/organizer.rs`.
 | A change arrives | It is stored before it is confirmed. Nothing past what the message carried, or past a jump inside it, is confirmed |
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
+| A laptop says that it is verified without the organizers' grant, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
@@ -75,7 +76,7 @@ for each event.
 | A laptop with its join file | Its message is stored and answered |
 | A wrong token, an unknown ID, or no encryption | Nothing is stored and there is no reply |
 | Another computer posing as the organizer | The laptop refuses it: it trusts only the event's certificate |
-| A slow or silent connection | Dropped after 10 seconds. At most 64 are open at once |
+| A slow or silent connection | Dropped after 10 seconds. At most 64 are open at once, and 16 from one address, so that one computer cannot keep the others out. Several together still can. All laptops then turn silent on the screen |
 | The organizer changes a decision that is already on its way | The laptop can still take the first one, and then the second one is dropped. The screen shows the laptop's new status, and the organizer can decide again |
 
 - The join file is a participant's secret. Whoever holds it can report as that laptop,
@@ -103,6 +104,7 @@ must exist. The code is in `src/screen.rs`.
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
+| A long history | The 20 newest lines, and every older alert |
 | Text from a laptop | Shown as text, never as part of the page |
 
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
@@ -120,10 +122,10 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts, in any Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan or the watch ends just then |
+| A known AI program starts, in any Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
 | It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
-| Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times |
+| Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times in a row |
 | Someone else stops the trace | Noticed, and reported as a gap, also when it happens as the run ends |
 | The watch ends | Windows gets up to 2 seconds to report the last starts. If it takes longer, that is a gap |
 | A second monitor starts | It takes the trace over, and the first one reports a gap. Only one can watch. The first one's next attempt takes the trace back, so then both report gaps |
@@ -157,9 +159,10 @@ because installed tools are only information.
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
-seconds to send the rest. Starting it again with the same `--log` continues the session, and the restart
-is reported. It scans the processes every 10 seconds. A failed event
-source is started again up to three times, and every gap is reported. The connection
+seconds to send the rest. Starting it again with the same `--log` continues the session,
+and the restart is reported. It scans the processes every 10 seconds. A failed event source
+is started again up to three times in a row. One that then works for a minute gets all three
+back, so failures that are hours apart do not end the watch. Every gap is reported. The connection
 runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 
 ## Still open
@@ -171,6 +174,8 @@ runs beside the watch, so a slow network delays neither the watch nor an alert o
   a competition has no rule yet.
 - One run of the participant's watch lasts up to 24 hours. Each time it starts to watch, it
   takes at most 4,096 events of known programs and keeps at most 512 of their processes. One
-  more is a gap. The watch goes on, but the session cannot be verified again before the next
-  run, because only the start of a run does the check that this needs.
+  more is a gap. The watch goes on, unless its first scan already found more than 512: then it
+  starts again, and ends if that keeps happening. After such a gap the session cannot be
+  verified again before the next run, because only the start of a run does the check that this
+  needs.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.
