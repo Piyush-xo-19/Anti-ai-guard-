@@ -2,7 +2,7 @@
 //! Controlled self-built process fixture only; no genuine assistant is launched.
 use anti_ai_guard::runtime::etw::EtwSource;
 use anti_ai_guard::runtime::source::{EventSource, WmiSource};
-use anti_ai_guard::runtime::{LossReporting, ProcessEventKind, SourceError};
+use anti_ai_guard::runtime::{Loss, LossReporting, ProcessEventKind, SourceError};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::{model::*, processes::*};
 use std::fs;
@@ -168,9 +168,12 @@ fn traced_events_identify_known_programs_where_windows_allows_them() {
         assert!(Instant::now() < until, "the lost session was not noticed");
     }
     source.stop().unwrap();
+    // `poll` only fails. The end records the loss, also if nobody polled after it.
+    assert_eq!(source.transport_loss(), Some(Loss::TransportFailed));
     // Cleaning up the first one left the second one's session alone.
     second.poll(Duration::from_millis(100)).unwrap();
     second.stop().unwrap();
+    assert_eq!(second.transport_loss(), None);
 }
 
 fn controlled_candidate(padded: bool, tool: &str) {
