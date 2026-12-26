@@ -76,7 +76,7 @@ for each event.
 | A laptop with its join file | Its message is stored and answered |
 | A wrong token, an unknown ID, or no encryption | Nothing is stored and there is no reply |
 | Another computer posing as the organizer | The laptop refuses it: it trusts only the event's certificate |
-| A slow or silent connection | Dropped after 10 seconds. At most 64 are open at once |
+| A slow or silent connection | Dropped after 10 seconds. At most 64 are open at once, and 16 from one address, so that one computer cannot keep the others out. Several together still can. All laptops then turn silent on the screen |
 | The organizer changes a decision that is already on its way | The laptop can still take the first one, and then the second one is dropped. The screen shows the laptop's new status, and the organizer can decide again |
 
 - The join file is a participant's secret. Whoever holds it can report as that laptop,
