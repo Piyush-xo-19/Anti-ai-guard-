@@ -90,15 +90,18 @@ fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link
     let mut wait = Duration::ZERO;
     // The organizers hear about anything new at once.
     while news.recv_timeout(wait) != Err(RecvTimeoutError::Disconnected) {
-        let changed = sync(session, &mut link, &mut reachable);
-        wait = if changed { Duration::ZERO } else { link.every };
+        let more = sync(session, &mut link, &mut reachable);
+        wait = if more { Duration::ZERO } else { link.every };
     }
-    // What the end of the monitor changed must still reach the organizers.
-    for _ in 0..3 {
-        sync(session, &mut link, &mut reachable);
+    // What the end of the monitor changed must still reach the organizers. A long record
+    // takes more than one message, so only those that achieve nothing count.
+    let mut tries = 3;
+    while tries > 0 {
+        let more = sync(session, &mut link, &mut reachable);
         if reachable && session.lock().unwrap().pending().is_empty() {
             return;
         }
+        tries -= i32::from(!more);
     }
     (link.tell)(UNSENT);
 }
@@ -123,10 +126,15 @@ fn record(session: &mut AuditedSession, signal: Signal, tell: &mut Tell) -> bool
     changed || failed != session.failed()
 }
 
-/// One message to the organizers and their answer. Says whether the answer changed the
-/// session, which stays free while the message is on its way.
+/// One message to the organizers and their answer. The session stays free while it is on its
+/// way. Says whether another one should follow at once: the answer changed the session, or
+/// the message held only the first part of what is unsent.
 fn sync(session: &Mutex<&mut AuditedSession>, link: &mut Link, reachable: &mut bool) -> bool {
-    let text = message(&session.lock().unwrap());
+    let oldest = |session: &AuditedSession| Some(session.pending().first()?.transition.revision);
+    let (text, before) = {
+        let session = session.lock().unwrap();
+        (message(&session), oldest(&session))
+    };
     let answer = (link.exchange)(&text);
     let mut session = session.lock().unwrap();
     let failed = session.failed();
@@ -147,5 +155,6 @@ fn sync(session: &Mutex<&mut AuditedSession>, link: &mut Link, reachable: &mut b
         (link.tell)(&watch::unsaved(&session));
         changed = true;
     }
-    changed
+    let left = oldest(&session);
+    changed || (left.is_some() && left != before)
 }
