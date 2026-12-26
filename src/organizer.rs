@@ -1,8 +1,9 @@
 //! The organizers' side of the sync contract: what every laptop reported, what that
 //! means now, and the decisions waiting to go back.
 //!
-//! The rules are in docs/sync-contract-v1.md. Nothing here listens on a network. The
-//! caller must encrypt the connection and know which enrolled session it belongs to.
+//! The rules are in docs/sync-contract-v1.md. Nothing here listens on a network:
+//! `connection` does, and passes on a message only for the laptop that holds the
+//! session's token.
 //! A message is still a claim from the participant's own laptop, not proof.
 
 use crate::audit::{cause_name, clock_ms, names_bytes, status_from_name, MAX_TEXT_BYTES};
@@ -46,12 +47,15 @@ const SCHEMA: &str = "
         log_failed INTEGER NOT NULL DEFAULT 0,
         catalog_version TEXT,
         last_seen_ms INTEGER,
+        silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
         gap INTEGER NOT NULL DEFAULT 0,
         altered INTEGER NOT NULL DEFAULT 0,
         decision TEXT,
-        decision_revision INTEGER
+        decision_revision INTEGER,
+        token TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE identity (certificate BLOB NOT NULL, key BLOB NOT NULL) STRICT;
     CREATE TABLE change (
         session_id TEXT NOT NULL,
         revision INTEGER NOT NULL,
@@ -72,7 +76,7 @@ const SCHEMA: &str = "
         action TEXT NOT NULL
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 1;";
+    PRAGMA user_version = 3;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -109,6 +113,11 @@ pub struct SessionView {
     pub gap: bool,
     /// A change arrived again with other content.
     pub altered: bool,
+    /// An alert came after the last decision that the laptop took. A laptop that stops or
+    /// starts again does not answer it, and neither does a decision that was dropped.
+    pub unanswered: bool,
+    /// How long it was silent while verified, in silences of `LEASE_MS` or more.
+    pub silent_ms: u64,
     /// How many changes and decisions are stored. Every new one raises it, also another
     /// version of an old change.
     pub stored: u64,
@@ -185,8 +194,10 @@ impl Organizer {
         if db.pragma_query_value(None, "schema_version", |row| row.get::<_, u32>(0))? != 0 {
             return Err(OrganizerError::Storage);
         }
+        let identity = crate::connection::new_identity().map_err(|_| OrganizerError::Storage)?;
         let setup = db.transaction()?;
         setup.execute_batch(SCHEMA)?;
+        setup.execute("INSERT INTO identity VALUES (?1, ?2)", identity)?;
         setup.commit()?;
         Ok(Self { db })
     }
@@ -194,7 +205,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 3 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
@@ -206,16 +217,47 @@ impl Organizer {
         Ok(Self { db })
     }
 
-    /// Adds a participant. The ID must be random, not a name.
-    pub fn enroll(&mut self, session_id: &str) -> Result<(), OrganizerError> {
+    /// Adds a participant and returns their new secret token. The ID must be random, not
+    /// a name.
+    pub fn enroll(&mut self, session_id: &str) -> Result<String, OrganizerError> {
         if session_id.is_empty() || session_id.len() > MAX_ID_BYTES {
             return Err(OrganizerError::Rejected);
         }
+        let token = crate::screen::new_key().map_err(|_| OrganizerError::Storage)?;
         let added = self.db.execute(
-            "INSERT OR IGNORE INTO session (id) VALUES (?1)",
-            [session_id],
+            "INSERT OR IGNORE INTO session (id, token) VALUES (?1, ?2)",
+            [session_id, &token],
         )?;
-        (added == 1).then_some(()).ok_or(OrganizerError::Rejected)
+        (added == 1)
+            .then_some(token)
+            .ok_or(OrganizerError::Rejected)
+    }
+
+    /// Whether `token` is the one in this participant's join file.
+    pub fn knows(&self, session_id: &str, token: &str) -> Result<bool, OrganizerError> {
+        let stored: Option<String> = self
+            .db
+            .query_row(
+                "SELECT token FROM session WHERE id = ?1",
+                [session_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        // Compares every byte, so that timing does not show how much matched.
+        Ok(stored.is_some_and(|stored| {
+            let pairs = stored.bytes().zip(token.bytes());
+            stored.len() == token.len() && pairs.fold(0, |differ, (a, b)| differ | (a ^ b)) == 0
+        }))
+    }
+
+    /// The event's certificate and private key, both DER.
+    pub fn identity(&self) -> Result<(Vec<u8>, Vec<u8>), OrganizerError> {
+        let identity = self
+            .db
+            .query_row("SELECT certificate, key FROM identity", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        Ok(identity)
     }
 
     /// Stores a message from the laptop enrolled as `session_id`, and returns the
@@ -230,13 +272,21 @@ impl Organizer {
         let save = self.db.transaction()?;
         let stored = save
             .query_row(
-                "SELECT revision, log_failed FROM session WHERE id = ?1",
-                [session_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+                "SELECT revision, log_failed,
+                     iif(status = 'Verified', ?2 - coalesce(last_seen_ms, 0), 0)
+                 FROM session WHERE id = ?1",
+                params![session_id, now_ms as i64],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        let Some((revision, log_failed)) = stored else {
+        let Some((revision, log_failed, silence)): Option<(i64, bool, i64)> = stored else {
             return Err(OrganizerError::Rejected);
+        };
+        // After a restart of this program, a silence counts from its start.
+        let silence = if silence >= LEASE_MS as i64 {
+            silence
+        } else {
+            0
         };
         let (mut rows, mut newest) = save.query_row(
             "SELECT count(*), coalesce(max(revision), 0) FROM change WHERE session_id = ?1",
@@ -313,9 +363,18 @@ impl Organizer {
         }
         save.execute(
             "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
-                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
+                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END,
+                 silent_ms = silent_ms + ?7
              WHERE id = ?1",
-            params![session_id, now_ms as i64, gap, altered, claimed, revision],
+            params![
+                session_id,
+                now_ms as i64,
+                gap,
+                altered,
+                claimed,
+                revision,
+                silence
+            ],
         )?;
         // A decision is repeated until the revision moves on. A changed history takes
         // away what it rested on.
@@ -391,11 +450,20 @@ impl Organizer {
     ) -> Result<Vec<SessionView>, OrganizerError> {
         // Signed, because a start before this program is below zero.
         let lasts = |since: i64| now_ms as i64 - since;
+        // A decision answers the alerts before it once it is the laptop's next change. One
+        // that was dropped never is.
         let mut query = db.prepare(
             "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
                  behind_since_ms, gap, altered, decision,
                  (SELECT count(*) FROM change WHERE session_id = session.id)
-                     + (SELECT count(*) FROM decision WHERE session_id = session.id)
+                     + (SELECT count(*) FROM decision WHERE session_id = session.id),
+                 silent_ms,
+                 EXISTS (SELECT 1 FROM change WHERE session_id = session.id AND alert
+                     AND revision > coalesce((SELECT max(revision) FROM decision
+                         WHERE session_id = session.id AND EXISTS (SELECT 1
+                             FROM change AS taken WHERE taken.session_id = decision.session_id
+                                 AND taken.revision = decision.revision + 1
+                                 AND taken.cause = decision.action)), 0))
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -412,6 +480,8 @@ impl Organizer {
                 log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
                 gap: row.get(7)?,
                 altered: row.get(8)?,
+                unanswered: row.get(12)?,
+                silent_ms: row.get::<_, i64>(11)? as u64,
                 stored: row.get::<_, i64>(10)? as u64,
                 catalog_version: row.get(4)?,
                 waiting: waiting.as_deref().and_then(decision_from_name),
@@ -420,12 +490,24 @@ impl Organizer {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// All changes of a participant, oldest first.
     pub fn changes(&self, session_id: &str) -> Result<Vec<ChangeView>, OrganizerError> {
+        let mut changes = self.newest_changes(session_id, MAX_ROWS)?;
+        changes.reverse();
+        Ok(changes)
+    }
+
+    /// The newest changes of a participant, newest first.
+    pub fn newest_changes(
+        &self,
+        session_id: &str,
+        count: i64,
+    ) -> Result<Vec<ChangeView>, OrganizerError> {
         let mut query = self.db.prepare(
             "SELECT revision, at_ms, status, cause, alert, tool_id, rule_id, installed
-             FROM change WHERE session_id = ?1 ORDER BY revision, rowid",
+             FROM change WHERE session_id = ?1 ORDER BY revision DESC, rowid DESC LIMIT ?2",
         )?;
-        let rows = query.query_map([session_id], |row| {
+        let rows = query.query_map(params![session_id, count], |row| {
             Ok(ChangeView {
                 revision: row.get::<_, i64>(0)? as u64,
                 at_ms: row.get::<_, i64>(1)? as u64,
@@ -438,6 +520,12 @@ impl Organizer {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The time zone of this computer, in seconds to add to UTC.
+    pub fn time_zone(&self) -> Result<i64, OrganizerError> {
+        let seconds = "SELECT strftime('%s', 'now', 'localtime') - strftime('%s', 'now')";
+        Ok(self.db.query_row(seconds, [], |row| row.get(0))?)
     }
 
     /// Every decision for a participant, oldest first.
@@ -543,7 +631,7 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
 }
 
 /// The rules that this build of the organizer knows.
-fn own_catalog() -> Option<&'static str> {
+pub(crate) fn own_catalog() -> Option<&'static str> {
     crate::sync::rules_version()
 }
 
@@ -594,7 +682,7 @@ fn action(decision: OrganizerDecision) -> Action {
     }
 }
 
-fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
+pub(crate) fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
     [
         OrganizerDecision::GrantVerification,
         OrganizerDecision::OpenReview,

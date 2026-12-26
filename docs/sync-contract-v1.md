@@ -1,8 +1,9 @@
 # Sync contract, version 1
 
-Updated: 2026-12-23 (Asia/Calcutta)
+Updated: 2026-12-24 (Asia/Calcutta)
 State: implemented on the agent's side in `src/sync.rs` and on the organizers' side
-in `src/organizer.rs`, and tested without a network. No network code exists yet.
+in `src/organizer.rs`, and carried by the encrypted connection in
+`src/connection.rs`. No run between two computers has happened.
 
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
@@ -104,10 +105,14 @@ unknown field, or names another version or session.
    that has its revision and leaves the agent nothing unsent: one without changes,
    or whose last change has that revision. An older copy of a log can reach the same
    revision with other content, which shows only as its changes arrive.
-6. Silence is not good news. A status must expire when messages stop.
+6. Silence is not good news. A status must expire when messages stop. When a verified
+   laptop is back, show how long it was silent.
 7. A message is a claim from the participant's own laptop, not proof.
 8. Check `catalog_version` before granting verification. An agent with older rules
    does not know newer tools.
+9. An alert is open until the agent takes a later decision: the change after the
+   decision's revision has that decision as its cause. A new status alone does not
+   answer an alert, because the participant can cause one by stopping the agent.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so
@@ -115,5 +120,6 @@ an organizer screen should offer only decisions that fit.
 
 ## Not in this contract
 
-Enrollment, credentials, encryption and retry timing belong to M5. The organizers'
-[store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of silence.
+Enrollment, credentials and encryption are the [M5.2 rules](m5-plan.md#m52-rules). The
+organizers' [store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of
+silence, and the [participant loop](m5-plan.md#m55-rules) sends again after a failure.

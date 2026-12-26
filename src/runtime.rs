@@ -1,6 +1,7 @@
 //! Pure runtime observation and health contracts. The caller supplies minimized
 //! events and elapsed times from a single monotonic clock for the run.
 
+pub mod etw;
 pub mod reconcile;
 pub mod report;
 pub mod session;
