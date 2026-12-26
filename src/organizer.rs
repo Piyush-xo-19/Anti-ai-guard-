@@ -1,0 +1,605 @@
+//! The organizers' side of the sync contract: what every laptop reported, what that
+//! means now, and the decisions waiting to go back.
+//!
+//! The rules are in docs/sync-contract-v1.md. Nothing here listens on a network. The
+//! caller must encrypt the connection and know which enrolled session it belongs to.
+//! A message is still a claim from the participant's own laptop, not proof.
+
+use crate::audit::{cause_name, clock_ms, names_bytes, status_from_name, MAX_TEXT_BYTES};
+use crate::session::{Cause, OrganizerDecision, SessionStatus};
+use crate::sync::{Action, Decision, Reply, MAX_CHANGES, VERSION};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use serde::Deserialize;
+use std::path::Path;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+const MAX_ID_BYTES: usize = 128;
+/// A laptop's log stops at 1 MiB, which holds about 13,000 short changes.
+const MAX_ROWS: i64 = 20_000;
+/// A status expires when its laptop is silent this long. Laptops should send every 5 s.
+pub const LEASE_MS: u64 = 30_000;
+/// A late message can carry an older revision. A log that stays behind this long lost
+/// changes.
+const BEHIND_MS: u64 = 10_000;
+const CAUSES: [&str; 12] = [
+    "PreflightPassed",
+    "ProhibitedExecution",
+    "AmbiguousExecution",
+    "MonitoringUnavailable",
+    "AuditUnavailable",
+    "LeaseExpired",
+    "ParticipantStopped",
+    "MonitoringEnded",
+    "AgentRestarted",
+    "GrantVerification",
+    "OpenReview",
+    "Reinstate",
+];
+
+const SCHEMA: &str = "
+    CREATE TABLE session (
+        id TEXT PRIMARY KEY,
+        revision INTEGER NOT NULL DEFAULT 0,
+        status TEXT,
+        log_failed INTEGER NOT NULL DEFAULT 0,
+        catalog_version TEXT,
+        last_seen_ms INTEGER,
+        behind_since_ms INTEGER,
+        gap INTEGER NOT NULL DEFAULT 0,
+        altered INTEGER NOT NULL DEFAULT 0,
+        decision TEXT,
+        decision_revision INTEGER
+    ) STRICT;
+    CREATE TABLE change (
+        session_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        at_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        cause TEXT NOT NULL,
+        alert INTEGER NOT NULL,
+        tool_id TEXT,
+        rule_id TEXT,
+        installed TEXT,
+        received_ms INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX change_order ON change (session_id, revision);
+    CREATE TABLE decision (
+        session_id TEXT NOT NULL,
+        at_ms INTEGER NOT NULL,
+        revision INTEGER NOT NULL,
+        action TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX decision_order ON decision (session_id);
+    PRAGMA user_version = 1;";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrganizerError {
+    /// Too long, malformed, not enrolled, or for another version or session. Nothing
+    /// was stored.
+    Rejected,
+    /// The decision does not fit what the laptop last reported, or a change or another
+    /// decision was stored after the organizer looked.
+    NotAllowed,
+    /// The database is missing, damaged, full or in use.
+    Storage,
+}
+
+impl From<rusqlite::Error> for OrganizerError {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::Storage
+    }
+}
+
+/// One participant as the organizers see them now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionView {
+    pub id: String,
+    /// The last reported status. None before the first message.
+    pub status: Option<SessionStatus>,
+    pub revision: u64,
+    /// Heard from within `LEASE_MS`. Without this the status is no longer true.
+    pub current: bool,
+    /// The laptop could not save a change.
+    pub log_failed: bool,
+    /// The laptop's log is behind what it sent before. Do not trust the status.
+    pub log_lost: bool,
+    /// Some changes never arrived.
+    pub gap: bool,
+    /// A change arrived again with other content.
+    pub altered: bool,
+    /// How many changes and decisions are stored. Every new one raises it, also another
+    /// version of an old change.
+    pub stored: u64,
+    pub catalog_version: Option<String>,
+    pub waiting: Option<OrganizerDecision>,
+}
+
+/// One saved change of a participant, oldest revision first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeView {
+    pub revision: u64,
+    /// The laptop's clock. For people to read, not for ordering.
+    pub at_ms: u64,
+    pub status: String,
+    pub cause: String,
+    pub alert: bool,
+    pub tool_id: Option<String>,
+    pub rule_id: Option<String>,
+    /// A JSON list of installed AI tools, on a passed check.
+    pub installed: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Message {
+    version: u32,
+    session_id: String,
+    catalog_version: Option<String>,
+    revision: u64,
+    log_failed: bool,
+    status: String,
+    changes: Vec<Change>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    revision: u64,
+    at_ms: u64,
+    status: String,
+    cause: String,
+    alert: bool,
+    tool_id: Option<String>,
+    rule_id: Option<String>,
+    installed: Option<Vec<String>>,
+}
+
+/// One decision of the organizers, also one that was dropped or replaced later.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionView {
+    /// The clock of the organizers' computer.
+    pub at_ms: u64,
+    /// The laptop's revision that it was about.
+    pub revision: u64,
+    pub action: String,
+}
+
+/// The time for every `now_ms` below. It only goes on while this program runs, and nobody can
+/// set it, unlike the computer's clock.
+pub fn now_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+/// The only writer of the event's database.
+pub struct Organizer {
+    db: Connection,
+}
+
+impl Organizer {
+    /// Starts the database of a new event. Refuses a file that already holds anything.
+    pub fn create(path: &Path) -> Result<Self, OrganizerError> {
+        let mut db = connect(path, OpenFlags::SQLITE_OPEN_CREATE)?;
+        if db.pragma_query_value(None, "schema_version", |row| row.get::<_, u32>(0))? != 0 {
+            return Err(OrganizerError::Storage);
+        }
+        let setup = db.transaction()?;
+        setup.execute_batch(SCHEMA)?;
+        setup.commit()?;
+        Ok(Self { db })
+    }
+
+    /// Continues an event. A missing file is an error, not a clean new event.
+    pub fn open(path: &Path) -> Result<Self, OrganizerError> {
+        let db = connect(path, OpenFlags::empty())?;
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 1 {
+            return Err(OrganizerError::Storage);
+        }
+        // `now_ms` starts again with every program. Nobody was heard from yet, and a log that
+        // was behind counts as lost from the first moment until it has caught up.
+        db.execute(
+            "UPDATE session SET last_seen_ms = NULL, behind_since_ms = min(behind_since_ms, ?1)",
+            [-(BEHIND_MS as i64)],
+        )?;
+        Ok(Self { db })
+    }
+
+    /// Adds a participant. The ID must be random, not a name.
+    pub fn enroll(&mut self, session_id: &str) -> Result<(), OrganizerError> {
+        if session_id.is_empty() || session_id.len() > MAX_ID_BYTES {
+            return Err(OrganizerError::Rejected);
+        }
+        let added = self.db.execute(
+            "INSERT OR IGNORE INTO session (id) VALUES (?1)",
+            [session_id],
+        )?;
+        (added == 1).then_some(()).ok_or(OrganizerError::Rejected)
+    }
+
+    /// Stores a message from the laptop enrolled as `session_id`, and returns the
+    /// reply. A change is confirmed only after it is stored.
+    pub fn receive(
+        &mut self,
+        session_id: &str,
+        message: &str,
+        now_ms: u64,
+    ) -> Result<String, OrganizerError> {
+        let message = parse(session_id, message)?;
+        let save = self.db.transaction()?;
+        let stored = save
+            .query_row(
+                "SELECT revision, log_failed FROM session WHERE id = ?1",
+                [session_id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+            )
+            .optional()?;
+        let Some((revision, log_failed)) = stored else {
+            return Err(OrganizerError::Rejected);
+        };
+        let (mut rows, mut newest) = save.query_row(
+            "SELECT count(*), coalesce(max(revision), 0) FROM change WHERE session_id = ?1",
+            [session_id],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )?;
+        let (mut gap, mut altered) = (false, false);
+        for change in &message.changes {
+            let number = change.revision as i64;
+            let installed = change.installed.as_ref();
+            let installed = installed.map(|tools| serde_json::json!(tools).to_string());
+            let content = params![
+                session_id,
+                number,
+                change.at_ms as i64,
+                change.status,
+                change.cause,
+                change.alert,
+                change.tool_id,
+                change.rule_id,
+                installed,
+            ];
+            let (same_revision, equal) = save.query_row(
+                "SELECT count(*), coalesce(sum(at_ms = ?3 AND status = ?4 AND cause = ?5
+                     AND alert = ?6 AND tool_id IS ?7 AND rule_id IS ?8 AND installed IS ?9), 0)
+                 FROM change WHERE session_id = ?1 AND revision = ?2",
+                content,
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )?;
+            if equal > 0 {
+                continue;
+            }
+            // Another version of a stored change is kept too, so no alert is lost.
+            altered |= same_revision > 0;
+            gap |= number - newest > 1;
+            if rows >= MAX_ROWS {
+                return Err(OrganizerError::Storage);
+            }
+            save.execute(
+                "INSERT INTO change VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    session_id,
+                    number,
+                    change.at_ms as i64,
+                    change.status,
+                    change.cause,
+                    change.alert,
+                    change.tool_id,
+                    change.rule_id,
+                    installed,
+                    clock_ms() as i64,
+                ],
+            )?;
+            rows += 1;
+            newest = newest.max(number);
+        }
+        let claimed = message.revision as i64;
+        // With nothing left to send, the laptop says that all of it is stored here.
+        gap |= message.changes.is_empty() && claimed > newest;
+        // Messages can arrive late. The highest revision wins, and for equal ones a
+        // failed log is the newer report.
+        if claimed > revision || (claimed == revision && (message.log_failed || !log_failed)) {
+            save.execute(
+                "UPDATE session SET revision = ?2, status = ?3, log_failed = ?4,
+                     catalog_version = ?5 WHERE id = ?1",
+                params![
+                    session_id,
+                    claimed,
+                    message.status,
+                    message.log_failed,
+                    message.catalog_version,
+                ],
+            )?;
+        }
+        save.execute(
+            "UPDATE session SET last_seen_ms = ?2, gap = gap OR ?3, altered = altered OR ?4,
+                 behind_since_ms = CASE WHEN ?5 < ?6 THEN coalesce(behind_since_ms, ?2) END
+             WHERE id = ?1",
+            params![session_id, now_ms as i64, gap, altered, claimed, revision],
+        )?;
+        // A decision is repeated until the revision moves on. A changed history takes
+        // away what it rested on.
+        save.execute(
+            "UPDATE session SET decision = NULL, decision_revision = NULL
+             WHERE id = ?1 AND (revision > decision_revision OR ?2)",
+            params![session_id, altered],
+        )?;
+        // Before the report is stored for good, so that a crash cannot keep a decision which
+        // this report takes the ground from.
+        let decision = Self::decision_to_send(&save, session_id, now_ms)?;
+        save.commit()?;
+        // A decision goes out only to a laptop at its revision, with a report that leaves it
+        // nothing unsent. An older copy of its log can reach the same revision with other
+        // content, which shows only as the changes arrive.
+        let last = message.changes.last();
+        let all_sent = last.is_none_or(|change| change.revision == message.revision);
+        // Confirm only what this message carried, and stop at a jump inside it: the laptop
+        // drops every change up to the confirmed one. A rolled-back log reuses revisions,
+        // so the stored ones say nothing about what it has not sent yet.
+        let unbroken = message
+            .changes
+            .iter()
+            .zip(0..)
+            .take_while(|(change, place)| change.revision == message.changes[0].revision + place);
+        let carried = unbroken.last().map(|(change, _)| change.revision as i64);
+        let confirmed = carried.unwrap_or_else(|| newest.min(claimed));
+        Ok(serde_json::to_string(&Reply {
+            version: VERSION,
+            session_id: session_id.into(),
+            acknowledged: (confirmed > 0).then_some(confirmed as u64),
+            decision: decision.filter(|offer| all_sent && offer.revision == message.revision),
+        })
+        .expect("fixed reply fields serialize"))
+    }
+
+    /// The waiting decision for a reply. One that could not be offered now is dropped.
+    fn decision_to_send(
+        db: &Connection,
+        session_id: &str,
+        now_ms: u64,
+    ) -> Result<Option<Decision>, OrganizerError> {
+        let Some(session) = Self::views(db, Some(session_id), now_ms)?.pop() else {
+            return Ok(None);
+        };
+        let Some(waiting) = session.waiting else {
+            return Ok(None);
+        };
+        if !Self::allowed(db, &session, waiting) {
+            db.execute(
+                "UPDATE session SET decision = NULL, decision_revision = NULL WHERE id = ?1",
+                [session_id],
+            )?;
+            return Ok(None);
+        }
+        // It is for the current revision: a higher one drops it.
+        Ok(Some(Decision {
+            revision: session.revision,
+            action: action(waiting),
+        }))
+    }
+
+    /// Every participant of the event, in the order of enrollment.
+    pub fn sessions(&self, now_ms: u64) -> Result<Vec<SessionView>, OrganizerError> {
+        Self::views(&self.db, None, now_ms)
+    }
+
+    /// Everyone's view, or only that of the participant named.
+    fn views(
+        db: &Connection,
+        only: Option<&str>,
+        now_ms: u64,
+    ) -> Result<Vec<SessionView>, OrganizerError> {
+        // Signed, because a start before this program is below zero.
+        let lasts = |since: i64| now_ms as i64 - since;
+        let mut query = db.prepare(
+            "SELECT id, status, revision, log_failed, catalog_version, last_seen_ms,
+                 behind_since_ms, gap, altered, decision,
+                 (SELECT count(*) FROM change WHERE session_id = session.id)
+                     + (SELECT count(*) FROM decision WHERE session_id = session.id)
+             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
+        )?;
+        let rows = query.query_map([only], |row| {
+            let status = row.get::<_, Option<String>>(1)?;
+            let seen = row.get::<_, Option<i64>>(5)?;
+            let behind = row.get::<_, Option<i64>>(6)?;
+            let waiting = row.get::<_, Option<String>>(9)?;
+            Ok(SessionView {
+                id: row.get(0)?,
+                status: status.as_deref().and_then(status_from_name),
+                revision: row.get::<_, i64>(2)? as u64,
+                current: seen.is_some_and(|seen| lasts(seen) < LEASE_MS as i64),
+                log_failed: row.get(3)?,
+                log_lost: behind.is_some_and(|since| lasts(since) >= BEHIND_MS as i64),
+                gap: row.get(7)?,
+                altered: row.get(8)?,
+                stored: row.get::<_, i64>(10)? as u64,
+                catalog_version: row.get(4)?,
+                waiting: waiting.as_deref().and_then(decision_from_name),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn changes(&self, session_id: &str) -> Result<Vec<ChangeView>, OrganizerError> {
+        let mut query = self.db.prepare(
+            "SELECT revision, at_ms, status, cause, alert, tool_id, rule_id, installed
+             FROM change WHERE session_id = ?1 ORDER BY revision, rowid",
+        )?;
+        let rows = query.query_map([session_id], |row| {
+            Ok(ChangeView {
+                revision: row.get::<_, i64>(0)? as u64,
+                at_ms: row.get::<_, i64>(1)? as u64,
+                status: row.get(2)?,
+                cause: row.get(3)?,
+                alert: row.get(4)?,
+                tool_id: row.get(5)?,
+                rule_id: row.get(6)?,
+                installed: row.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Every decision for a participant, oldest first.
+    pub fn decisions(&self, session_id: &str) -> Result<Vec<DecisionView>, OrganizerError> {
+        let mut query = self.db.prepare(
+            "SELECT at_ms, revision, action FROM decision WHERE session_id = ?1 ORDER BY rowid",
+        )?;
+        let rows = query.query_map([session_id], |row| {
+            Ok(DecisionView {
+                at_ms: row.get::<_, i64>(0)? as u64,
+                revision: row.get::<_, i64>(1)? as u64,
+                action: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Whether the organizers may send this decision now. The laptop refuses one that
+    /// does not fit, without saying so, so only these should be offered. `session` must
+    /// be a view of now: an old view still says that the laptop is current.
+    pub fn fits(&self, session: &SessionView, decision: OrganizerDecision) -> bool {
+        Self::allowed(&self.db, session, decision)
+    }
+
+    fn allowed(db: &Connection, session: &SessionView, decision: OrganizerDecision) -> bool {
+        use SessionStatus::*;
+        // The change behind the status can still be on its way, after older ones.
+        let Ok((versions, cause)) = db.query_row(
+            "SELECT count(*), min(cause) FROM change WHERE session_id = ?1 AND revision = ?2",
+            params![session.id, session.revision as i64],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+        ) else {
+            return false;
+        };
+        // A laptop with a lost log is at an older revision and would refuse any decision.
+        if versions == 0 || session.log_failed || session.log_lost {
+            return false;
+        }
+        match decision {
+            OrganizerDecision::GrantVerification => {
+                session.status == Some(NotVerified)
+                    && session.current
+                    // An older catalog does not know newer tools.
+                    && own_catalog().is_some_and(|own| session.catalog_version.as_deref() == Some(own))
+                    // It is a passed check, and nothing else claims to be that change.
+                    && versions == 1
+                    && cause.as_deref() == Some("PreflightPassed")
+            }
+            OrganizerDecision::OpenReview => {
+                matches!(session.status, Some(ActionRequired | Suspended))
+            }
+            OrganizerDecision::Reinstate => {
+                matches!(session.status, Some(Suspended | UnderReview))
+            }
+        }
+    }
+
+    /// Queues a decision for the laptop. `seen` is the `stored` that the organizer was
+    /// looking at, so nothing that arrived since is decided unread, and no newer decision
+    /// is replaced. The caller must have authenticated the organizer.
+    pub fn decide(
+        &mut self,
+        session_id: &str,
+        seen: u64,
+        decision: OrganizerDecision,
+        now_ms: u64,
+    ) -> Result<(), OrganizerError> {
+        let session = Self::views(&self.db, Some(session_id), now_ms)?.pop();
+        let Some(session) = session.filter(|session| self.fits(session, decision)) else {
+            return Err(OrganizerError::NotAllowed);
+        };
+        // The same decision again, such as a second click, is already on its way.
+        if session.waiting == Some(decision) {
+            return Ok(());
+        }
+        if session.stored != seen {
+            return Err(OrganizerError::NotAllowed);
+        }
+        let revision = session.revision as i64;
+        let name = cause_name(&Cause::Decision(decision));
+        let save = self.db.transaction()?;
+        save.execute(
+            "INSERT INTO decision VALUES (?1, ?2, ?3, ?4)",
+            params![session_id, clock_ms() as i64, revision, name],
+        )?;
+        save.execute(
+            "UPDATE session SET decision = ?2, decision_revision = ?3 WHERE id = ?1",
+            params![session_id, name, revision],
+        )?;
+        save.commit()?;
+        Ok(())
+    }
+}
+
+fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | create)?;
+    // A second server must not answer for the same event, and there is nothing to wait
+    // for. The mode alone takes no lock; this transaction takes it, and it is then kept.
+    db.busy_timeout(std::time::Duration::ZERO)?;
+    db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
+    Ok(db)
+}
+
+/// The rules that this build of the organizer knows.
+fn own_catalog() -> Option<&'static str> {
+    crate::sync::rules_version()
+}
+
+fn parse(session_id: &str, text: &str) -> Result<Message, OrganizerError> {
+    if text.len() > MAX_MESSAGE_BYTES {
+        return Err(OrganizerError::Rejected);
+    }
+    let message: Message = serde_json::from_str(text).map_err(|_| OrganizerError::Rejected)?;
+    let known = |status: &str| status_from_name(status).is_some();
+    // SQLite integers are signed.
+    let fits = |number: u64| i64::try_from(number).is_ok();
+    let mut last = 0;
+    let changes_fit = message.changes.iter().all(|change| {
+        let ordered = change.revision > last;
+        last = change.revision;
+        ordered
+            && change.revision <= message.revision
+            && fits(change.at_ms)
+            && known(&change.status)
+            && CAUSES.contains(&change.cause.as_str())
+            && text_fits(change)
+    });
+    if message.version != VERSION
+        || message.session_id != session_id
+        || !fits(message.revision)
+        || !known(&message.status)
+        || message.changes.len() > MAX_CHANGES
+        || !changes_fit
+    {
+        return Err(OrganizerError::Rejected);
+    }
+    Ok(message)
+}
+
+/// The limit of the laptop's own log, so no honest change is refused. Without it one
+/// laptop could fill the event's file with its `MAX_ROWS` changes.
+fn text_fits(change: &Change) -> bool {
+    let id = |id: &Option<String>| id.as_ref().map_or(0, String::len);
+    let names = change.installed.as_deref().unwrap_or_default();
+    id(&change.tool_id) + id(&change.rule_id) + names_bytes(names) <= MAX_TEXT_BYTES
+}
+
+fn action(decision: OrganizerDecision) -> Action {
+    match decision {
+        OrganizerDecision::GrantVerification => Action::GrantVerification,
+        OrganizerDecision::OpenReview => Action::OpenReview,
+        OrganizerDecision::Reinstate => Action::Reinstate,
+    }
+}
+
+fn decision_from_name(name: &str) -> Option<OrganizerDecision> {
+    [
+        OrganizerDecision::GrantVerification,
+        OrganizerDecision::OpenReview,
+        OrganizerDecision::Reinstate,
+    ]
+    .into_iter()
+    .find(|decision| cause_name(&Cause::Decision(*decision)) == name)
+}

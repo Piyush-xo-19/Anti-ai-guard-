@@ -7,9 +7,9 @@ use crate::audit::{cause_name, evidence, installed, status_name, AuditError, Aud
 use crate::session::{OrganizerDecision, Outcome};
 use serde::{Deserialize, Serialize};
 
-const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 1;
 /// The rest waits for the next message.
-const MAX_CHANGES: usize = 100;
+pub(crate) const MAX_CHANGES: usize = 100;
 /// The organizers refuse a message over 64 KiB. This leaves room for the rest of it.
 const MAX_CHANGE_BYTES: usize = 60 * 1024;
 const MAX_REPLY_BYTES: usize = 4096;
@@ -39,24 +39,25 @@ struct Change<'a> {
     installed: Option<&'a [String]>,
 }
 
-#[derive(Deserialize)]
+/// The organizers' answer. `organizer` writes it and `receive` reads it.
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Reply {
-    version: u32,
-    session_id: String,
-    acknowledged: Option<u64>,
-    decision: Option<Decision>,
+pub(crate) struct Reply {
+    pub(crate) version: u32,
+    pub(crate) session_id: String,
+    pub(crate) acknowledged: Option<u64>,
+    pub(crate) decision: Option<Decision>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Decision {
-    revision: u64,
-    action: Action,
+pub(crate) struct Decision {
+    pub(crate) revision: u64,
+    pub(crate) action: Action,
 }
 
-#[derive(Deserialize)]
-enum Action {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(crate) enum Action {
     GrantVerification,
     OpenReview,
     Reinstate,
@@ -73,6 +74,19 @@ impl From<AuditError> for SyncError {
     fn from(error: AuditError) -> Self {
         Self::Audit(error)
     }
+}
+
+/// Names the rules that decide which running tools are reported: the approved builds and the
+/// program names. The organizers compare it with their own before they grant verification.
+pub(crate) fn rules_version() -> Option<&'static str> {
+    static VALUE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    VALUE
+        .get_or_init(|| {
+            let catalog = crate::catalog::get().ok()?;
+            let names = crate::processes::NAME_RULE_ID;
+            Some(format!("{}.{names}", catalog.catalog_version))
+        })
+        .as_deref()
 }
 
 /// The current status and the oldest unconfirmed changes. With no changes it is a
@@ -104,9 +118,7 @@ pub fn message(session: &AuditedSession) -> String {
     serde_json::to_string(&Message {
         version: VERSION,
         session_id: session.id(),
-        catalog_version: crate::catalog::get()
-            .ok()
-            .map(|catalog| catalog.catalog_version.as_str()),
+        catalog_version: rules_version(),
         revision: session.session().revision(),
         log_failed: session.failed(),
         status: status_name(session.session().status()),
@@ -116,7 +128,8 @@ pub fn message(session: &AuditedSession) -> String {
 }
 
 /// Applies a reply and returns what became of the decision in it, if there was one.
-/// The caller must have authenticated the organizers.
+/// The caller must have authenticated the organizers. After `SyncError::Audit` the
+/// acknowledgment can already be saved; applying the reply again is harmless.
 pub fn receive(session: &mut AuditedSession, reply: &str) -> Result<Option<Outcome>, SyncError> {
     if reply.len() > MAX_REPLY_BYTES {
         return Err(SyncError::Rejected);

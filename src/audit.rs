@@ -21,7 +21,7 @@ const MAX_BYTES: u32 = 1 << 20;
 const MAX_ID_BYTES: usize = 128;
 /// The tool and rule IDs and the installed names of one change. A change with much
 /// more could never fit in a message to the organizers.
-const MAX_TEXT_BYTES: usize = 4096;
+pub(crate) const MAX_TEXT_BYTES: usize = 4096;
 
 /// Everything stored is listed here. No path, file name, user or command line.
 const SCHEMA: &str = "
@@ -187,10 +187,7 @@ impl AuditedSession {
         let outcome = change(&mut next);
         if let Outcome::Applied(transition) = &outcome {
             let entry = Entry {
-                at_ms: SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as u64,
+                at_ms: clock_ms(),
                 transition: transition.clone(),
             };
             let saved = if text_bytes(&entry.transition.cause) > MAX_TEXT_BYTES {
@@ -282,9 +279,13 @@ fn replay(db: &Connection) -> Result<(SessionController, Vec<Entry>), AuditError
 
 fn text_bytes(cause: &Cause) -> usize {
     let ids = evidence(cause).map_or(0, |(tool_id, rule_id, _)| tool_id.len() + rule_id.len());
-    // Quotes and a comma count too, so that many empty names are not free.
-    let names = installed(cause).unwrap_or_default();
-    ids + names.iter().map(|name| name.len() + 3).sum::<usize>()
+    ids + names_bytes(installed(cause).unwrap_or_default())
+}
+
+/// What installed names count towards `MAX_TEXT_BYTES`. Quotes and a comma count too, so
+/// that many empty names are not free.
+pub(crate) fn names_bytes(names: &[String]) -> usize {
+    names.iter().map(|name| name.len() + 3).sum()
 }
 
 fn save(db: &Connection, entry: &Entry) -> rusqlite::Result<()> {
@@ -356,6 +357,26 @@ pub(crate) fn status_name(status: SessionStatus) -> &'static str {
         SessionStatus::Suspended => "Suspended",
         SessionStatus::UnderReview => "UnderReview",
     }
+}
+
+pub(crate) fn status_from_name(name: &str) -> Option<SessionStatus> {
+    use SessionStatus::*;
+    [
+        NotVerified,
+        Verified,
+        ActionRequired,
+        Suspended,
+        UnderReview,
+    ]
+    .into_iter()
+    .find(|status| status_name(*status) == name)
+}
+
+/// This computer's clock, for times that people read. Anyone can set it, so nothing is
+/// measured with it.
+pub(crate) fn clock_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.unwrap_or_default().as_millis() as u64
 }
 
 pub(crate) fn cause_name(cause: &Cause) -> &'static str {

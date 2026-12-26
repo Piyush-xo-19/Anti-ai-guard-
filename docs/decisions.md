@@ -277,6 +277,20 @@ and a restart, exactly as after a crash.
   be passed over by an ordinary grant. Organizers should look at the laptop
   before they grant verification again after such an alert.
 
+## M5 starts, with live events and two computers (2026-12-24)
+
+The maintainer asked for M5 to start now, so that the project can be tested as a
+whole. Two choices for the first test:
+
+- **Live events.** A verified session needs live process events, not only regular
+  scans. The experimental WMI source cannot tell whether it lost events, so M5 adds an
+  ETW source that can. It needs administrator rights (V1-D02).
+- **Two computers.** Participant and organizer run on different computers on one
+  network. The connection between them must be encrypted and authenticated.
+
+No full test from start to end is possible until both exist. M2, M3 and M4 acceptance
+stays open. The chunks are in the [M5 plan](m5-plan.md).
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy

@@ -11,11 +11,13 @@ The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
+The [M5 case index](m5.md) covers the organizers' side.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-24 | [M5.1 organizers' store](runs/2026-12-24-m5-1-organizer-store.md) | The organizers' rules PASS with the real agent code and messages passed in memory; no network or screen exists yet |
 | 2026-12-23 | [M4.6 chat apps and local AI](runs/2026-12-23-m4-6-chat-and-local-ai.md) | Detection by program name PASS with harmless copies. Real start and stop events PASS on Windows Server in CI, denied on a standard Windows 11 account. No real app was run |
 | 2026-12-23 | [M4.5 monitor and session](runs/2026-12-23-m4-5-monitor-session.md) | Findings and monitoring loss reach a session PASS with a stand-in for the Windows source; no real source or tool was used |
 | 2026-12-23 | [M4.4 sync contract](runs/2026-12-23-m4-4-sync-contract.md) | Message contract PASS against a stand-in for the organizers; no network or server exists yet |

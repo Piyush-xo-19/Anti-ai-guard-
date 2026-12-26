@@ -1,8 +1,8 @@
 # Sync contract, version 1
 
 Updated: 2026-12-23 (Asia/Calcutta)
-State: implemented on the agent's side in `src/sync.rs` and tested without a
-server. No network code exists yet; the organizer side is M5.
+State: implemented on the agent's side in `src/sync.rs` and on the organizers' side
+in `src/organizer.rs`, and tested without a network. No network code exists yet.
 
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
@@ -41,7 +41,7 @@ when the organizers have confirmed everything.
 | Field | Meaning |
 | --- | --- |
 | `session_id` | Given at enrollment, at most 128 bytes. It must be a random value, not a name |
-| `catalog_version` | The built-in tool rules this agent uses. Null if they cannot be read |
+| `catalog_version` | The built-in rules that decide which running tools are reported: the approved builds and the program names, in one value. Null if they cannot be read |
 | `revision` | The last change saved on the laptop |
 | `log_failed` | A change could not be saved. `status` already counts that, but `revision` does not |
 | `status` | NotVerified, Verified, ActionRequired, Suspended or UnderReview |
@@ -73,7 +73,7 @@ holds a path, file name, user name or command line.
 
 | Field | Meaning |
 | --- | --- |
-| `acknowledged` | Every change up to this revision is stored. Optional |
+| `acknowledged` | Every change the agent sent up to this revision is stored. Optional |
 | `decision` | GrantVerification, OpenReview or Reinstate, with the revision the organizer was looking at. Optional |
 
 The agent refuses a whole reply that is longer than 4 KiB, malformed, has an
@@ -82,19 +82,28 @@ unknown field, or names another version or session.
 ## Rules for the organizer side
 
 1. Accept messages only from the enrolled agent, over an encrypted connection.
-   Refuse anything longer than 64 KiB.
+   Refuse anything longer than 64 KiB, and a change whose tool ID, rule ID and
+   installed names pass 4 KiB, counting 3 bytes more for each name. An agent saves
+   no such change.
 2. Store a change when its revision is one more than the last stored one. If the
    revision jumps, changes are missing: store it and show the gap. If the revision
    is already stored, ignore an equal change. A different one means that the
    laptop's log was changed: show that too.
-3. Confirm a revision only after storing it. The agent repeats unconfirmed changes
-   and never sends confirmed ones again.
+3. Confirm a revision only after storing it, and nothing past the last change of a
+   message that carries changes, or past a jump between its changes. The agent
+   repeats unconfirmed changes and never sends confirmed ones again.
 4. Messages can arrive late. Take the status from the one with the highest
    `revision`. For equal revisions, `log_failed: true` is the newer one. If the
-   revision stays below the last stored one, part of the laptop's log is gone:
-   show that, and do not trust the status.
-5. Repeat a decision until a change with it arrives or the revision moves on. A
-   repeated decision is harmless, because the agent rejects an old revision.
+   revision stays below the last stored one for 10 seconds, part of the laptop's
+   log is gone: show that, do not trust the status, and offer no decision.
+5. Take a decision only when the change at the agent's revision is stored, and no
+   change and no other decision was stored after the organizer looked. Repeat it until
+   a change with it arrives or the revision moves on. That is harmless, because the agent
+   rejects an old revision. Drop it sooner if the laptop's history changed, or a
+   later report would no longer allow it to be offered. Send it only with a message
+   that has its revision and leaves the agent nothing unsent: one without changes,
+   or whose last change has that revision. An older copy of a log can reach the same
+   revision with other content, which shows only as its changes arrive.
 6. Silence is not good news. A status must expire when messages stop.
 7. A message is a claim from the participant's own laptop, not proof.
 8. Check `catalog_version` before granting verification. An agent with older rules
@@ -106,4 +115,5 @@ an organizer screen should offer only decisions that fit.
 
 ## Not in this contract
 
-Enrollment, credentials, encryption, retry timing and expiry belong to M5.
+Enrollment, credentials, encryption and retry timing belong to M5. The organizers'
+[store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of silence.

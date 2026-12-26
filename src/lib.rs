@@ -11,6 +11,7 @@ pub mod inventory;
 #[cfg(all(windows, test))]
 mod lab;
 pub mod model;
+pub mod organizer;
 pub mod platform;
 pub mod policy;
 pub mod processes;
