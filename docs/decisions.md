@@ -310,7 +310,7 @@ raised no proper alert.
   changing every program.
 - **Accepted risk.** Microsoft does not document where the start time is in that list and
   can change it. A test compares it with the documented one. If the list cannot be read,
-  the tool is still named, and the monitoring reports a gap.
+  the tool is still named, but without its start time.
 
 ## No AI help during competitions (2026-12-20)
 

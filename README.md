@@ -30,7 +30,7 @@ cd target\release
 Open the printed address in a browser. Then join as a participant, in a second terminal in the same folder, opened as administrator:
 
 ```powershell
-.\anti-ai-guard.exe join --consent --file laptop.json --log laptop.db
+.\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
 ```
 
 Press "Grant verification" on the page. Then start a harmless stand-in for an AI tool in a third terminal in that folder. It is a copy of this program under another name:
