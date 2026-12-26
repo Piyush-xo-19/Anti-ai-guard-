@@ -36,8 +36,9 @@ Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-ide
 ## Complete scans
 
 A scan is complete if it read Windows' whole list and skipped no
-[known name](#known-program-names) in it, except for programs that had ended. Only a scan
-that is not complete fails the check before an event and counts as a gap of the watch.
+[known name](#known-program-names) in it, except for programs that had ended. A scan that
+is not complete fails the check before an event and counts as a gap of the watch. A
+complete scan can fail the check too, because an AI tool runs.
 
 A detail that is missing about a tool does not make a scan incomplete, for example because
 the tool runs from a USB stick or a network drive. The tool is reported all the same, and

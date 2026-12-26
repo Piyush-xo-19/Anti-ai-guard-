@@ -182,8 +182,9 @@ Limits:
 - The scan knows tools by the [names of their programs](process-snapshots.md#known-program-names).
   A renamed program, or one that is not on that list, is missed.
 - One monitor run lasts at most an hour, and the verification ends with it.
-- Nothing is watched before the monitor starts. M5 has to start it before the
-  check, so that the two overlap.
+- Nothing is watched before the monitor starts. The participant's watch of M5 starts
+  right after the check, so what runs only in the moment between them is not seen. The
+  first scan of the watch sees what still runs.
 - If an organizer's decision cannot be saved, `sync::receive` returns an error. M5
   has to tell the participant.
 - `Signal::LeaseExpired` does not say which lease ended. M5 has to check that,
