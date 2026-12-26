@@ -172,8 +172,12 @@ fn traced_events_identify_known_programs_where_windows_allows_them() {
     assert_eq!(source.transport_loss(), Some(Loss::TransportFailed));
     // Cleaning up the first one left the second one's session alone.
     second.poll(Duration::from_millis(100)).unwrap();
+    // Windows has not reported this start yet when the source stops.
+    let last = start_copy(false, "jan", "jan-cli.exe");
     second.stop().unwrap();
     assert_eq!(second.transport_loss(), None);
+    assert!(second.take_signals().iter().any(|signal| matches!(signal,
+        Signal::AmbiguousExecution { instance, .. } if instance.pid == last.child.id())));
 }
 
 fn controlled_candidate(padded: bool, tool: &str) {
