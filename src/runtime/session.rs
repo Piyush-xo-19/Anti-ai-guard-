@@ -238,7 +238,8 @@ pub fn run_observed(
 
             phase = FailurePhase::Observation;
             let poll = source.poll(Duration::from_millis(100).min(deadline.saturating_sub(now)));
-            // Taken before the deadline check: what started was seen in time.
+            // Taken before the run can end below: the tool was found while this monitor
+            // watched. Pressing Ctrl+C at that moment must not hide it.
             for signal in source.take_signals() {
                 observe(signal);
             }
