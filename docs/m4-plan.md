@@ -162,10 +162,10 @@ session changes, and alerts into text for the participant.
 | The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
 
 A check before the session passes only when the process scan is
-[complete](process-snapshots.md#complete-scans) and no AI tool runs. A tool that ended
-before the scan could open it is not reported, because it does not run any more. One that
-ends while the scan looks at it is still an ambiguous tool. A gap in the list of installed
-tools blocks nothing, because that list is information.
+[complete](process-snapshots.md#complete-scans) and no AI tool runs. A tool that ends
+during the scan is an ambiguous tool, or it is not reported at all, because it does not
+run any more. Which of the two depends on what Windows still tells about it. A gap in the
+list of installed tools blocks nothing, because that list is information.
 
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.
