@@ -59,7 +59,7 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 | False alerts | Each run starts at least 149 ordinary programs, here 189: Git, Node, npm, Python, compilers, PowerShell and others | Less than 2% | 756 started, none caused an alert |
 | Processor time | Both programs over the whole run | 2% of one processor | Participant at most 0.4%, organizer at most 0.3% |
 | Memory | The most that each program used | 50 MB | Participant 8 MB, organizer 7 MB |
-| The check at the start | From the `join` command until it has passed | None | At most 0.1 s |
+| The check at the start | From the `join` command until it has passed | None | At most 0.1 s. Since 2026-12-26 it also searches PATH: on a Windows 11 laptop it then usually took 0.05 s, and 0.2 s the first time |
 | Files | Their size before and after | Ordinary work adds nothing | Nothing. 72 changes added 12 KB on the laptop and 8 KB at the organizer |
 | Laptops for one organizer | 40 laptops send without a pause, all on one computer | 200 laptops | At least 469. A laptop sends every 5 seconds |
 
