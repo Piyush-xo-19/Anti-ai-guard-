@@ -137,6 +137,11 @@ Choose only approved roots. See the [report guide](diagnostic-reports.md),
 [monitor command](runtime-monitor.md) and [M2.6 results](validation/results.md).
 Hosted server fixtures do not establish Windows 10/11 desktop support.
 
+The organizers' screen is `organizer --database PATH [--new]`, and `enroll` with
+`--listen` lets laptops reach it; see the [M5.2](m5-plan.md#m52-rules) and
+[M5.3 rules](m5-plan.md#m53-rules). A participant runs `join` as administrator
+([M5.5 rules](m5-plan.md#m55-rules)).
+
 ## Issue maintenance checks (2026-10-30)
 
 [Source 8bae7e6 CI](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40938599135)

@@ -11,12 +11,19 @@ The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
-The [M5 case index](m5.md) covers the organizers' side.
+The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
+The [M6 case index](m6.md) covers the privacy checks.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-25 | [M6.1 privacy checks](runs/2026-12-25-m6-1-privacy.md) | The finished program and everything it writes after a full run PASS as administrator on Windows Server in CI; no desktop as administrator |
+| 2026-12-24 | [M5.5 participant command](runs/2026-12-24-m5-5-join.md) | From join to a flagged program PASS as administrator on Windows Server in CI; no desktop or second computer |
+| 2026-12-24 | [M5.2 encrypted connection](runs/2026-12-24-m5-2-connection.md) | Exchange, refusals and commands PASS on this computer's own address; no second computer |
+| 2026-12-24 | [M5.5 participant loop](runs/2026-12-24-m5-5-participant.md) | Grant, alert and lost-connection cases PASS locally, with a made-up event source |
+| 2026-12-24 | [M5.3 organizers' screen](runs/2026-12-24-m5-3-screen.md) | Access, display and decisions PASS locally, also looked at in one browser with made-up participants |
+| 2026-12-24 | [M5.4 live events](runs/2026-12-24-m5-4-etw-source.md) | Events as administrator PASS on Windows Server in CI, denied on a standard Windows 11 account. No loss was forced |
 | 2026-12-24 | [M5.1 organizers' store](runs/2026-12-24-m5-1-organizer-store.md) | The organizers' rules PASS with the real agent code and messages passed in memory; no network or screen exists yet |
 | 2026-12-23 | [M4.6 chat apps and local AI](runs/2026-12-23-m4-6-chat-and-local-ai.md) | Detection by program name PASS with harmless copies. Real start and stop events PASS on Windows Server in CI, denied on a standard Windows 11 account. No real app was run |
 | 2026-12-23 | [M4.5 monitor and session](runs/2026-12-23-m4-5-monitor-session.md) | Findings and monitoring loss reach a session PASS with a stand-in for the Windows source; no real source or tool was used |

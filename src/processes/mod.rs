@@ -67,6 +67,9 @@ pub struct ProcessResult {
     pub coverage: CollectorCoverage,
     pub findings: Vec<ProcessFinding>,
     pub execution: ScanExecution,
+    /// Whether the whole list was read and no known name in it was skipped, except for
+    /// programs that had ended. What is not known about a finding does not matter here.
+    pub complete: bool,
     pub enumerated: usize,
     pub queried: usize,
     pub skipped_other_sessions: usize,
@@ -95,15 +98,15 @@ impl EnrichmentBudget<'_> {
     // A reused PID can point to a different executable by the time it is
     // opened. Check before image file I/O and again when consuming metadata.
     fn check_snapshot(&self, start: Option<u64>, image: Option<&Path>) -> Result<(), GapReason> {
-        if start.is_some_and(|time| time > self.checkpoint)
-            || image.is_some_and(|path| {
-                path.file_name()
-                    .is_none_or(|name| !name.eq_ignore_ascii_case(self.expected_basename))
-            })
-        {
-            return Err(GapReason::ProcessIdentityChanged);
-        }
-        Ok(())
+        let same = match image {
+            // The opened program itself has the name. It counts, even if it is newer than
+            // the snapshot.
+            Some(path) => path
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(self.expected_basename)),
+            None => start.is_none_or(|time| time <= self.checkpoint),
+        };
+        same.then_some(()).ok_or(GapReason::ProcessIdentityChanged)
     }
 }
 struct Metadata {
@@ -192,7 +195,7 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
         ],
     ),
 ];
-fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
+pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
     KNOWN_TOOLS
         .iter()
         .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))
@@ -237,11 +240,14 @@ fn collect_selected(
         },
         findings: vec![],
         execution: ScanExecution::Finished,
+        complete: false,
         enumerated: 0,
         queried: 0,
         skipped_other_sessions: 0,
     };
     let began = Instant::now();
+    // A known name that led to no finding, although the program may still run.
+    let mut missed = false;
     let mut remaining_artifact_bytes = 1024_u64 * 1024 * 1024;
     let stop = |entries: usize, candidates: usize| {
         if cancelled.load(Ordering::Relaxed) {
@@ -283,7 +289,10 @@ fn collect_selected(
                 }
                 let row = match provider.next() {
                     Ok(Some(row)) => row,
-                    Ok(None) => break,
+                    Ok(None) => {
+                        result.complete = !missed;
+                        break;
+                    }
                     Err(reason) => {
                         add_gap(&mut result, reason);
                         break;
@@ -304,6 +313,7 @@ fn collect_selected(
                 };
                 if row.pid == 0 {
                     add_gap(&mut result, GapReason::InvalidMetadata);
+                    missed = true;
                     continue;
                 }
                 match provider.session(row.pid) {
@@ -314,6 +324,7 @@ fn collect_selected(
                     Ok(_) => {}
                     Err(reason) => {
                         add_gap(&mut result, reason);
+                        missed |= reason != GapReason::ProcessExited;
                         continue;
                     }
                 }
@@ -336,6 +347,7 @@ fn collect_selected(
                         reason @ (GapReason::ProcessExited | GapReason::ProcessIdentityChanged),
                     ) => {
                         add_gap(&mut result, reason);
+                        missed |= reason != GapReason::ProcessExited;
                         continue;
                     }
                     Err(reason) => {
@@ -353,6 +365,7 @@ fn collect_selected(
                     budget.check_snapshot(metadata.start, metadata.image.as_deref())
                 {
                     add_gap(&mut result, reason);
+                    missed = true;
                     continue;
                 }
                 for reason in &metadata.gaps {

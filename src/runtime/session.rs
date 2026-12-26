@@ -35,6 +35,18 @@ impl Config {
             retries,
         })
     }
+    /// A whole event, watched in one run. The diagnostic monitor command stays bounded
+    /// to an hour.
+    pub fn for_event(consent: bool, seconds: u64) -> Result<Self, crate::ArgumentError> {
+        if !consent || !(1..=24 * 3600).contains(&seconds) {
+            return Err(crate::ArgumentError::Unsupported);
+        }
+        Ok(Self {
+            duration: Duration::from_secs(seconds),
+            rescan: Duration::from_secs(10),
+            retries: 3,
+        })
+    }
     pub fn duration(&self) -> Duration {
         self.duration
     }
@@ -238,6 +250,11 @@ pub fn run_observed(
 
             phase = FailurePhase::Observation;
             let poll = source.poll(Duration::from_millis(100).min(deadline.saturating_sub(now)));
+            // Taken before the run can end below: the tool was found while this monitor
+            // watched. Pressing Ctrl+C at that moment must not hide it.
+            for signal in source.take_signals() {
+                observe(signal);
+            }
             let received_at = clock.now();
             if stopped(received_at) {
                 if !cancelled.load(Ordering::Relaxed) {
@@ -289,7 +306,11 @@ pub fn run_observed(
             summary.cleanup_ok = false;
             gap = true;
         }
-        // Inspect sticky status after the reader has joined. Do not drain events
+        // A tool can start so late that its event comes only now.
+        for signal in source.take_signals() {
+            observe(signal);
+        }
+        // Inspect sticky status after the reader has joined. Do not count events
         // after the deadline, or mistake unknown upstream loss for no local loss.
         if let Some(loss) = source.transport_loss() {
             summary.first_loss.get_or_insert(loss);
