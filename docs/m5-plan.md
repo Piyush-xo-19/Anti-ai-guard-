@@ -45,12 +45,12 @@ in `src/organizer.rs`.
 | A change arrives | It is stored before it is confirmed. Nothing past what the message carried, or past a jump inside it, is confirmed |
 | A revision arrives again with the same content | Ignored |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
-| A laptop says that it is verified without the organizers' grant, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
+| A laptop says that it is verified without the organizers' grant, also after a grant that was dropped before the laptop took it, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
-| A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted |
-| A change is an alert | It is open until the laptop takes a decision that was made after it. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
+| A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted, and neither is the silence of a laptop that only says it is verified |
+| A change is an alert | It is open until the laptop takes a decision that was made after the change arrived. An older one does not count, whatever the revisions say. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
 | Someone sets the clock of the organizer's computer | These times stay right. They are measured with the time since the program started. The computer's clock only gives the times that people read |
 | A decision | Offered only if it fits the newest status that the laptop reported, and the change behind that status has arrived. Refused if something happened after the organizer looked: a report stored a change or moved the laptop's revision, which a repeated report does not, or another decision was made. The same decision again adds nothing. A grant also needs a current session, a passed check at that revision and the same tool catalog. It is repeated until the revision moves on. It is dropped sooner if the laptop's history changed or it could no longer be offered, in one step with storing the report that shows this. It goes out only with a report that has its revision and leaves the laptop nothing unsent |
 
@@ -104,11 +104,11 @@ must exist. The code is in `src/screen.rs`.
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
-| A long history | The 20 newest lines, and every older alert |
+| A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
-at most 16 connections at once.
+at most 16 connections at once. A request has 5 seconds to arrive.
 The key changes each time the organizer command starts; anyone who can read this
 computer's screen or browser history can use it until then. Times in the table are the
 laptop's clock, and those of decisions the organizer's. Both are in the time zone of the
