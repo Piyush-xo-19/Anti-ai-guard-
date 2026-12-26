@@ -188,6 +188,9 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
     let Ok(listener) = TcpListener::bind(("127.0.0.1", options.port)) else {
         return fail("the port is in use; choose another with --port");
     };
+    let Ok(laptops) = options.listen.map(TcpListener::bind).transpose() else {
+        return fail("could not listen there; give this computer's address on the network");
+    };
     let Ok(key) = screen::new_key() else {
         return fail("Windows gave no random numbers");
     };
@@ -201,10 +204,7 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
         return fail("could not show the address of the screen");
     }
     let database = Arc::new(Mutex::new(database));
-    if let Some(address) = options.listen {
-        let Ok(laptops) = TcpListener::bind(address) else {
-            return fail("could not listen there; give this computer's address on the network");
-        };
+    if let (Some(address), Some(laptops)) = (options.listen, laptops) {
         let shared = database.clone();
         std::thread::spawn(move || {
             if connection::serve(laptops, shared).is_err() {
