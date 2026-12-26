@@ -155,7 +155,8 @@ because installed tools are only information.
 | The organizers cannot be reached, or their reply makes no sense | The participant is told once, and again when they are back. The watch and the record continue |
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
-| The run ends | Sent up to three more times. If changes are still unsent, the participant is told to show the laptop |
+| A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
+| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
