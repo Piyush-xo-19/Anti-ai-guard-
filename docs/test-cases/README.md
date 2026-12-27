@@ -11,12 +11,13 @@ The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
 The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
-The [M5 case index](m5.md) covers the organizers' side, the screen, the participant loop and the live events.
+The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-24 | [M5.2 encrypted connection](runs/2026-12-24-m5-2-connection.md) | Exchange, refusals and commands PASS on this computer's own address; no second computer |
 | 2026-12-24 | [M5.5 participant loop](runs/2026-12-24-m5-5-participant.md) | Grant, alert and lost-connection cases PASS locally, with a made-up event source |
 | 2026-12-24 | [M5.3 organizers' screen](runs/2026-12-24-m5-3-screen.md) | Access, display and decisions PASS locally, also looked at in one browser with made-up participants |
 | 2026-12-24 | [M5.4 live events](runs/2026-12-24-m5-4-etw-source.md) | Events as administrator PASS on Windows Server in CI, denied on a standard Windows 11 account. No loss was forced |

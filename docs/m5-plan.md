@@ -1,9 +1,10 @@
 # M5 plan: organizer workflow
 
 Updated: 2026-12-24 (Asia/Calcutta)
-State: M5.1 (the organizers' store), M5.3 (the organizers' screen), M5.4 (live events)
-and the participant's watch loop of M5.5 are implemented. Nothing listens on a network,
-and there is no command for a participant yet, so no laptop can send anything.
+State: M5.1 (the organizers' store), M5.2 (enrollment and the encrypted connection),
+M5.3 (the organizers' screen), M5.4 (live events) and the participant's watch loop of
+M5.5 are implemented. There is no command for a participant yet, so no laptop can take
+part.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -28,7 +29,7 @@ A full test from start to end is possible only after M5.5.
 | Chunk | Deliverable | Acceptance |
 | --- | --- | --- |
 | M5.1 | The organizers' store and rules | **Implemented.** Messages of the real agent code are stored, confirmed and judged; only fitting decisions are offered |
-| M5.2 | Enrollment and encrypted connection | One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
+| M5.2 | Enrollment and encrypted connection | **Implemented.** One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
 | M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
 | M5.5 | Participant command | **Partly implemented.** Check, watch, send and show alerts, from start to end on two computers. The loop exists as a library; the command and the run need M5.2 |
@@ -61,6 +62,31 @@ An event must go on with its current file, never with an older copy. A copy miss
 decisions, and changes that the laptops no longer send because they were confirmed. Nothing may
 show that: a session is marked as having a gap only if a revision is missing. The laptop's own
 log still holds its changes.
+
+## M5.2 rules
+
+`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant.
+`organizer --database PATH --listen IP:PORT` takes their laptops' messages beside the
+screen. The code is in `src/connection.rs`: TLS 1.3 with rustls and a certificate made
+for each event.
+
+| Situation | Result |
+| --- | --- |
+| Enrolling | A random ID and a secret token, written with the organizer's address and the event's certificate to a new join file. A file is never written over |
+| A laptop with its join file | Its message is stored and answered |
+| A wrong token, an unknown ID, or no encryption | Nothing is stored and there is no reply |
+| Another computer posing as the organizer | The laptop refuses it: it trusts only the event's certificate |
+| A slow or silent connection | Dropped after 10 seconds. At most 64 are open at once, and 16 from one address, so that one address cannot keep the others out. Several addresses together still can, also when one computer has them all. All laptops then turn silent on the screen |
+| The organizer changes a decision that is already on its way | The laptop can still take the first one, and then the second one is dropped. The screen shows the laptop's new status, and the organizer can decide again |
+
+- The join file is a participant's secret. Whoever holds it can report as that laptop,
+  so it goes to that participant only.
+- The event database holds the certificate's private key and every token. It stays on
+  the organizer's computer.
+- Only one program can use the database, so enroll before starting the organizer. To
+  add a laptop later, stop the organizer, enroll and start it again.
+- The first time the organizer listens, Windows asks to let it through the firewall.
+  Allow private networks only.
 
 ## M5.3 rules
 

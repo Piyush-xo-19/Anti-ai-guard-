@@ -1,8 +1,9 @@
 # Sync contract, version 1
 
-Updated: 2026-12-23 (Asia/Calcutta)
+Updated: 2026-12-24 (Asia/Calcutta)
 State: implemented on the agent's side in `src/sync.rs` and on the organizers' side
-in `src/organizer.rs`, and tested without a network. No network code exists yet.
+in `src/organizer.rs`, and carried by the encrypted connection in
+`src/connection.rs`. No run between two computers has happened.
 
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
@@ -128,5 +129,6 @@ an organizer screen should offer only decisions that fit.
 
 ## Not in this contract
 
-Enrollment, credentials, encryption and retry timing belong to M5. The organizers'
-[store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of silence.
+Enrollment, credentials and encryption are the [M5.2 rules](m5-plan.md#m52-rules). The
+organizers' [store](m5-plan.md#m51-rules) lets a status expire after 30 seconds of
+silence, and the [participant loop](m5-plan.md#m55-rules) sends again after a failure.

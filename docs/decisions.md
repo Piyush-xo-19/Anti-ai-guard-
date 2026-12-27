@@ -291,6 +291,10 @@ whole. Two choices for the first test:
 No full test from start to end is possible until both exist. M2, M3 and M4 acceptance
 stays open. The chunks are in the [M5 plan](m5-plan.md).
 
+The connection uses rustls with the ring library, and rcgen makes each event's
+certificate (the maintainer approved downloading them on 2026-12-24). rustls marks
+ring as lacking post-quantum key exchange; the alternative needs more build tools.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy
