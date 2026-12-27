@@ -34,17 +34,24 @@ impl Running {
     fn spawn(command: &mut Command) -> Self {
         let mut child = command
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             // A group of its own, so that `stop` reaches nothing else.
             .creation_flags(0x200)
             .spawn()
             .unwrap();
         let (send, lines) = mpsc::channel();
-        let output = BufReader::new(child.stdout.take().unwrap());
-        std::thread::spawn(move || {
-            for line in output.lines().map_while(Result::ok) {
-                let _ = send.send((Instant::now(), line));
-            }
-        });
+        let outputs: [Box<dyn Read + Send>; 2] = [
+            Box::new(child.stdout.take().unwrap()),
+            Box::new(child.stderr.take().unwrap()),
+        ];
+        for output in outputs {
+            let send = send.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(output).lines().map_while(Result::ok) {
+                    let _ = send.send((Instant::now(), line));
+                }
+            });
+        }
         let seen = RefCell::default();
         Self { child, lines, seen }
     }
