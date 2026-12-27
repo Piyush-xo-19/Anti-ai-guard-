@@ -154,7 +154,8 @@ fn join(options: JoinOptions) -> ExitCode {
     }
     say("Monitoring has ended.");
     // As for `monitor`, a watch with a gap is not a complete one. Ctrl+C is no gap.
-    if summary.unavailable || summary.historical_gap {
+    // Neither is a record complete of which a change could not be saved.
+    if summary.unavailable || summary.historical_gap || session.failed() {
         ExitCode::from(3)
     } else {
         ExitCode::SUCCESS
