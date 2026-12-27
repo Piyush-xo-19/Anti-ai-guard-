@@ -42,17 +42,24 @@ impl Running {
     fn spawn(command: &mut Command) -> Self {
         let mut child = command
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             // A group of its own, so that `stop` reaches nothing else.
             .creation_flags(0x200)
             .spawn()
             .unwrap();
         let (send, lines) = mpsc::channel();
-        let output = BufReader::new(child.stdout.take().unwrap());
-        std::thread::spawn(move || {
-            for line in output.lines().map_while(Result::ok) {
-                let _ = send.send(line);
-            }
-        });
+        let outputs: [Box<dyn Read + Send>; 2] = [
+            Box::new(child.stdout.take().unwrap()),
+            Box::new(child.stderr.take().unwrap()),
+        ];
+        for output in outputs {
+            let send = send.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(output).lines().map_while(Result::ok) {
+                    let _ = send.send(line);
+                }
+            });
+        }
         Self(child, lines, RefCell::default())
     }
 
@@ -118,15 +125,30 @@ fn field<'a>(page: &'a str, name: &str) -> &'a str {
 
 /// Fails if a text holds the user, the computer, or the mark.
 fn assert_nothing_private(name: &str, text: &[u8]) {
-    let small = |byte: &u8| char::from(byte.to_ascii_lowercase());
-    let text: String = text.iter().map(small).collect();
+    // A name can be stored in UTF-8, or in UTF-16 from an even or an odd byte.
+    let wide = |text: &[u8]| {
+        let (pairs, _) = text.as_chunks::<2>();
+        let units: Vec<_> = pairs.iter().map(|two| u16::from_le_bytes(*two)).collect();
+        String::from_utf16_lossy(&units)
+    };
+    let narrow = String::from_utf8_lossy(text).into_owned();
+    let odd = text.get(1..).unwrap_or_default();
+    let readings = [narrow, wide(text), wide(odd)].map(|text| text.to_lowercase());
     let person = ["USERNAME", "COMPUTERNAME"].map(|name| std::env::var(name).ok());
     for private in person.into_iter().flatten().chain([PRIVATE.into()]) {
         let private = private.to_lowercase();
-        let wide: String = private.chars().flat_map(|letter| [letter, '\0']).collect();
-        let found = text.contains(&private) || text.contains(&wide);
+        let found = readings.iter().any(|text| text.contains(&private));
         assert!(!found, "{private} is in {name}");
     }
+}
+
+#[test]
+#[should_panic(expected = "is in the text")]
+fn a_mark_is_found_in_wide_letters_at_an_odd_place() {
+    let wide = PRIVATE.to_uppercase();
+    let wide = wide.encode_utf16().flat_map(u16::to_le_bytes);
+    let text: Vec<u8> = std::iter::once(b'x').chain(wide).collect();
+    assert_nothing_private("the text", &text);
 }
 
 /// `logman` fails when any trace ends while it lists them, so this asks again.
@@ -197,6 +219,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     let arrived = page(screen, key, &["<td>"]);
     let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
+        participant.2.borrow_mut().extend(participant.1.try_iter());
         for line in participant.2.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
         }
@@ -255,6 +278,9 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.wait_for("An organizer closed the review.");
     participant.stop();
     participant.wait_for("Monitoring has ended.");
+    // Whatever it still prints as it ends.
+    participant.2.borrow_mut().extend(participant.1.iter());
+    search(&flagged, &participant);
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.0.try_wait().unwrap().is_none());
     assert!(!traces().contains("Anti-AI Guard"));
