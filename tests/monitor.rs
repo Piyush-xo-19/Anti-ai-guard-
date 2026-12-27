@@ -50,6 +50,9 @@ struct Source {
     poll_delays: VecDeque<Duration>,
     snapshot_delays: VecDeque<Duration>,
     snapshot_errors: VecDeque<SourceError>,
+    rescans_fail: bool,
+    /// The start that had its delayed poll.
+    delayed: u32,
     snapshot_instances: u32,
     rescan_instances: Option<u32>,
     snapshot_reports: VecDeque<ScanResult>,
@@ -72,8 +75,14 @@ impl EventSource for Source {
         }
     }
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
-        let delay = self.poll_delays.pop_front().unwrap_or_default();
-        self.time.set(self.time.get() + wait + delay);
+        self.time.set(self.time.get() + wait);
+        // The first poll of a start can hang and then work.
+        if self.delayed != self.starts && !self.poll_delays.is_empty() {
+            self.delayed = self.starts;
+            let delay = self.poll_delays.pop_front().unwrap_or_default();
+            self.time.set(self.time.get() + delay);
+            return Ok(None);
+        }
         if let Some(cancel) = &self.cancel_on_poll {
             cancel.store(true, Ordering::Relaxed);
         }
@@ -100,6 +109,10 @@ impl EventSource for Source {
         }
         if let Some(error) = self.snapshot_errors.pop_front() {
             return Err(error);
+        }
+        // Each start scans once, and then once more.
+        if self.rescans_fail && self.scans.is_multiple_of(2) {
+            return Err(SourceError::Failed);
         }
         let count = if self.scans > 1 {
             self.rescan_instances.unwrap_or(self.snapshot_instances)
@@ -157,6 +170,8 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             poll_delays: VecDeque::new(),
             snapshot_delays: VecDeque::new(),
             snapshot_errors: VecDeque::new(),
+            rescans_fail: false,
+            delayed: 0,
             snapshot_instances: 1,
             rescan_instances: None,
             snapshot_reports: VecDeque::new(),
@@ -291,6 +306,14 @@ fn a_source_that_worked_for_a_minute_gets_its_restarts_back() {
     let (mut source, mut clock, cancel) = setup();
     source.snapshot_delays = vec![Duration::from_secs(60); 6].into();
     source.snapshot_errors = vec![SourceError::Failed; 6].into();
+    session::run_with(config(600, 3), &mut source, &mut clock, &cancel);
+    assert_eq!(source.starts, 4);
+
+    // Neither does a later scan that hangs for a minute and then fails.
+    let (mut source, mut clock, cancel) = setup();
+    let hangs = [Duration::ZERO, Duration::from_secs(60)];
+    source.snapshot_delays = hangs.repeat(6).into();
+    source.rescans_fail = true;
     session::run_with(config(600, 3), &mut source, &mut clock, &cancel);
     assert_eq!(source.starts, 4);
 }
