@@ -198,7 +198,6 @@ fn a_participant_is_checked_verified_and_flagged() {
     let arrived = page(screen, key, &["<td>"]);
     let search = |page: &str| {
         assert_nothing_private("the page", page.as_bytes());
-        participant.2.borrow_mut().extend(participant.1.try_iter());
         for line in participant.2.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
         }
@@ -206,10 +205,13 @@ fn a_participant_is_checked_verified_and_flagged() {
             assert_nothing_private(name, &std::fs::read(file(name)).unwrap());
         }
     };
-    search(&arrived);
     if std::env::var_os("CI").is_none() {
+        // No line is waited for after this, so all that have come can be taken.
+        participant.2.borrow_mut().extend(participant.1.try_iter());
+        search(&arrived);
         return;
     }
+    search(&arrived);
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
     assert!(arrived.contains("Installed: claude-code"));
