@@ -16,7 +16,7 @@ use std::net::{TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use support::new_log;
 
@@ -77,6 +77,17 @@ impl Running {
             }
         }
         panic!("no line starting with {start:?}; got {seen:#?}");
+    }
+
+    /// Takes the rest of what it prints, until it has ended.
+    fn read_to_end(&self) {
+        loop {
+            match self.1.recv_timeout(PATIENCE) {
+                Ok(line) => self.2.borrow_mut().push(line),
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("it has not ended"),
+            }
+        }
     }
 
     /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a
@@ -281,7 +292,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.stop();
     participant.wait_for("Monitoring has ended.");
     // Whatever it still prints as it ends.
-    participant.2.borrow_mut().extend(participant.1.iter());
+    participant.read_to_end();
     search(&flagged, &participant);
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.0.try_wait().unwrap().is_none());
@@ -296,7 +307,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     again.wait_for("You stopped monitoring.");
     again.wait_for("Monitoring has ended.");
     let stopped = page(screen, key, &["Participant stopped"]);
-    again.2.borrow_mut().extend(again.1.iter());
+    again.read_to_end();
     search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
 }
