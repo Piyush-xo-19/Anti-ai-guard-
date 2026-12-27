@@ -226,16 +226,23 @@ fn enrolling_needs_an_address_that_a_laptop_can_reach() {
         vec!["--address", "192.168.1.5:8471", "--listen"],
     ] {
         let args: Vec<_> = all.iter().copied().chain(extra).collect();
-        assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+        refused_as_typed(&args);
     }
-    let args = [
+    refused_as_typed(&[
         "organizer",
         "--database",
         "event.db",
         "--listen",
         "everyone",
-    ];
-    assert_eq!(run(&args).status.code(), Some(2));
+    ]);
+}
+
+/// Refused for what was typed, not for the database that is not there.
+fn refused_as_typed(args: &[&str]) {
+    let output = run(args);
+    assert_eq!(output.status.code(), Some(2), "{args:?}");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!error.contains("event database"), "{args:?}: {error}");
 }
 
 #[test]

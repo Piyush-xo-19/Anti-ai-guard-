@@ -76,8 +76,9 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-const NO_DATABASE: &str = "could not open the event database. --new starts one, and only one \
-                           program can use it at a time";
+const NO_DATABASE: &str = "could not open the event database. --new starts one, only one \
+                           program can use it at a time, and one made by another version of \
+                           this program cannot be opened";
 
 fn database(path: &Path, new: bool) -> Option<Organizer> {
     let database = if new {
