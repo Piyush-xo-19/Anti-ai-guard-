@@ -156,7 +156,7 @@ because installed tools are only information.
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
-| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well |
+| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well. After any save that failed, `join` ends with exit code 3 |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Starting it again with the same `--log` continues the session, and the restart
