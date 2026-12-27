@@ -15,7 +15,7 @@ anti-ai-guard monitor --consent --processes --source wmi-experimental --duration
 ```
 
 A finite duration of 1–3600 seconds is required. Rescans default to five seconds
-and accept 1–60 seconds. Recovery defaults to two retries and accepts 0–3.
+and accept 1–60 seconds. Recovery defaults to two retries in a row and accepts 0–3.
 Missing consent, scope or source and invalid arguments return 2 before collection.
 The experimental command starts an owned hidden Windows PowerShell helper using
 the current token. It never requests elevation or changes WMI access policy.
@@ -46,14 +46,15 @@ The underlying source's receipt scope still requires controlled desktop evidence
 
 The driver confirms source acceptance, captures a baseline, reconciles events,
 and performs timed current-session rescans. Rescans reuse M2's scan and public
-report projection. Existing evidence survives a rescan. Partial capture is a gap, unless
-its only reason is a program that ended while the scan looked at it.
+report projection. Existing evidence survives a rescan. A capture that is not
+[complete](process-snapshots.md#complete-scans) is a gap.
 Only a completed baseline can complete startup. Every generation uses at most
 256 pending records, 512 evidence instances, 4096 receipt IDs and 128 bytes per
 boot token. The helper transport has 256 bounded messages and a 128-byte line cap.
 
 Disconnect, source failure and overflow may retry with 100, 200 and 400 ms backoff
-inside the remaining run duration. AccessDenied and Unsupported end the attempt.
+inside the remaining run duration. A source that worked for 60 seconds gets all its
+retries back. AccessDenied and Unsupported end the attempt.
 Every attachment gets a new generation and baseline. Earlier gaps remain in the
 run summary. Failed cleanup stops recovery. Cancellation interrupts retry waits.
 Synchronous OS calls and process cleanup remain cooperative timing limits.

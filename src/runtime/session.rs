@@ -9,6 +9,10 @@ use crate::session::Signal;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+/// A source that worked for this long gets all its restarts back. Otherwise a few failures,
+/// hours apart, would end the monitoring of a long event.
+const STEADY: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     duration: Duration,
@@ -33,6 +37,18 @@ impl Config {
             duration: Duration::from_secs(seconds),
             rescan: Duration::from_secs(rescan_seconds),
             retries,
+        })
+    }
+    /// A whole event, watched in one run. The diagnostic monitor command stays bounded
+    /// to an hour.
+    pub fn for_event(consent: bool, seconds: u64) -> Result<Self, crate::ArgumentError> {
+        if !consent || !(1..=24 * 3600).contains(&seconds) {
+            return Err(crate::ArgumentError::Unsupported);
+        }
+        Ok(Self {
+            duration: Duration::from_secs(seconds),
+            rescan: Duration::from_secs(10),
+            retries: 3,
         })
     }
     pub fn duration(&self) -> Duration {
@@ -119,6 +135,18 @@ pub fn run_observed(
     cancelled: &AtomicBool,
     observe: &mut dyn FnMut(Signal),
 ) -> ResultSummary {
+    run_watched(config, source, clock, cancelled, observe, &mut || {})
+}
+
+/// Like `run_observed`, and calls `watching` each time a first scan is accepted.
+pub fn run_watched(
+    config: Config,
+    source: &mut impl EventSource,
+    clock: &mut impl Clock,
+    cancelled: &AtomicBool,
+    observe: &mut dyn FnMut(Signal),
+    watching: &mut dyn FnMut(),
+) -> ResultSummary {
     static RUN: AtomicU64 = AtomicU64::new(1);
     let run = RunId(RUN.fetch_add(1, Ordering::Relaxed));
     let began = clock.now();
@@ -140,7 +168,8 @@ pub fn run_observed(
         failure_phase: None,
         latest_snapshot: None,
     };
-    for attempt in 0..=config.retries {
+    let mut restarts = 0;
+    loop {
         let now = clock.now();
         if stopped(now) {
             break;
@@ -148,7 +177,7 @@ pub fn run_observed(
         summary.generations += 1;
         let stream = StreamId {
             run,
-            generation: SourceGeneration(u64::from(attempt) + 1),
+            generation: SourceGeneration(summary.generations.into()),
         };
         let mut state = reconciler(stream, deadline);
         let mut error = None;
@@ -166,11 +195,17 @@ pub fn run_observed(
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
         let mut reported = false;
+        // When the first scan came through. The restarts come back a minute after that.
+        let mut watching_since = None;
+        // Whether it had watched for a minute when the last operation began. The time that a
+        // failing one blocks is no time of watching.
+        let mut steady = false;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
                 break;
             }
+            steady = watching_since.is_some_and(|since| now.saturating_sub(since) >= STEADY);
             let rescan = next_rescan.is_none_or(|due| now >= due);
             // A recorded loss reaches the session at once, and again at every rescan.
             if (rescan || !reported) && matches!(state.active_health(), Health::Degraded(_)) {
@@ -214,6 +249,8 @@ pub fn run_observed(
                             error = Some((captured_at, SourceError::Failed));
                             break;
                         }
+                        watching_since = Some(captured_at);
+                        watching();
                     }
                     Ok(instances) => {
                         // A rejected rescan retains the prior live records and
@@ -318,17 +355,19 @@ pub fn run_observed(
         if stopped(clock.now()) {
             break;
         }
-        if !matches!(
-            error,
-            Some((
-                _,
-                SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow
-            ))
-        ) || attempt == config.retries
-        {
+        let Some((_, SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow)) =
+            error
+        else {
+            break;
+        };
+        if steady {
+            restarts = 0;
+        }
+        if restarts == config.retries {
             break;
         }
-        let backoff = Duration::from_millis(100u64 << attempt);
+        let backoff = Duration::from_millis(100u64 << restarts);
+        restarts += 1;
         let until = clock.now().saturating_add(backoff).min(deadline);
         while clock.now() < until && !cancelled.load(Ordering::Relaxed) {
             clock.sleep(Duration::from_millis(20).min(until.saturating_sub(clock.now())));

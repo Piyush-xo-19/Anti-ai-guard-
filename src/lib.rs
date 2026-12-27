@@ -12,6 +12,7 @@ pub mod inventory;
 mod lab;
 pub mod model;
 pub mod organizer;
+pub mod participant;
 pub mod platform;
 pub mod policy;
 pub mod processes;

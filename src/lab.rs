@@ -512,6 +512,7 @@ fn package_launcher_lab() {
                     diagnostic,
                     metrics: Default::default(),
                     location_links: vec![],
+                    processes_complete: result.complete,
                 });
                 assert_eq!(public.value()["eligibility"], "NotIssued");
                 assert_eq!(

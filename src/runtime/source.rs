@@ -69,19 +69,18 @@ pub(super) fn processes(scan: &crate::scan::ScanResult) -> Vec<ProcessInstance> 
     processes.collect()
 }
 
-/// Why a scan did not finish, if it did not. A program that ended while it was looked at is
-/// no reason: it does not run any more, and the scan went on with the next one.
+/// Why a scan may have missed a program, if it may have. A detail that is missing about a
+/// program it found is no reason: the program is reported all the same.
 #[cfg(windows)]
 pub(super) fn finished(scan: &crate::scan::ScanResult) -> Result<(), SourceError> {
-    use crate::model::{GapReason, ScanExecution};
-    let snapshot = &scan.diagnostic.snapshot;
-    let gaps = snapshot.coverage.iter();
-    let gaps: Vec<_> = gaps.flat_map(|coverage| coverage.gaps.clone()).collect();
-    match snapshot.execution {
-        ScanExecution::Finished => Ok(()),
-        ScanExecution::Partial if gaps == [GapReason::ProcessExited] => Ok(()),
-        _ if gaps.contains(&GapReason::AccessDenied) => Err(SourceError::AccessDenied),
-        _ => Err(SourceError::Failed),
+    use crate::model::GapReason;
+    let coverage = &scan.diagnostic.snapshot.coverage;
+    if scan.processes_complete {
+        Ok(())
+    } else if (coverage.iter()).any(|entry| entry.gaps.contains(&GapReason::AccessDenied)) {
+        Err(SourceError::AccessDenied)
+    } else {
+        Err(SourceError::Failed)
     }
 }
 
@@ -580,32 +579,15 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn a_program_that_ends_during_a_scan_does_not_spoil_it() {
-        use crate::model::GapReason::*;
-        use crate::model::ScanExecution::{Cancelled as Stopped, Failed, Finished, Partial};
+    fn only_a_scan_that_may_have_missed_a_program_fails() {
         // Cancelled before it starts, so that it looks at nothing.
         let mut scan = scan(&std::sync::atomic::AtomicBool::new(true)).unwrap();
-        for (execution, gaps, expected) in [
-            (Finished, vec![], Ok(())),
-            (Partial, vec![ProcessExited], Ok(())),
-            (Partial, vec![], Err(SourceError::Failed)),
-            (
-                Partial,
-                vec![ProcessExited, ProcessIdentityChanged],
-                Err(SourceError::Failed),
-            ),
-            (
-                Partial,
-                vec![ProcessExited, AccessDenied],
-                Err(SourceError::AccessDenied),
-            ),
-            (Failed, vec![ProcessExited], Err(SourceError::Failed)),
-            (Stopped, vec![Cancelled], Err(SourceError::Failed)),
-        ] {
-            scan.diagnostic.snapshot.execution = execution;
-            scan.diagnostic.snapshot.coverage[0].gaps = gaps;
-            assert_eq!(finished(&scan), expected, "{:?}", scan.diagnostic.snapshot);
-        }
+        assert_eq!(finished(&scan), Err(SourceError::Failed));
+        let gaps = &mut scan.diagnostic.snapshot.coverage[0].gaps;
+        gaps.push(crate::model::GapReason::AccessDenied);
+        assert_eq!(finished(&scan), Err(SourceError::AccessDenied));
+        scan.processes_complete = true;
+        assert_eq!(finished(&scan), Ok(()));
     }
 
     #[test]

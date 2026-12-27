@@ -47,7 +47,12 @@ struct Source {
     scans: u32,
     cleanup_failed: bool,
     stop_takes: Duration,
+    poll_delays: VecDeque<Duration>,
     snapshot_delays: VecDeque<Duration>,
+    snapshot_errors: VecDeque<SourceError>,
+    rescans_fail: bool,
+    /// The start that had its delayed poll.
+    delayed: u32,
     snapshot_instances: u32,
     rescan_instances: Option<u32>,
     snapshot_reports: VecDeque<ScanResult>,
@@ -71,6 +76,13 @@ impl EventSource for Source {
     }
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         self.time.set(self.time.get() + wait);
+        // The first poll of a start can hang and then work.
+        if self.delayed != self.starts && !self.poll_delays.is_empty() {
+            self.delayed = self.starts;
+            let delay = self.poll_delays.pop_front().unwrap_or_default();
+            self.time.set(self.time.get() + delay);
+            return Ok(None);
+        }
         if let Some(cancel) = &self.cancel_on_poll {
             cancel.store(true, Ordering::Relaxed);
         }
@@ -94,6 +106,13 @@ impl EventSource for Source {
         }
         if let Some(delay) = self.snapshot_delays.pop_front() {
             self.time.set(self.time.get() + delay);
+        }
+        if let Some(error) = self.snapshot_errors.pop_front() {
+            return Err(error);
+        }
+        // Each start scans once, and then once more.
+        if self.rescans_fail && self.scans.is_multiple_of(2) {
+            return Err(SourceError::Failed);
         }
         let count = if self.scans > 1 {
             self.rescan_instances.unwrap_or(self.snapshot_instances)
@@ -148,7 +167,11 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             scans: 0,
             cleanup_failed: false,
             stop_takes: Duration::ZERO,
+            poll_delays: VecDeque::new(),
             snapshot_delays: VecDeque::new(),
+            snapshot_errors: VecDeque::new(),
+            rescans_fail: false,
+            delayed: 0,
             snapshot_instances: 1,
             rescan_instances: None,
             snapshot_reports: VecDeque::new(),
@@ -194,6 +217,7 @@ fn snapshot_report(sequence: u64) -> ScanResult {
         }),
         metrics: Default::default(),
         location_links: vec![],
+        processes_complete: true,
     }
 }
 
@@ -257,6 +281,41 @@ fn retry_exhaustion_and_cleanup_failure_remain_incomplete() {
     assert_eq!(source.starts, 1);
     assert!(!result.cleanup_ok);
     assert_eq!(report::project(&result).exit_code(), 3);
+}
+
+#[test]
+fn a_source_that_worked_for_a_minute_gets_its_restarts_back() {
+    // The seconds that each start watches, after its first scan, before the source fails.
+    let failures: [(&[u64], u8, usize); 4] = [
+        (&[60; 6], 3, 7),
+        (&[59; 6], 3, 4),
+        (&[0, 0, 0, 60, 0, 0, 0, 0], 3, 7),
+        (&[60], 0, 1),
+    ];
+    for (worked, retries, starts) in failures {
+        let (mut source, mut clock, cancel) = setup();
+        source.poll_delays = worked.iter().copied().map(Duration::from_secs).collect();
+        source.poll_errors = vec![SourceError::Disconnected; worked.len()].into();
+        let result = session::run_with(config(600, retries), &mut source, &mut clock, &cancel);
+        assert_eq!(source.starts as usize, starts);
+        assert_eq!(result.unavailable, starts <= worked.len());
+        assert!(result.historical_gap);
+    }
+
+    // A first scan that takes a minute and then fails gives nothing back.
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays = vec![Duration::from_secs(60); 6].into();
+    source.snapshot_errors = vec![SourceError::Failed; 6].into();
+    session::run_with(config(600, 3), &mut source, &mut clock, &cancel);
+    assert_eq!(source.starts, 4);
+
+    // Neither does a later scan that hangs for a minute and then fails.
+    let (mut source, mut clock, cancel) = setup();
+    let hangs = [Duration::ZERO, Duration::from_secs(60)];
+    source.snapshot_delays = hangs.repeat(6).into();
+    source.rescans_fail = true;
+    session::run_with(config(600, 3), &mut source, &mut clock, &cancel);
+    assert_eq!(source.starts, 4);
 }
 
 #[test]
@@ -509,6 +568,26 @@ fn late_or_cancelled_rescan_preserves_last_accepted_report() {
             serde_json::from_str(&report::project(&result).json()).unwrap();
         assert_eq!(json["latest_snapshot"]["observed_at_ms"], 1);
         assert_eq!(result.health_at_stop, Health::Healthy);
+    }
+}
+
+#[test]
+fn only_an_accepted_first_scan_says_that_the_watch_looks() {
+    // Instances found, and how long the first scan takes.
+    for (instances, takes, looks) in [(1, 0, 1), (513, 0, 0), (1, 600, 0)] {
+        let (mut source, mut clock, cancel) = setup();
+        source.snapshot_instances = instances;
+        source.snapshot_delays = VecDeque::from([Duration::from_secs(takes)]);
+        let mut said = 0;
+        session::run_watched(
+            config(3, 0),
+            &mut source,
+            &mut clock,
+            &cancel,
+            &mut |_| {},
+            &mut || said += 1,
+        );
+        assert_eq!(said, looks, "{instances} instances, {takes} seconds");
     }
 }
 

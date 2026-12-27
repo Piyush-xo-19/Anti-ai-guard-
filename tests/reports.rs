@@ -50,6 +50,7 @@ fn fixture() -> ScanResult {
         }),
         metrics: Metrics::default(),
         location_links: vec![],
+        processes_complete: false,
     }
 }
 

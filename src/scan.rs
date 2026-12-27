@@ -21,6 +21,8 @@ pub struct ScanResult {
     pub diagnostic: policy::DiagnosticReport,
     pub metrics: Metrics,
     pub location_links: Vec<LocationLink>,
+    /// `ProcessResult::complete`, and false without a process scan.
+    pub processes_complete: bool,
 }
 
 fn combine(a: ScanExecution, b: ScanExecution) -> ScanExecution {
@@ -89,6 +91,7 @@ pub fn run(
     };
     let mut metrics = Metrics::default();
     let mut location_links = vec![];
+    let mut processes_complete = false;
     let inventory_result = request
         .as_ref()
         .map(|request| inventory::collect(request, cancelled));
@@ -131,6 +134,7 @@ pub fn run(
             .observations
             .extend(result.findings.into_iter().map(|f| f.observation));
         snapshot.execution = combine(snapshot.execution, result.execution);
+        processes_complete = result.complete;
         metrics.process_entries = result.enumerated;
         metrics.process_queries = result.queried;
     }
@@ -139,5 +143,6 @@ pub fn run(
         diagnostic: policy::evaluate(snapshot),
         metrics,
         location_links,
+        processes_complete,
     })
 }

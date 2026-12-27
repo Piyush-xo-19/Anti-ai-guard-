@@ -158,14 +158,14 @@ session changes, and alerts into text for the participant.
 | A running tool, confirmed by a rule that is approved as session evidence | A prohibited tool |
 | A running tool known only by its name, matched by any other rule, without a stable process identity, or closed again during the scan | An ambiguous tool, so an organizer has to look |
 | An installed tool that is not running | Information on a passed check |
-| A scan with a gap, or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers. A program that ended during a scan is no gap |
+| A scan that [may have missed a program](process-snapshots.md#complete-scans), or a source that fails, loses events, or cannot tell whether it lost any | Monitoring loss, also if the monitor recovers |
 | The participant stops the monitor, or its planned time is over | The end of the verification, without a flag |
 
-A check before the session passes only when the process scan is complete and no AI
-tool runs. A tool that ends during the scan is an ambiguous tool, or it is not reported
-at all, because it does not run any more. Which of the two depends on what Windows still
-tells about it. A gap in the list of installed tools blocks nothing, because that list is
-information.
+A check before the session passes only when the process scan is
+[complete](process-snapshots.md#complete-scans) and no AI tool runs. A tool that ends
+during the scan is an ambiguous tool, or it is not reported at all, because it does not
+run any more. Which of the two depends on what Windows still tells about it. A gap in the
+list of installed tools blocks nothing, because that list is information.
 
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.
@@ -182,8 +182,9 @@ Limits:
 - The scan knows tools by the [names of their programs](process-snapshots.md#known-program-names).
   A renamed program, or one that is not on that list, is missed.
 - One monitor run lasts at most an hour, and the verification ends with it.
-- Nothing is watched before the monitor starts. M5 has to start it before the
-  check, so that the two overlap.
+- Nothing is watched before the monitor starts. The participant's watch of M5 starts
+  right after the check, so what runs only in the moment between them is not seen. The
+  first scan of the watch sees what still runs.
 - If an organizer's decision cannot be saved, `sync::receive` returns an error. M5
   has to tell the participant.
 - `Signal::LeaseExpired` does not say which lease ended. M5 has to check that,
