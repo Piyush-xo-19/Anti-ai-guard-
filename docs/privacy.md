@@ -23,15 +23,15 @@ commands.
 | --- | --- |
 | The names of the running programs, in every Windows account that is signed in and of Windows itself. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
 | Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself. Where Windows refuses this, as for most programs of another account, only when it started | To tell the real tool from another program with that name |
-| With `--include-path`, in the folders in which Windows looks for programs (PATH), and in those that you name with `--bin-root` or `--npm-prefix`: whether Codex, Claude Code or OpenCode is there, and the name and version in its package description | To list installed AI tools. This is information, not an alert |
+| In the folders that you name with `--bin-root` or `--npm-prefix`, and with `--include-path` in those in which Windows looks for programs (PATH): whether Codex, Claude Code or OpenCode is there, and the name and version in its package description | To list installed AI tools. This is information, not an alert |
 | The version of Windows, whether the program runs as administrator, and Windows' own number for the time since it last started | To know what the check could see, and to tell two programs with the same number apart |
 
 ## What it keeps and sends
 
 | Where | What |
 | --- | --- |
-| The session log on the laptop, at `--log` | For each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, and the number for the last start of Windows |
-| The messages to the organizers, encrypted | The same without the last three, the installed AI tools of a passed check, the version of the tool list, and the random ID of the session |
+| The session log on the laptop, at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
+| The messages to the organizers, encrypted | The random ID of the session, the version of the tool list, and for each change: the time, the status, the cause, the AI tool, the rule and the installed AI tools of a passed check |
 | The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, and the secrets that let the laptops connect |
 | The join file | The random ID, a secret, the organizer's address and the event's certificate |
 
