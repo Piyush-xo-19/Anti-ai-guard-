@@ -117,6 +117,18 @@ pub fn run_observed(
     cancelled: &AtomicBool,
     observe: &mut dyn FnMut(Signal),
 ) -> ResultSummary {
+    run_watched(config, source, clock, cancelled, observe, &mut || {})
+}
+
+/// Like `run_observed`, and calls `watching` each time a first scan is accepted.
+pub fn run_watched(
+    config: Config,
+    source: &mut impl EventSource,
+    clock: &mut impl Clock,
+    cancelled: &AtomicBool,
+    observe: &mut dyn FnMut(Signal),
+    watching: &mut dyn FnMut(),
+) -> ResultSummary {
     static RUN: AtomicU64 = AtomicU64::new(1);
     let run = RunId(RUN.fetch_add(1, Ordering::Relaxed));
     let began = clock.now();
@@ -199,6 +211,9 @@ pub fn run_observed(
                 next_rescan = Some(captured_at.saturating_add(config.rescan));
                 let event = match snapshot {
                     Ok(()) => {
+                        if watching_since.is_none() {
+                            watching();
+                        }
                         watching_since.get_or_insert(captured_at);
                         RuntimeEvent::BaselineComplete
                     }

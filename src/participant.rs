@@ -4,15 +4,13 @@
 
 use crate::alert::participant_text;
 use crate::audit::AuditedSession;
-use crate::runtime::session::{run_observed, Config, RealtimeClock, ResultSummary};
+use crate::runtime::session::{run_watched, Config, RealtimeClock, ResultSummary};
 use crate::runtime::source::EventSource;
-use crate::runtime::{Loss, ProcessEvent, SourceError};
-use crate::scan::ScanResult;
 use crate::session::{Outcome, Signal};
 use crate::sync::{message, receive, SyncError};
 use crate::watch;
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -74,17 +72,28 @@ pub fn run(
             };
             keep(session, news, link);
         });
-        let scanned = notice.clone();
+        let mut first_scan = Some(notice.clone());
         let mut observe = move |signal| {
             if record(&mut session.lock().unwrap(), signal, &mut say) {
                 let _ = notice.try_send(());
             }
         };
         let mut clock = RealtimeClock::default();
-        let mut watched = Watched { source, scanned };
-        let summary = run_observed(config, &mut watched, &mut clock, cancelled, &mut observe);
+        let mut watching = move || {
+            if let Some(first) = first_scan.take() {
+                let _ = first.try_send(());
+            }
+        };
+        let summary = run_watched(
+            config,
+            source,
+            &mut clock,
+            cancelled,
+            &mut observe,
+            &mut watching,
+        );
         // Closing its channels ends the other threads.
-        drop(watched);
+        drop(watching);
         drop(observe);
         summary
     })
@@ -94,7 +103,7 @@ pub fn run(
 fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link) {
     let mut reachable = true;
     let mut wait = Duration::ZERO;
-    // Nothing goes out before the watch has scanned once or has something to report, so that
+    // Nothing goes out before a first scan is accepted or there is something to report, so that
     // no grant can reach a laptop that is not watched yet.
     let _ = news.recv();
     // The organizers hear about anything new at once.
@@ -114,40 +123,6 @@ fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link
         tries -= i32::from(!more);
     }
     (link.tell)(UNSENT);
-}
-
-/// The event source, which also says when a scan of the watch is through.
-struct Watched<'a, S> {
-    source: &'a mut S,
-    scanned: SyncSender<()>,
-}
-
-impl<S: EventSource> EventSource for Watched<'_, S> {
-    fn start(&mut self) -> Result<(), SourceError> {
-        self.source.start()
-    }
-    fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
-        self.source.poll(wait)
-    }
-    fn take_signals(&mut self) -> Vec<Signal> {
-        self.source.take_signals()
-    }
-    fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
-        let scanned = self.source.snapshot(cancelled);
-        if scanned.is_ok() {
-            let _ = self.scanned.try_send(());
-        }
-        scanned
-    }
-    fn take_scan(&mut self) -> Option<ScanResult> {
-        self.source.take_scan()
-    }
-    fn stop(&mut self) -> Result<(), SourceError> {
-        self.source.stop()
-    }
-    fn transport_loss(&self) -> Option<Loss> {
-        self.source.transport_loss()
-    }
 }
 
 /// Saves one finding, tells the participant what they need to know, and says whether the
