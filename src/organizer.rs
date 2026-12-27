@@ -246,6 +246,13 @@ impl Organizer {
             .ok_or(OrganizerError::Rejected)
     }
 
+    /// Takes back an enrollment that no laptop can use.
+    pub(crate) fn withdraw(&mut self, session_id: &str) -> Result<(), OrganizerError> {
+        self.db
+            .execute("DELETE FROM session WHERE id = ?1", [session_id])?;
+        Ok(())
+    }
+
     /// Whether `token` is the one in this participant's join file.
     pub fn knows(&self, session_id: &str, token: &str) -> Result<bool, OrganizerError> {
         let stored: Option<String> = self

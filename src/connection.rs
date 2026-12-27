@@ -80,19 +80,29 @@ impl Join {
 /// the new participant's ID.
 pub fn enroll(organizer: &mut Organizer, address: SocketAddr, out: &Path) -> io::Result<String> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(out)?;
-    let written = (|| {
-        let id = format!("laptop-{}", &crate::screen::new_key()?[..8]);
-        let (certificate, _) = organizer.identity().map_err(invalid)?;
-        let token = organizer.enroll(&id).map_err(invalid)?;
-        let join = Join::new(address, id.clone(), token, &certificate);
-        serde_json::to_writer_pretty(&mut file, &join)?;
-        io::Result::Ok(id)
-    })();
+    let written = enroll_into(organizer, address, &mut file);
     if written.is_err() {
         drop(file);
         let _ = std::fs::remove_file(out);
     }
     written
+}
+
+/// A participant whose join file could not be written is not enrolled.
+fn enroll_into(
+    organizer: &mut Organizer,
+    address: SocketAddr,
+    file: &mut impl Write,
+) -> io::Result<String> {
+    let id = format!("laptop-{}", &crate::screen::new_key()?[..8]);
+    let (certificate, _) = organizer.identity().map_err(invalid)?;
+    let token = organizer.enroll(&id).map_err(invalid)?;
+    let join = Join::new(address, id.clone(), token, &certificate);
+    if let Err(error) = serde_json::to_writer_pretty(file, &join) {
+        organizer.withdraw(&id).map_err(invalid)?;
+        return Err(error.into());
+    }
+    Ok(id)
 }
 
 /// A new certificate and private key for one event, both DER.
@@ -302,6 +312,27 @@ fn connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_join_file_that_cannot_be_written_enrolls_nobody() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let path = std::env::temp_dir().join(format!("guard-enroll-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut organizer = Organizer::create(&path).unwrap();
+        let address = "127.0.0.1:8471".parse().unwrap();
+        assert!(enroll_into(&mut organizer, address, &mut Full).is_err());
+        assert!(organizer.sessions(0).unwrap().is_empty());
+        drop(organizer);
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn one_address_gets_a_quarter_of_the_places() {
