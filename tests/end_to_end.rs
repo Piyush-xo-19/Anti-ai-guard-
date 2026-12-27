@@ -15,6 +15,7 @@ use program::{free, Event, Running, PROGRAM};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
+use support::new_log;
 
 /// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
@@ -123,9 +124,11 @@ fn the_participant_command_needs_consent_and_a_join_file() {
     let run = |args: &[&str]| Command::new(PROGRAM).args(args).output().unwrap();
     let no_consent = run(&["join", "--file", "join.json", "--log", "laptop.db"]);
     assert_eq!(no_consent.status.code(), Some(2));
-    let missing = concat!(env!("CARGO_TARGET_TMPDIR"), "/no-join-file.json");
-    let log = concat!(env!("CARGO_TARGET_TMPDIR"), "/never-made.db");
-    let output = run(&["join", "--consent", "--file", missing, "--log", log]);
+    let (_folder, log) = new_log();
+    let missing = log.with_file_name("no-join-file.json");
+    let log = log.with_file_name("never-made.db");
+    let (missing, log_name) = (missing.to_str().unwrap(), log.to_str().unwrap());
+    let output = run(&["join", "--consent", "--file", missing, "--log", log_name]);
     assert_eq!(output.status.code(), Some(2));
-    assert!(!Path::new(log).exists());
+    assert!(!log.exists());
 }

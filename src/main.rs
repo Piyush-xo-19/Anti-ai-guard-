@@ -152,7 +152,8 @@ fn join(options: JoinOptions) -> ExitCode {
         say("Live monitoring needs administrator rights. Start this from an administrator terminal.");
     }
     say("Monitoring has ended.");
-    if summary.unavailable {
+    // As for `monitor`, a watch with a gap is not a complete one. Ctrl+C is no gap.
+    if summary.unavailable || summary.historical_gap {
         ExitCode::from(3)
     } else {
         ExitCode::SUCCESS

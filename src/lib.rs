@@ -128,13 +128,23 @@ impl ScanOptions {
         let folders = path.filter(|_| included).map(std::env::split_paths);
         let folders: Vec<_> = folders.into_iter().flatten().collect();
         let kind = inventory::RootKind::WindowsNpmPrefix;
+        let listed = |roots: &[inventory::InventoryRoot], kind, path: &std::path::Path| {
+            roots
+                .iter()
+                .any(|root| root.kind == kind && inventory::same_location(&root.path, path))
+        };
+        // A repeated flag names one folder, as the scan counts it, and takes no more room.
+        if included {
+            for root in std::mem::take(&mut self.roots) {
+                if !listed(&self.roots, root.kind, &root.path) {
+                    self.roots.push(root);
+                }
+            }
+        }
         for path in folders.into_iter().rev() {
-            let same = |root: &inventory::InventoryRoot| {
-                root.kind == kind && inventory::same_location(&root.path, &path)
-            };
             if self.roots.len() < inventory::MAX_ROOTS
                 && valid_cli_root(&path)
-                && !self.roots.iter().any(same)
+                && !listed(&self.roots, kind, &path)
             {
                 self.roots.push(inventory::InventoryRoot { path, kind });
             }
