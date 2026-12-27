@@ -15,6 +15,7 @@ use program::{free, Event, Running, PROGRAM};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
+use support::new_log;
 
 /// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
