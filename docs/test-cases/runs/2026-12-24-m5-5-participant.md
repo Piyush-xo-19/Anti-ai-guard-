@@ -46,3 +46,7 @@ A review then found two more. A first scan that took a minute and failed gave th
 back, so such a source was started again without end. And if the decision in the reply to
 the last message could not be saved, the organizers never heard of it. Both tests for these
 fail on the older code. The suite passed (263, six ignored).
+
+The same review also found that an organizer could verify a laptop whose watch had not yet
+scanned. Nothing is sent before that scan now. A new test fails on the older code. The suite
+passed (264, six ignored).

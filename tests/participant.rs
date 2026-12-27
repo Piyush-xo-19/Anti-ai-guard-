@@ -20,6 +20,9 @@ const NOW: u64 = 1_000_000;
 struct Source {
     findings: Arc<Mutex<Vec<Signal>>>,
     denied: bool,
+    /// Set once the first scan is through, which takes this long.
+    scanned: Arc<AtomicBool>,
+    scan_takes: Duration,
     /// Set to make the watch fail for good.
     broken: Arc<AtomicBool>,
 }
@@ -40,6 +43,8 @@ impl EventSource for Source {
         std::mem::take(&mut self.findings.lock().unwrap())
     }
     fn snapshot(&mut self, _: &AtomicBool) -> Result<(), SourceError> {
+        std::thread::sleep(self.scan_takes);
+        self.scanned.store(true, Ordering::Relaxed);
         Ok(())
     }
     fn stop(&mut self) -> Result<(), SourceError> {
@@ -308,6 +313,40 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
 
     assert!(session.failed() && session.pending().is_empty());
     assert!(organizer.sessions(NOW).unwrap()[0].log_failed);
+}
+
+#[test]
+fn nothing_is_sent_before_the_watch_has_scanned() {
+    let (_folder, path) = new_log();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut source = Source {
+        scan_takes: Duration::from_millis(300),
+        ..Source::default()
+    };
+    let scanned = source.scanned.clone();
+    let cancelled = AtomicBool::new(false);
+    let mut early = false;
+    let mut exchange = |_: &str| {
+        early |= !scanned.load(Ordering::Relaxed);
+        cancelled.store(true, Ordering::Relaxed);
+        None
+    };
+    let mut tell = |_: &str| {};
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(20),
+    };
+    let config = Config::for_event(true, 20).unwrap();
+    run(
+        &mut session,
+        passed(),
+        &mut source,
+        config,
+        link,
+        &cancelled,
+    );
+    assert!(!early, "a message went out before the watch had scanned");
 }
 
 #[test]
