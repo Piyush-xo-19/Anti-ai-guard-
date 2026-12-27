@@ -147,7 +147,7 @@ because installed tools are only information.
 
 | Situation | Result |
 | --- | --- |
-| The check passed | Recorded with the installed tools that it found, and sent once the watch has scanned for the first time, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
+| The check passed | Recorded with the installed tools that it found, and sent once the first scan of the watch is accepted, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
 | A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
 | A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
