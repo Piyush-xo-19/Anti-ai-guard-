@@ -275,6 +275,7 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
     let mut calls = 0;
     // The first message goes out at once, the second reports that the watch failed, and the
     // third follows the end of the watch. Its reply confirms all and carries a decision.
+    // Only the failure is news for the watch, so no second message can come before its end.
     let mut exchange = |message: &str| {
         calls += 1;
         let mut reply = organizer.receive(ID, message, NOW).unwrap();

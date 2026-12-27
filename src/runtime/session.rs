@@ -165,11 +165,15 @@ pub fn run_observed(
         let mut next_rescan = None;
         // When the first scan came through. The restarts come back a minute after that.
         let mut watching_since = None;
+        // Whether it had watched for a minute when the last operation began. The time that a
+        // failing one blocks is no time of watching.
+        let mut steady = false;
         while error.is_none() {
             let now = clock.now();
             if stopped(now) {
                 break;
             }
+            steady = watching_since.is_some_and(|since| now.saturating_sub(since) >= STEADY);
             if next_rescan.is_none_or(|due| now >= due) {
                 if next_rescan.is_none() {
                     phase = FailurePhase::Baseline;
@@ -283,14 +287,12 @@ pub fn run_observed(
         if stopped(clock.now()) {
             break;
         }
-        let Some((
-            failed_at,
-            SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow,
-        )) = error
+        let Some((_, SourceError::Disconnected | SourceError::Failed | SourceError::QueueOverflow)) =
+            error
         else {
             break;
         };
-        if watching_since.is_some_and(|since| failed_at.saturating_sub(since) >= STEADY) {
+        if steady {
             restarts = 0;
         }
         if restarts == config.retries {
