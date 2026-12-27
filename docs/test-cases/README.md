@@ -12,11 +12,13 @@ The [monitor case index](m3-monitor.md) covers the experimental source, lifecycl
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
+The [M6 case index](m6.md) covers the privacy checks.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-25 | [M6.1 privacy checks](runs/2026-12-25-m6-1-privacy.md) | The finished program, and the files, organizers' page and participant's lines of a full run PASS as administrator on Windows Server in CI; no desktop as administrator |
 | 2026-12-24 | [M5.5 participant command](runs/2026-12-24-m5-5-join.md) | From join to a flagged program PASS as administrator on Windows Server in CI; no desktop or second computer |
 | 2026-12-24 | [M5.2 encrypted connection](runs/2026-12-24-m5-2-connection.md) | Exchange, refusals and commands PASS on this computer's own address; no second computer |
 | 2026-12-24 | [M5.5 participant loop](runs/2026-12-24-m5-5-participant.md) | Grant, alert and lost-connection cases PASS locally, with a made-up event source |

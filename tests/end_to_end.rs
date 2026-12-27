@@ -1,12 +1,14 @@
 //! The whole product on one computer: the real program enrolls a laptop, runs the
 //! organizer and joins as a participant, who is checked, verified and then flagged for
-//! running a program that looks like a local AI runtime.
+//! running a program that looks like a local AI runtime. Then everything that was stored
+//! and shown is searched for what docs/privacy.md says is never there.
 //!
 //! Live process events need administrator rights, and a grant needs a computer on which
 //! no AI tool runs. CI has both. Elsewhere the test stops once the check has arrived.
 #![cfg(windows)]
 mod support;
 
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -18,9 +20,12 @@ use support::new_log;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
+/// In the folders of the tools that are found, and in the options of the running one.
+const PRIVATE: &str = "private-7c6";
 
-/// A started program and the lines that it prints. Stopped when the test ends.
-struct Running(Child, Receiver<String>);
+/// A started program, the lines that it prints, and those already looked at. Stopped when
+/// the test ends.
+struct Running(Child, Receiver<String>, RefCell<Vec<String>>);
 
 impl Running {
     fn start(program: impl AsRef<OsStr>, args: &[&OsStr]) -> Self {
@@ -28,29 +33,36 @@ impl Running {
     }
 
     fn spawn(command: &mut Command) -> Self {
-        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
         let (send, lines) = mpsc::channel();
-        let output = BufReader::new(child.stdout.take().unwrap());
-        std::thread::spawn(move || {
-            for line in output.lines().map_while(Result::ok) {
-                let _ = send.send(line);
-            }
-        });
-        Self(child, lines)
+        let outputs: [Box<dyn Read + Send>; 2] = [
+            Box::new(child.stdout.take().unwrap()),
+            Box::new(child.stderr.take().unwrap()),
+        ];
+        for output in outputs {
+            let send = send.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(output).lines().map_while(Result::ok) {
+                    let _ = send.send(line);
+                }
+            });
+        }
+        Self(child, lines, RefCell::default())
     }
 
     /// The first line from now on that starts so.
     fn wait_for(&self, start: &str) -> String {
-        let mut seen = Vec::new();
+        let mut seen = self.2.borrow_mut();
         let end = Instant::now() + PATIENCE;
         while let Ok(line) = self
             .1
             .recv_timeout(end.saturating_duration_since(Instant::now()))
         {
+            seen.push(line.clone());
             if line.starts_with(start) {
                 return line;
             }
-            seen.push(line);
         }
         panic!("no line starting with {start:?}; got {seen:#?}");
     }
@@ -90,6 +102,42 @@ fn field<'a>(page: &'a str, name: &str) -> &'a str {
     let start = format!("name=\"{name}\" value=\"");
     let rest = &page[page.find(&start).unwrap() + start.len()..];
     &rest[..rest.find('"').unwrap()]
+}
+
+/// Fails if a text holds the user, the computer, or the mark.
+fn assert_nothing_private(name: &str, text: &[u8]) {
+    // A name can be stored in UTF-8, or in UTF-16 from an even or an odd byte.
+    let wide = |text: &[u8]| {
+        let (pairs, _) = text.as_chunks::<2>();
+        let units: Vec<_> = pairs.iter().map(|two| u16::from_le_bytes(*two)).collect();
+        String::from_utf16_lossy(&units)
+    };
+    let narrow = String::from_utf8_lossy(text).into_owned();
+    let odd = text.get(1..).unwrap_or_default();
+    let readings = [narrow, wide(text), wide(odd)].map(|text| text.to_lowercase());
+    let person = ["USERNAME", "COMPUTERNAME"].map(|name| std::env::var(name).ok());
+    for private in person.into_iter().flatten().chain([PRIVATE.into()]) {
+        let private = private.to_lowercase();
+        let found = readings.iter().any(|text| text.contains(&private));
+        assert!(!found, "{private} is in {name}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "is in the text")]
+fn a_mark_is_found_in_wide_letters_at_an_odd_place() {
+    let wide = PRIVATE.to_uppercase();
+    let wide = wide.encode_utf16().flat_map(u16::to_le_bytes);
+    let text: Vec<u8> = std::iter::once(b'x').chain(wide).collect();
+    assert_nothing_private("the text", &text);
+}
+
+/// `logman` fails when any trace ends while it lists them, so this asks again.
+fn traces() -> String {
+    let list = || Command::new("logman").args(["query", "-ets"]).output();
+    let mut lists = std::iter::repeat_with(|| list().unwrap()).take(20);
+    let list = lists.find(|list| list.status.success());
+    String::from_utf8_lossy(&list.expect("logman fails").stdout).into_owned()
 }
 
 #[test]
@@ -132,7 +180,7 @@ fn a_participant_is_checked_verified_and_flagged() {
     let address = organizer.wait_for("Organizer screen:");
     let key = address.split("?key=").nth(1).unwrap();
     // A tool that is installed but does not run, and an entry that cannot be searched.
-    let tools = folder.join("tools");
+    let tools = folder.join(format!("{PRIVATE}-tools"));
     std::fs::create_dir(&tools).unwrap();
     std::fs::write(tools.join("claude.cmd"), "").unwrap();
     let path = std::env::join_paths([Path::new("not-absolute"), &tools]).unwrap();
@@ -148,9 +196,22 @@ fn a_participant_is_checked_verified_and_flagged() {
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = page(screen, key, &["<td>"]);
+    let search = |page: &str| {
+        assert_nothing_private("the page", page.as_bytes());
+        for line in participant.2.borrow().iter() {
+            assert_nothing_private("a line for the participant", line.as_bytes());
+        }
+        for name in ["join.json", "laptop.db", "event.db"] {
+            assert_nothing_private(name, &std::fs::read(file(name)).unwrap());
+        }
+    };
     if std::env::var_os("CI").is_none() {
+        // No line is waited for after this, so all that have come can be taken.
+        participant.2.borrow_mut().extend(participant.1.try_iter());
+        search(&arrived);
         return;
     }
+    search(&arrived);
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
     assert!(arrived.contains("Installed: claude-code"));
@@ -166,27 +227,35 @@ fn a_participant_is_checked_verified_and_flagged() {
     );
     assert!(http(screen, request).starts_with("HTTP/1.1 303"));
     participant.wait_for("An organizer verified your session.");
+    assert!(traces().contains("Anti-AI Guard"));
 
     // A harmless program under the name of a local AI runtime: a second copy of this
     // product, serving an empty event of its own.
-    let fixture = Path::new(folder).join("ollama.exe");
+    let private = Path::new(folder).join(PRIVATE);
+    std::fs::create_dir(&private).unwrap();
+    let fixture = private.join("ollama.exe");
     std::fs::copy(PROGRAM, &fixture).unwrap();
     let port = free().port().to_string();
-    let ollama = Running::start(
+    let mut ollama = Running::start(
         &fixture,
         &[
             text("organizer"),
             text("--new"),
             text("--database"),
-            &file("other.db"),
+            private.join("other.db").as_os_str(),
             text("--port"),
             text(&port),
         ],
     );
     participant.wait_for("A program that looks like ollama is running.");
-    page(screen, key, &["Action required", "Open a review", "ollama"]);
-    drop(ollama);
+    let flagged = page(screen, key, &["Action required", "Open a review", "ollama"]);
     participant.wait_for("Monitoring has ended.");
+    // Whatever it still prints as it ends.
+    participant.2.borrow_mut().extend(participant.1.iter());
+    search(&flagged);
+    // It left the program alone, and nothing of its own behind.
+    assert!(ollama.0.try_wait().unwrap().is_none());
+    assert!(!traces().contains("Anti-AI Guard"));
 }
 
 #[test]
