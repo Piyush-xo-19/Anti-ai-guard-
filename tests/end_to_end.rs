@@ -71,7 +71,6 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     let arrived = event.page(&["<td>"]);
     let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
-        while participant.next_line(Duration::ZERO).is_some() {}
         for line in participant.seen.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
         }
@@ -79,10 +78,13 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
             assert_nothing_private(name, &std::fs::read(event.file(name)).unwrap());
         }
     };
-    search(&arrived, &participant);
     if std::env::var_os("CI").is_none() {
+        // No line is waited for after this, so all that have come can be taken.
+        while participant.next_line(Duration::ZERO).is_some() {}
+        search(&arrived, &participant);
         return;
     }
+    search(&arrived, &participant);
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
     assert!(arrived.contains("Installed: claude-code"));
@@ -135,6 +137,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     again.wait_for("You stopped monitoring.");
     again.wait_for("Monitoring has ended.");
     let stopped = event.page(&["Participant stopped"]);
+    while again.next_line(Duration::from_secs(60)).is_some() {}
     search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
 }
