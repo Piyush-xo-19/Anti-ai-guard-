@@ -1,6 +1,6 @@
 //! The participant's side of one event: report the check, then watch the laptop and keep
 //! the organizers informed until the run ends or the participant stops. The caller
-//! supplies the connection. No command uses this module yet.
+//! supplies the connection.
 
 use crate::alert::participant_text;
 use crate::audit::AuditedSession;

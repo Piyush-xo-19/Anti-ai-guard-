@@ -1,5 +1,5 @@
 //! What the participant is told about a saved change. The organizers get the change
-//! itself through the outbox. Nothing here shows or sends anything yet.
+//! itself through the outbox. Nothing here shows or sends anything.
 
 use crate::session::{Cause, OrganizerDecision, SessionStatus, Signal, Transition};
 

@@ -1,5 +1,5 @@
 //! Connects scans and the monitor to one session: findings become saved changes, and
-//! alerts become text for the participant. Nothing in the CLI uses this module yet.
+//! alerts become text for the participant.
 
 use crate::alert::participant_text;
 use crate::audit::{AuditError, AuditedSession};

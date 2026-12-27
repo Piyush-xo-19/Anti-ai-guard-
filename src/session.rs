@@ -1,7 +1,7 @@
 //! Pure competition-session state. No I/O, clocks, alerts or process control.
 //!
-//! The caller classifies evidence and authenticates organizers. Nothing in the
-//! CLI uses this module yet, and diagnostic reports still issue no eligibility.
+//! The caller classifies evidence and authenticates organizers. Diagnostic reports
+//! still issue no eligibility.
 
 use crate::model::ProcessInstance;
 

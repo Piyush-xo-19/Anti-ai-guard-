@@ -37,6 +37,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs N [--rescan-secs N] [--retries N] [--json]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
+       anti-ai-guard join --consent --file FILE --log PATH [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
 
 Options:
   -h, --help       Show this help
@@ -56,6 +57,10 @@ Organizer shows one event's participants on a page that only this computer can o
 --new starts the event's database; without it the database must exist.
 --listen also takes the laptops' encrypted messages on this computer's network address.
 Enroll adds one participant and writes the join file for their laptop.
+Join checks this laptop, watches its programs live and reports to the organizer until
+the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights, and the
+same --log file continues a session that stopped. Its --include-path skips PATH entries
+that cannot be searched.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
@@ -67,6 +72,15 @@ pub enum Command {
     Monitor(MonitorOptions),
     Organizer(OrganizerOptions),
     Enroll(EnrollOptions),
+    Join(JoinOptions),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct JoinOptions {
+    /// The check before monitoring: processes, and any installation places given.
+    pub scan: ScanOptions,
+    pub file: std::path::PathBuf,
+    pub log: std::path::PathBuf,
+    pub seconds: u64,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct EnrollOptions {
@@ -102,6 +116,40 @@ pub struct ScanOptions {
     pub processes: bool,
     pub format: OutputFormat,
     pub(crate) consent: bool,
+}
+impl ScanOptions {
+    /// Replaces `--include-path` by the folders of PATH that can be searched. For someone who
+    /// joins an event the installed tools are only information, so no entry may stop them.
+    /// shortcut: of a long PATH only the last folders count, up to the limit of every scan.
+    /// Those of Windows itself come first.
+    pub fn with_usable_path(mut self, path: Option<&OsStr>) -> Self {
+        let included = std::mem::take(&mut self.include_path);
+        let folders = path.filter(|_| included).map(std::env::split_paths);
+        let folders: Vec<_> = folders.into_iter().flatten().collect();
+        let kind = inventory::RootKind::WindowsNpmPrefix;
+        let listed = |roots: &[inventory::InventoryRoot], kind, path: &std::path::Path| {
+            roots
+                .iter()
+                .any(|root| root.kind == kind && inventory::same_location(&root.path, path))
+        };
+        // A repeated flag names one folder, as the scan counts it, and takes no more room.
+        if included {
+            for root in std::mem::take(&mut self.roots) {
+                if !listed(&self.roots, root.kind, &root.path) {
+                    self.roots.push(root);
+                }
+            }
+        }
+        for path in folders.into_iter().rev() {
+            if self.roots.len() < inventory::MAX_ROOTS
+                && valid_cli_root(&path)
+                && !listed(&self.roots, kind, &path)
+            {
+                self.roots.push(inventory::InventoryRoot { path, kind });
+            }
+        }
+        self
+    }
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct InventoryOptions {
@@ -323,6 +371,59 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     }))
 }
 
+fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut file, mut log, mut seconds) = (None, None, None);
+    let (mut consent, mut include_path, mut roots) = (false, false, Vec::new());
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--consent" && !consent {
+            consent = true;
+        } else if arg == "--include-path" && !include_path {
+            include_path = true;
+        } else if arg == "--bin-root" || arg == "--npm-prefix" {
+            roots.push(inventory::InventoryRoot {
+                path: path(args.next())?,
+                kind: if arg == "--bin-root" {
+                    inventory::RootKind::BinDirectory
+                } else {
+                    inventory::RootKind::WindowsNpmPrefix
+                },
+            });
+        } else if arg == "--file" && file.is_none() {
+            file = Some(path(args.next())?);
+        } else if arg == "--log" && log.is_none() {
+            log = Some(path(args.next())?);
+        } else if arg == "--duration-secs" && seconds.is_none() {
+            let number = args.next().and_then(|s| s.to_str()?.parse::<u64>().ok());
+            seconds = Some(
+                number
+                    .filter(|number| (1..=86_400).contains(number))
+                    .ok_or(ArgumentError::Unsupported)?,
+            );
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    if !consent {
+        return Err(ArgumentError::Unsupported);
+    }
+    Ok(Command::Join(JoinOptions {
+        scan: ScanOptions {
+            roots,
+            include_path,
+            processes: true,
+            format: OutputFormat::Text,
+            consent,
+        },
+        file: file.ok_or(ArgumentError::Unsupported)?,
+        log: log.ok_or(ArgumentError::Unsupported)?,
+        seconds: seconds.unwrap_or(8 * 3600),
+    }))
+}
+
 /// Bounded argument parsing; raw input never enters error messages.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgumentError> {
     let bounded: Vec<_> = args.into_iter().take(132).collect();
@@ -341,6 +442,9 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     }
     if first == "enroll" {
         return parse_enroll(args.collect());
+    }
+    if first == "join" {
+        return parse_join(args.collect());
     }
     if first == "inventory" || first == "processes" || first == "scan" {
         let rest: Vec<_> = args.collect();

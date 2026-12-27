@@ -2,9 +2,9 @@
 
 Updated: 2026-12-24 (Asia/Calcutta)
 State: M5.1 (the organizers' store), M5.2 (enrollment and the encrypted connection),
-M5.3 (the organizers' screen), M5.4 (live events) and the participant's watch loop of
-M5.5 are implemented. There is no command for a participant yet, so no laptop can take
-part.
+M5.3 (the organizers' screen), M5.4 (live events) and M5.5 (the participant's command)
+are implemented. No run with two computers has happened yet; its
+[steps](test-cases/m5.md#m5-on-two-computers) are written.
 
 [Status](../PROJECT_STATUS.md) | [Sync contract](sync-contract-v1.md) | [M4 plan](m4-plan.md) | [Decision](decisions.md#m5-starts-with-live-events-and-two-computers-2026-12-24)
 
@@ -32,7 +32,7 @@ A full test from start to end is possible only after M5.5.
 | M5.2 | Enrollment and encrypted connection | **Implemented.** One join file for each participant; an organizer command that listens and an agent client; wrong or missing credentials are refused |
 | M5.3 | Organizer screen | **Implemented.** A page that only the organizer's computer can open: participants, alerts, changes and the fitting decisions. Built before M5.2 |
 | M5.4 | Live events that report their own losses | **Implemented.** An ETW source whose lost events are counted, tested as administrator in CI. Built before M5.2 |
-| M5.5 | Participant command | **Partly implemented.** Check, watch, send and show alerts, from start to end on two computers. The loop exists as a library; the command and the run need M5.2 |
+| M5.5 | Participant command | **Implemented.** Check, watch, send and show alerts. The run from start to end on two computers has not happened |
 
 ## M5.1 rules
 
@@ -137,12 +137,17 @@ trace; not every kind of tampering is noticed.
 
 ## M5.5 rules
 
-The participant's loop in `src/participant.rs`. It uses the check of
-`watch::preflight`, the live events of M5.4 and a connection that the caller supplies.
+`join --consent --file FILE --log PATH` is the participant's command, and it needs
+administrator rights. Its loop is `src/participant.rs`, with the check of
+`watch::preflight`, the live events of M5.4 and the connection of M5.2. The check covers
+the running programs, and the installation places given with `--bin-root`,
+`--npm-prefix` or `--include-path`. The last one means the folders in PATH, at most the
+last 32. An entry that cannot be searched is skipped and stops nobody from joining,
+because installed tools are only information.
 
 | Situation | Result |
 | --- | --- |
-| The check passed | Recorded, and sent once the first scan of the watch is accepted, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
+| The check passed | Recorded with the installed tools that it found, and sent once the first scan of the watch is accepted, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
 | A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
 | A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
@@ -153,12 +158,12 @@ The participant's loop in `src/participant.rs`. It uses the check of
 | A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
 | The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well |
 
-One run lasts up to 24 hours, with a process scan every 10 seconds. A failed event
-source is started again up to three times in a row. One that then works for a minute after
-its first scan gets all three back, so failures that are hours apart do not end the watch.
-Every gap is reported.
-The connection runs beside the watch, so a slow network delays neither the watch nor an
-alert on the laptop.
+One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
+Ctrl+C. Starting it again with the same `--log` continues the session, and the restart
+is reported. It scans the processes every 10 seconds. A failed event source is started
+again up to three times in a row. One that then works for a minute after its first scan gets all three back, so
+failures that are hours apart do not end the watch. Every gap is reported, and `join` then ends with exit code 3. The connection
+runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 
 ## Still open
 

@@ -1,7 +1,7 @@
 //! The text messages between one agent and the organizers. Nothing here sends or
 //! receives: the caller needs an authenticated connection to them.
 //!
-//! The contract is docs/sync-contract-v1.md. Nothing in the CLI uses it yet.
+//! The contract is docs/sync-contract-v1.md.
 
 use crate::audit::{cause_name, evidence, installed, status_name, AuditError, AuditedSession};
 use crate::session::{OrganizerDecision, Outcome};
