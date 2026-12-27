@@ -572,6 +572,26 @@ fn late_or_cancelled_rescan_preserves_last_accepted_report() {
 }
 
 #[test]
+fn only_an_accepted_first_scan_says_that_the_watch_looks() {
+    // Instances found, and how long the first scan takes.
+    for (instances, takes, looks) in [(1, 0, 1), (513, 0, 0), (1, 600, 0)] {
+        let (mut source, mut clock, cancel) = setup();
+        source.snapshot_instances = instances;
+        source.snapshot_delays = VecDeque::from([Duration::from_secs(takes)]);
+        let mut said = 0;
+        session::run_watched(
+            config(3, 0),
+            &mut source,
+            &mut clock,
+            &cancel,
+            &mut |_| {},
+            &mut || said += 1,
+        );
+        assert_eq!(said, looks, "{instances} instances, {takes} seconds");
+    }
+}
+
+#[test]
 fn rejected_baseline_ends_generation_without_polling_or_rescanning() {
     for retries in [0, 1] {
         let (mut source, mut clock, cancel) = setup();
