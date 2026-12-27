@@ -76,7 +76,8 @@ fn joining_searches_the_folders_of_path_that_it_can() {
     let odd = [root(40), root(0), "not-absolute".into(), String::new()];
     let folders = (1..=40).map(root).chain(odd);
     let path = std::env::join_paths(folders).unwrap();
-    let given = || options([(root(0), "--npm-prefix")]);
+    // A flag given again and again takes the room of one folder.
+    let given = || options((0..32).map(|_| (root(0), "--npm-prefix")));
     let mut joining = given();
     joining.include_path = true;
     let usable = joining.with_usable_path(Some(&path));
