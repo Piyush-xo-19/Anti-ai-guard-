@@ -18,7 +18,7 @@ cargo test --locked --offline --test processes live_events
 | M3.5-RESCAN | Later snapshots preserve original baseline provenance and remain bounded and atomic. |
 | M3.6-RECOVERY | Disconnect retries in a new generation with a fresh baseline, while historical gap stays set. |
 | M3.6-EXHAUST | Retry exhaustion stays incomplete. Failed cleanup prevents another source attachment. |
-| M3.6-STEADY | A source that fails again and again gets all its retries back whenever it worked for a minute after its first scan in between, and not after 59 seconds. A first scan that takes a minute and fails gives none back. Without retries it is never started again. |
+| M3.6-STEADY | A source that fails again and again gets all its retries back whenever it worked for a minute after its first scan in between, and not after 59 seconds. A scan that takes a minute and then fails, the first or a later one, gives none back. Without retries it is never started again. |
 | M3.6-OVERFLOW | Transport overflow remains typed loss and unknown source loss visibility remains distinct. |
 | M3.7-PRIVACY | Runtime text/JSON omit synthetic raw identity and preserve NotIssued eligibility. |
 | M3.7-CLI | Explicit consent, process scope, experimental source and bounded duration are required. Invalid values stay out of errors. |
