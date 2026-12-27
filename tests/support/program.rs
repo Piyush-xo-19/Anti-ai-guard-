@@ -8,7 +8,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
@@ -72,6 +72,18 @@ impl Running {
             }
         }
         panic!("no line starting with {start:?}; got {:#?}", self.seen);
+    }
+
+    /// Takes the rest of what it prints, until it has ended.
+    #[allow(dead_code)] // the measurements never read to the end
+    pub fn read_to_end(&self) {
+        loop {
+            match self.lines.recv_timeout(PATIENCE) {
+                Ok((_, line)) => self.seen.borrow_mut().push(line),
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("it has not ended"),
+            }
+        }
     }
 
     /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a

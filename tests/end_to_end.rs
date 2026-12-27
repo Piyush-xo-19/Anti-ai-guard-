@@ -122,7 +122,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.stop();
     participant.wait_for("Monitoring has ended.");
     // Whatever it still prints as it ends.
-    while participant.next_line(Duration::from_secs(60)).is_some() {}
+    participant.read_to_end();
     search(&flagged, &participant);
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.child.try_wait().unwrap().is_none());
@@ -137,7 +137,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     again.wait_for("You stopped monitoring.");
     again.wait_for("Monitoring has ended.");
     let stopped = event.page(&["Participant stopped"]);
-    while again.next_line(Duration::from_secs(60)).is_some() {}
+    again.read_to_end();
     search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
 }
