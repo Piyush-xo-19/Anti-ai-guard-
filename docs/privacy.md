@@ -15,7 +15,8 @@ commands.
   browser, or what a program was started with.
 - It closes, blocks and changes nothing.
 - You can stop it at any time with Ctrl+C or by closing its window. That ends your
-  verification and nothing else.
+  verification and nothing else. Ctrl+C is safer: after the window is closed, Windows
+  allows only a few seconds to send the rest.
 
 ## What it reads on the laptop
 
