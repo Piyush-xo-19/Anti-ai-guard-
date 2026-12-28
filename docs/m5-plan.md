@@ -159,10 +159,11 @@ because installed tools are only information.
 | The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well. If a save fails during the run, `join` ends with exit code 3 |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
-Ctrl+C. Starting it again with the same `--log` continues the session, and the restart
-is reported. It scans the processes every 10 seconds. A failed event source is started
-again up to three times in a row. One that then works for a minute after its first scan gets all three back, so
-failures that are hours apart do not end the watch. Every gap is reported, and `join` then ends with exit code 3. The connection
+Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
+seconds to send the rest. Starting it again with the same `--log` continues the session,
+and the restart is reported. It scans the processes every 10 seconds. A failed event source
+is started again up to three times in a row. One that then works for a minute after its first scan gets all three
+back, so failures that are hours apart do not end the watch. Every gap is reported, and `join` then ends with exit code 3. The connection
 runs beside the watch, so a slow network delays neither the watch nor an alert on the laptop.
 
 ## Still open

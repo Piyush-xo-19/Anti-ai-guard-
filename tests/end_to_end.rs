@@ -1,7 +1,8 @@
 //! The whole product on one computer: the real program enrolls a laptop, runs the
 //! organizer and joins as a participant, who is checked, verified and then flagged for
-//! running a program that looks like a local AI runtime. Then everything that was stored
-//! and shown is searched for what docs/privacy.md says is never there.
+//! running a program that looks like a local AI runtime. The organizer settles it as
+//! docs/guide-organizer.md says. Then everything that was stored and shown is searched for
+//! what docs/privacy.md says is never there.
 //!
 //! Live process events need administrator rights, and a grant needs a computer on which
 //! no AI tool runs. CI has both. Elsewhere the test stops once the check has arrived.
@@ -12,9 +13,10 @@ use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use support::new_log;
 
@@ -22,6 +24,11 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
 /// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
+}
 
 /// A started program, the lines that it prints, and those already looked at. Stopped when
 /// the test ends.
@@ -33,8 +40,13 @@ impl Running {
     }
 
     fn spawn(command: &mut Command) -> Self {
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = command.spawn().unwrap();
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            // A group of its own, so that `stop` reaches nothing else.
+            .creation_flags(0x200)
+            .spawn()
+            .unwrap();
         let (send, lines) = mpsc::channel();
         let outputs: [Box<dyn Read + Send>; 2] = [
             Box::new(child.stdout.take().unwrap()),
@@ -65,6 +77,24 @@ impl Running {
             }
         }
         panic!("no line starting with {start:?}; got {seen:#?}");
+    }
+
+    /// Takes the rest of what it prints, until it has ended.
+    fn read_to_end(&self) {
+        loop {
+            match self.1.recv_timeout(PATIENCE) {
+                Ok(line) => self.2.borrow_mut().push(line),
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("it has not ended"),
+            }
+        }
+    }
+
+    /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a
+    /// single group.
+    fn stop(&self) {
+        // SAFETY: plain numbers. The group is the program that was started here.
+        assert_ne!(unsafe { GenerateConsoleCtrlEvent(1, self.0.id()) }, 0);
     }
 }
 
@@ -141,7 +171,7 @@ fn traces() -> String {
 }
 
 #[test]
-fn a_participant_is_checked_verified_and_flagged() {
+fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     let (_folder, log) = new_log();
     let folder = log.parent().unwrap();
     let file = |name: &str| folder.join(name).into_os_string();
@@ -184,19 +214,21 @@ fn a_participant_is_checked_verified_and_flagged() {
     std::fs::create_dir(&tools).unwrap();
     std::fs::write(tools.join("claude.cmd"), "").unwrap();
     let path = std::env::join_paths([Path::new("not-absolute"), &tools]).unwrap();
-    let participant = Running::spawn(
-        Command::new(PROGRAM)
-            .args(["join", "--consent", "--include-path", "--file"])
-            .arg(&join_file)
-            .arg("--log")
-            .arg(file("laptop.db"))
-            .args(["--duration-secs", "30"])
-            .env("PATH", path),
-    );
+    let join = || {
+        Running::spawn(
+            Command::new(PROGRAM)
+                .args(["join", "--consent", "--include-path", "--file"])
+                .arg(&join_file)
+                .arg("--log")
+                .arg(file("laptop.db"))
+                .env("PATH", &path),
+        )
+    };
+    let participant = join();
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = page(screen, key, &["<td>"]);
-    let search = |page: &str| {
+    let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
         for line in participant.2.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
@@ -208,24 +240,27 @@ fn a_participant_is_checked_verified_and_flagged() {
     if std::env::var_os("CI").is_none() {
         // No line is waited for after this, so all that have come can be taken.
         participant.2.borrow_mut().extend(participant.1.try_iter());
-        search(&arrived);
+        search(&arrived, &participant);
         return;
     }
-    search(&arrived);
+    search(&arrived, &participant);
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
     assert!(arrived.contains("Installed: claude-code"));
-    let ready = page(screen, key, &["value=\"GrantVerification\""]);
-    let body = format!(
-        "key={key}&session={}&seen={}&decision=GrantVerification",
-        field(&ready, "session"),
-        field(&ready, "seen")
-    );
-    let request = format!(
-        "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{screen}\r\nContent-Length: {}\r\n\r\n{body}",
-        body.len()
-    );
-    assert!(http(screen, request).starts_with("HTTP/1.1 303"));
+    let decide = |decision: &str| {
+        let offered = page(screen, key, &[&format!("value=\"{decision}\"")]);
+        let body = format!(
+            "key={key}&session={}&seen={}&decision={decision}",
+            field(&offered, "session"),
+            field(&offered, "seen")
+        );
+        let request = format!(
+            "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{screen}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert!(http(screen, request).starts_with("HTTP/1.1 303"));
+    };
+    decide("GrantVerification");
     participant.wait_for("An organizer verified your session.");
     assert!(traces().contains("Anti-AI Guard"));
 
@@ -249,12 +284,31 @@ fn a_participant_is_checked_verified_and_flagged() {
     );
     participant.wait_for("A program that looks like ollama is running.");
     let flagged = page(screen, key, &["Action required", "Open a review", "ollama"]);
+    search(&flagged, &participant);
+    decide("OpenReview");
+    participant.wait_for("An organizer is reviewing your session.");
+    decide("Reinstate");
+    participant.wait_for("An organizer closed the review.");
+    participant.stop();
     participant.wait_for("Monitoring has ended.");
     // Whatever it still prints as it ends.
-    participant.2.borrow_mut().extend(participant.1.iter());
-    search(&flagged);
+    participant.read_to_end();
+    search(&flagged, &participant);
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.0.try_wait().unwrap().is_none());
+    assert!(!traces().contains("Anti-AI Guard"));
+    drop(ollama);
+
+    let again = join();
+    again.wait_for("The check passed.");
+    decide("GrantVerification");
+    again.wait_for("An organizer verified your session.");
+    again.stop();
+    again.wait_for("You stopped monitoring.");
+    again.wait_for("Monitoring has ended.");
+    let stopped = page(screen, key, &["Participant stopped"]);
+    again.read_to_end();
+    search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
 }
 
