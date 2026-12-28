@@ -25,9 +25,9 @@ So you still need people in the room.
 - A network on which the laptops can reach that computer. Many guest networks prevent
   this.
 - An address for that computer that stays the same. It is written into every join file.
-- The folder with `anti-ai-guard.exe`. If you take the zip from a test run on GitHub, take
-  a run of the `main` branch. Other runs build changes that nobody has approved yet, and
-  participants run the program as administrator.
+- The folder with `anti-ai-guard.exe`, from the zip of a test run of the `main` branch on
+  GitHub. Other builds hold changes that nobody has approved yet, and participants run the
+  program as administrator.
 
 ## Before the day
 
@@ -104,7 +104,11 @@ Always go on with the same `event.db`. An older copy misses later reports and de
 
 ## Afterwards
 
-Stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
+Keep your organizer running until every participant has ended the program. Let them delete
+their folder only after it ended without saying that part of their record has not reached
+you: until then, that folder holds the only copy of what is missing.
+
+Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
 the join files. Keep it as long as someone can question a result. Then delete it, the
 join files and your list of names.
 
