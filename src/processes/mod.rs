@@ -2,6 +2,8 @@
 //! artifact identity pilot. Never reads command lines, environment, memory, modules or
 //! terminal contents; never controls processes.
 mod windows;
+#[cfg(windows)]
+pub(crate) use windows::listed_name;
 
 use crate::{inventory, model::*};
 use std::ffi::{OsStr, OsString};

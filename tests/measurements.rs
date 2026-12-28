@@ -203,7 +203,7 @@ fn the_participant_program_is_quick_exact_and_small() {
     let folder = Path::new(&folder);
     std::fs::create_dir(folder).unwrap();
     let (mut delays, mut shown) = (Vec::new(), Duration::ZERO);
-    // Only the first round is of a verified session: a review ends the verification.
+    // Only the start of a run is of a verified session: the first alert ends the verification.
     for round in 0..ROUNDS {
         let all = Instant::now();
         let running = AI.map(|(tool, names)| {

@@ -120,13 +120,17 @@ mod windows {
             let _ = context.loss.set(Loss::TransportFailed);
             return;
         };
-        // A start without a program path could be anything. shortcut: in another Windows
-        // session it is not a loss, because Windows may start such programs there by itself.
-        // The next scan sees it if it still runs.
-        if kind == 0 || (kind == 1 && image.is_empty() && session == context.session) {
+        // A start without a program path could be anything. In other Windows sessions, Windows
+        // itself starts programs that have no file. Its list of programs has their names.
+        let unnamed = kind == 1 && image.is_empty();
+        let listed = (unnamed && session != context.session)
+            .then(|| crate::processes::listed_name(pid, created))
+            .flatten();
+        if kind == 0 || (unnamed && listed.is_none()) {
             let _ = context.loss.set(Loss::InvalidMetadata);
             return;
         }
+        let image = listed.as_deref().unwrap_or(image);
         let Some((kind, tool)) = watched.read(kind == 1, pid, created, image) else {
             return;
         };
