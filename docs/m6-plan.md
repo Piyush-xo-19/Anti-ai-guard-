@@ -57,16 +57,16 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 | --- | --- | --- | --- |
 | Missed programs | Each run starts 60 stand-ins, twelve at once: harmless programs under the [24 known names](process-snapshots.md#known-program-names) | At least 95% noticed | 240 started, none missed |
 | From start to alert | The same starts, until the participant's window shows the alert | 5 seconds | Usually 2.1 s, slowest 3.1 s |
-| From start to the organizers' page | All twelve of a round | 5 seconds | Slowest 3.2 s. A browser loads the page every 5 seconds, which can come on top |
+| From start to the organizers' page | All twelve of a round | 5 seconds | Slowest 3.2 s, measured with a check that the rows of an earlier round could also satisfy. Since 2026-12-29 every round waits for rows of its own and fails above 5 seconds. A browser loads the page every 5 seconds, which can come on top |
 | False alerts | Each run starts at least 149 ordinary programs, here 189: Git, Node, npm, Python, compilers, PowerShell and others | Less than 2% | 756 started, none caused an alert |
 | Processor time | Both programs over the whole run | 2% of one processor | Participant at most 0.4%, organizer at most 0.3% |
 | Memory | The most that each program used | 50 MB | Participant 8 MB, organizer 7 MB |
 | The check at the start | From the `join` command until it has passed | None | At most 0.1 s. Since 2026-12-26 it also searches PATH: on a Windows 11 laptop it then usually took 0.05 s, and 0.2 s the first time |
 | Files | Their size before and after | Ordinary work adds nothing | Nothing. 72 changes added 12 KB on the laptop and 8 KB at the organizer |
-| Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | At least 469, with all 40 at a time. Both ways gave about the same on a Windows 11 laptop. A laptop sends every 5 seconds |
+| Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | An estimate: 469 or more, worked out from how fast the 40 were answered, for laptops that each send once every 5 seconds. 469 laptops were never connected. Measured with all 40 at a time; both ways gave about the same on a Windows 11 laptop |
 
-With 60 starts and no miss, at least 95% are noticed. With 149 starts and no alert, fewer
-than 2% cause one. Both hold with a confidence of 95%, for these lists on these computers.
+These are counts for these lists on these computers, and not a statistical guarantee: the
+starts repeat the same names and commands, so they are not independent.
 
 The numbers do not show:
 
@@ -101,7 +101,7 @@ one before:
 | --- | --- | --- |
 | 1. The tests as administrator, below | One Windows 11 computer on which no AI tool runs | Live events, the whole run and the measurements on Windows 11 |
 | 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, and a real connection that breaks and returns |
-| 3. Real AI tools: start each one that is at hand, look at the alert, close it. Start one of them in a second Windows account too, and switch back to the first | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones, and that every account counts |
+| 3. Real AI tools: start an event again as the guides say and grant verification. Then start each one that is at hand, look at the alert, close it. Start one of them in a second Windows account too, and switch back to the first | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones, and that every account counts |
 | 4. A code editor with AI features | The same | What the program sees of it, for the decision on editors (V1-D05) |
 | 5. The open cases of the [M2 checklist](m2-completion.md) and the [M3 plan](m3-plan.md) | A computer that may be restarted | Boot identity and the remaining variants |
 

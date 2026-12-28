@@ -20,8 +20,13 @@
 | Windows 11 desktop as administrator | NOT RUN | No administrator run on a desktop |
 | Real AI tools | NOT RUN | The copies only have their names |
 
+## 2026-12-26: the hall test, eight laptops at a time
+
+- Revision: the checkout that became `71e9d3a`, run before it was committed; "the older
+  version" below is that of its parent
+- Host: Windows 11 desktop, `x86_64-pc-windows-gnu`, a build without optimizations
+
 On 2026-12-26 one address got at most 16 connections at once
 ([issue 94](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/94)). The 40 laptops of
-M6.3-HALL share an address, so eight of them now send at a time. On the Windows 11 desktop, in
-a build without optimizations, the older version gave 1,481 and 1,403 laptops, and this one
-1,472 and 1,534. The suite passed (272, seven ignored).
+M6.3-HALL share an address, so eight of them now send at a time. The older version gave 1,481
+and 1,403 laptops, and this one 1,472 and 1,534. The suite passed (272, seven ignored).
