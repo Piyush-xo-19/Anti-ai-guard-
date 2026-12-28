@@ -310,7 +310,7 @@ Validate per supported OS/privilege/installation variant. Proposed test families
 - Privacy/security: command-line redaction, scoped scans, unauthorized IPC/review requests and retention deletion.
 - Performance: time to detect an observable launch, missed short-lived events, CPU/memory use, scan duration and disk growth.
 
-The earlier targets remain unmeasured: at least 95% supported-case detection recall, below 2% benign-session false positives and observable launch detection within five seconds. Define denominators, test corpus and confidence intervals before claiming results. Five seconds is not an execution-prevention guarantee.
+The earlier targets are at least 95% supported-case detection recall, below 2% benign-session false positives and observable launch detection within five seconds. They are [measured with stand-ins on Windows Server](m6-plan.md#m63-measurements) and remain unmeasured with real tools and on Windows 11. Define denominators, test corpus and confidence intervals before claiming results. Five seconds is not an execution-prevention guarantee.
 
 ## 19. Delivery chunks and review order
 
