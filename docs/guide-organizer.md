@@ -106,9 +106,9 @@ Always go on with the same `event.db`. An older copy misses later reports and de
 
 ## Afterwards
 
-Keep your organizer running until every participant has ended the program. Let them delete
-their folder only after it ended without saying that part of their record has not reached
-you: until then, that folder holds the only copy of what is missing.
+Keep your organizer running until every participant's program has said "Monitoring has
+ended." without saying that part of their record has not reached you. Only then let them
+delete their folder: until then, it holds the only copy of what is missing.
 
 Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
 the join files. Keep it as long as someone can question a result. Then delete it, the
