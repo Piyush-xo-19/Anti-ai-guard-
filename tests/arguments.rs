@@ -41,16 +41,23 @@ fn every_command_in_the_guides_is_accepted() {
         include_str!("../docs/guide-participant.md"),
         include_str!("../README.md")
     );
+    // The one command inside a sentence of the README.
+    let inline = r#"inventory --consent --npm-prefix "C:\approved\npm-prefix""#;
+    assert!(guides.contains(&format!("`anti-ai-guard.exe {inline}`")));
+    let inline = format!(r".\anti-ai-guard.exe {}", inline.replace('"', ""));
     let mut commands = 0;
-    for line in guides.lines() {
-        let Some(command) = line.trim().strip_prefix(r".\anti-ai-guard.exe ") else {
+    for line in guides.lines().chain([inline.as_str()]) {
+        // The README also starts a copy of the program under the name of an AI tool.
+        let line = line.trim();
+        let program = [r".\anti-ai-guard.exe ", r".\ollama.exe "];
+        let Some(command) = program.iter().find_map(|name| line.strip_prefix(name)) else {
             continue;
         };
         let parsed = parse_args(command.split_whitespace().map(OsString::from));
         assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
         commands += 1;
     }
-    assert_eq!(commands, 8);
+    assert_eq!(commands, 10);
 }
 
 #[test]

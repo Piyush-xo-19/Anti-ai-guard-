@@ -68,8 +68,8 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 
 These are counts for these lists on these computers, and not a statistical guarantee: the
 starts repeat the same names and commands, so they are not independent. In each run only the
-first twelve stand-ins start in a verified session. The organizer's review ends the
-verification, and the laptop is watched the same way afterwards.
+first stand-ins start in a verified session: the first alert ends the verification, and the
+laptop is watched the same way afterwards.
 
 The numbers do not show:
 
@@ -89,8 +89,8 @@ Before, only the AI tools of the participant's own Windows account counted. The 
 | --- | --- |
 | A known AI tool runs in another account that is signed in, or as a Windows service | The same alert as in the participant's account. It does not say which account |
 | Windows does not let the program open that tool. This is usual for another account, even as administrator | Its name and its start time from Windows' own list of programs are enough. Its file is not looked at |
-| Such a tool starts | Noticed at once. If Windows does not name its file, the next scan finds it, within 10 seconds |
-| A laptop still has a program from before this change | It cannot be verified, because it looks for less |
+| Such a tool starts | Noticed at once. If Windows does not name its file, the name comes from that list. If it has ended by then, it counts as a lost event, as in the participant's account |
+| A laptop still has a program from before this change | It cannot be verified, because it looks for less. A verification that it already has stays |
 
 Shown in CI, on Windows Server: a stand-in that Windows itself runs in another session. A
 second person who is signed in on Windows 11 is part of run 3 below.
