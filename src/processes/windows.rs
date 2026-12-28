@@ -23,6 +23,8 @@ impl Provider for NativeProvider {
 }
 
 #[cfg(windows)]
+pub(crate) use native::listed_name;
+#[cfg(windows)]
 pub(super) use native::NativeProvider;
 
 #[cfg(windows)]
@@ -30,7 +32,7 @@ mod native {
     use super::*;
     use std::ffi::c_void;
     use std::mem::{size_of, zeroed};
-    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     type Handle = *mut c_void;
     #[repr(C)]
     struct Entry {
@@ -130,10 +132,12 @@ mod native {
                 || GetExitCodeProcess(process.0, &mut code) != 0 && code != 259
         }
     }
-    /// What Windows' own list says of a program that it does not let us open. Most programs of
-    /// another account are closed even to an administrator. The privilege that opens them
-    /// would also allow reading and changing every program, so it is not used.
-    fn listed(pid: u32, name: &OsStr) -> Result<Metadata, GapReason> {
+    /// The name and start time of a program in Windows' own list of all programs.
+    /// `stop` says why not to ask Windows again.
+    fn entry(
+        pid: u32,
+        stop: impl Fn() -> Option<GapReason>,
+    ) -> Result<Option<(OsString, u64)>, GapReason> {
         let mut list = vec![0u64; 1 << 16];
         loop {
             let size = std::mem::size_of_val(&list[..]) as u32;
@@ -144,7 +148,12 @@ mod native {
             match status as u32 {
                 0 => break,
                 // Too small. 64 MB are far more than Windows needs for 16384 programs.
-                0xC000_0004 if size < 1 << 26 => list = vec![0; list.len() * 2],
+                0xC000_0004 if size < 1 << 26 => {
+                    if let Some(reason) = stop() {
+                        return Err(reason);
+                    }
+                    list = vec![0; list.len() * 2];
+                }
                 _ => return Err(GapReason::CollectorFailed),
             }
         }
@@ -156,24 +165,39 @@ mod native {
             if listed.pid == pid as usize && !listed.name.is_null() {
                 let units = listed.name_bytes as usize / 2;
                 let found = unsafe { std::slice::from_raw_parts(listed.name, units) };
-                return if OsString::from_wide(found).eq_ignore_ascii_case(name) {
-                    Ok(Metadata {
-                        start: Some(listed.start),
-                        // Its folder is not known.
-                        image: Some(name.into()),
-                        state: ProcessState::AliveAtSnapshot,
-                        gaps: vec![],
-                        identity: None,
-                    })
-                } else {
-                    Err(GapReason::ProcessIdentityChanged)
-                };
+                return Ok(Some((OsString::from_wide(found), listed.start)));
             }
             if listed.next == 0 {
-                return Err(GapReason::ProcessExited);
+                return Ok(None);
             }
             entry = unsafe { entry.byte_add(listed.next as usize) };
         }
+    }
+    /// What the list says of a program that Windows does not let us open. Most programs of
+    /// another account are closed even to an administrator. The privilege that opens them
+    /// would also allow reading and changing every program, so it is not used.
+    fn listed(
+        pid: u32,
+        name: &OsStr,
+        stop: impl Fn() -> Option<GapReason>,
+    ) -> Result<Metadata, GapReason> {
+        let (found, start) = entry(pid, stop)?.ok_or(GapReason::ProcessExited)?;
+        if !found.eq_ignore_ascii_case(name) {
+            return Err(GapReason::ProcessIdentityChanged);
+        }
+        Ok(Metadata {
+            start: Some(start),
+            // Its folder is not known.
+            image: Some(name.into()),
+            state: ProcessState::AliveAtSnapshot,
+            gaps: vec![],
+            identity: None,
+        })
+    }
+    /// The name of a running program, if it is still the one that started at `created`.
+    pub(crate) fn listed_name(pid: u32, created: u64) -> Option<Vec<u16>> {
+        let (name, start) = entry(pid, || None).ok()??;
+        (start == created).then(|| name.encode_wide().collect())
     }
     #[derive(Default)]
     pub(crate) struct NativeProvider {
@@ -250,7 +274,13 @@ mod native {
             }
             if handle.is_null() {
                 return match error() {
-                    GapReason::AccessDenied => listed(pid, budget.expected_basename),
+                    GapReason::AccessDenied => listed(pid, budget.expected_basename, || {
+                        if budget.cancelled.load(Ordering::Relaxed) {
+                            Some(GapReason::Cancelled)
+                        } else {
+                            (Instant::now() >= budget.deadline).then_some(GapReason::BudgetExceeded)
+                        }
+                    }),
                     reason => Err(reason),
                 };
             }
@@ -381,13 +411,19 @@ mod native {
     fn a_listed_program_is_the_one_with_that_name() {
         let program = std::env::current_exe().unwrap();
         let (pid, name) = (std::process::id(), program.file_name().unwrap());
-        let found = listed(pid, name).unwrap_or_else(|reason| panic!("{reason:?}"));
+        let go_on = || None;
+        let found = listed(pid, name, go_on).unwrap_or_else(|reason| panic!("{reason:?}"));
         assert!(found.start > Some(0));
         // So it also counts if it is newer than the snapshot.
         assert_eq!(found.image.as_deref(), Some(Path::new(name)));
-        let other = listed(pid, OsStr::new("ollama.exe"));
+        let other = listed(pid, OsStr::new("ollama.exe"), go_on);
         assert!(matches!(other, Err(GapReason::ProcessIdentityChanged)));
-        let none = listed(u32::MAX, name);
+        let none = listed(u32::MAX, name, go_on);
         assert!(matches!(none, Err(GapReason::ProcessExited)));
+        // The name of a live event that came without one, only for the same program.
+        let (start, name) = (found.start.unwrap(), name.encode_wide().collect());
+        assert_eq!(listed_name(pid, start), Some(name));
+        assert_eq!(listed_name(pid, start + 1), None);
+        assert_eq!(listed_name(u32::MAX, start), None);
     }
 }
