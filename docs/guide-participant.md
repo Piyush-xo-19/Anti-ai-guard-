@@ -74,5 +74,7 @@ organizer has to verify you again.
 2. If the window was closed early, or it said that part of your record has not reached the
    organizers, keep the folder: what is missing is still in it. Show them the laptop. When
    their computer can be reached, close AI tools, type the same command again, wait half a
-   minute and press Ctrl+C. Repeat until it ends without that message.
+   minute and press Ctrl+C. Repeat until it says "Monitoring has ended." without saying
+   that part of your record has not reached them. If a line that starts with "error:"
+   appears instead, keep the folder and tell them.
 3. Delete the folder when the organizers say so. Nothing else was put on your laptop.
