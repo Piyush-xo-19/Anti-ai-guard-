@@ -90,8 +90,9 @@ So you still need people in the room.
   press it once the case is settled. The participant then types the command again.
 
 To settle a case, press "Open a review" and look at the laptop. If all is well, press
-"Reinstate". The participant then presses Ctrl+C and types the same command again, and you
-press "Grant verification" again.
+"Reinstate". Wait until the participant's window says "An organizer closed the review."
+Only then the participant presses Ctrl+C and types the same command again, and you press
+"Grant verification" again.
 
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
