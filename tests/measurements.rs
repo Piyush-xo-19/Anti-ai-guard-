@@ -54,7 +54,7 @@ const AI: [(&str, &[&str]); 12] = [
         ],
     ),
 ];
-/// 60 starts. If all are noticed, at least 95% are with a confidence of 95%.
+/// 60 starts, twelve in each: enough that one miss in twenty would rarely stay unseen.
 const ROUNDS: usize = 5;
 /// What people start while they program. One line names AI tools without starting one.
 const ORDINARY: [&str; 27] = [
@@ -86,7 +86,7 @@ const ORDINARY: [&str; 27] = [
     "where cmd",
     "echo claude codex ollama",
 ];
-/// Without an alert, fewer than 2% cause one with a confidence of 95%.
+/// Enough that two false alerts in a hundred would rarely all stay away.
 const ORDINARY_STARTS: usize = 149;
 const TARGET: Duration = Duration::from_secs(5);
 /// Two measurements at the same time would slow each other down.
@@ -210,14 +210,25 @@ fn the_participant_program_is_quick_exact_and_small() {
             let name = names[round % names.len()];
             (tool, began, StandIn::start(folder, name))
         });
+        let mut waiting: Vec<_> = running.iter().collect();
         for _ in AI {
             let (at, rest) = next("A program that looks like ");
-            let alerted =
-                |(tool, ..): &&(&str, _, _)| rest.starts_with(&format!("{tool} is running."));
-            let (_, started, _) = running.iter().find(alerted).expect("a false alert");
+            let place = waiting
+                .iter()
+                .position(|(tool, ..)| rest.starts_with(&format!("{tool} is running.")));
+            let (_, started, _) = waiting.swap_remove(place.expect("a false or second alert"));
             delays.push(at.checked_duration_since(*started).expect("a false alert"));
         }
-        event.page(&AI.map(|(tool, _)| tool));
+        // The page keeps the earlier rounds, so each tool needs one row more than before.
+        let new = |page: &str, tool| page.matches(&format!("<td>{tool}</td></tr>")).count() > round;
+        loop {
+            let page = event.page(&[]);
+            if AI.iter().all(|(tool, _)| new(&page, tool)) {
+                break;
+            }
+            assert!(all.elapsed() < 4 * TARGET, "not on the page: {page}");
+            std::thread::sleep(Duration::from_millis(200));
+        }
         shown = shown.max(all.elapsed());
         drop(running);
         event.decide("OpenReview");

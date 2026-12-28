@@ -106,7 +106,12 @@ Always go on with the same `event.db`. An older copy misses later reports and de
 
 Keep your organizer running until every participant's program has said "Monitoring has
 ended." without saying that part of their record has not reached you. Only then let them
-delete their folder: until then, it holds the only copy of what is missing.
+delete their folder: until then, it holds the only copy of what is missing. If a laptop
+cannot get there, have its folder kept and stop anyway: a later run can still send the rest
+to an organizer started with the same `event.db`.
+
+This shows that what was saved has arrived, not that nothing was missed. What a program could
+not watch or save shows on your page for that laptop.
 
 Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
 the join files. Keep it as long as someone can question a result. Then delete it, the
