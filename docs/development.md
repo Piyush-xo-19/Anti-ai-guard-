@@ -83,7 +83,8 @@ Both workflows name the exact commit of each action that they use, because someo
 
 `./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
 program, both guides and all licenses, and starts the program from an unpacked copy. CI does
-the same with Visual C++ and keeps the zip with the run. Hand out that one.
+the same with Visual C++ and keeps the zip with the run. Hand out the zip of a run of `main`
+only: a run for a pull request or another branch builds code that nobody has approved yet.
 
 ## Local tooling and the rustup crash observed during setup
 
