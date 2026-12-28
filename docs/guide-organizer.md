@@ -109,8 +109,7 @@ delete their folder: until then, it holds the only copy of what is missing. If a
 cannot get there, have its folder kept and stop anyway: a later run can still send the rest
 to an organizer started with the same `event.db`.
 
-This shows that what was saved has arrived, not that nothing was missed. What a program could
-not watch or save shows on your page for that laptop.
+This shows that what was saved has arrived, not that nothing was missed.
 
 Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
 the join files. Keep it as long as someone can question a result. Then delete it, the

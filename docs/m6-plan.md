@@ -67,7 +67,9 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 | Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | An estimate: 469 or more, worked out from how fast the 40 were answered, for laptops that each send once every 5 seconds. 469 laptops were never connected. Measured with all 40 at a time; both ways gave about the same on a Windows 11 laptop |
 
 These are counts for these lists on these computers, and not a statistical guarantee: the
-starts repeat the same names and commands, so they are not independent.
+starts repeat the same names and commands, so they are not independent. In each run only the
+first twelve stand-ins start in a verified session. The organizer's review ends the
+verification, and the laptop is watched the same way afterwards.
 
 The numbers do not show:
 
