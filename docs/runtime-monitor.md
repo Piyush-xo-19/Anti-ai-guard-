@@ -4,6 +4,8 @@
 report. It has no organizer and no session. It uses the same event source and the same loop
 as `join`, so it can test live events on a computer: if a known AI tool starts or stops
 during the run, `received_events` counts it.
+One case is not counted: a tool that ran before the monitoring began and stops while the
+first scan is still reading.
 
 The source is [Windows event tracing](m5-plan.md#m54-rules). On the Windows Server 2022 and
 2025 machines in CI, which run as administrator, the start and the stop of a harmless
