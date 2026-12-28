@@ -17,11 +17,19 @@ requires resolved review threads and requires these exact checks:
 | Windows fixtures (windows-2022) | GitHub Actions, integration 15368 |
 | Windows fixtures (windows-2025) | GitHub Actions, integration 15368 |
 | Shared contracts (Linux; no collector support claim) | GitHub Actions, integration 15368 |
+| Package (Windows) | GitHub Actions, integration 15368 |
 | CodeRabbit | CodeRabbit, integration 347564 |
 
 Names and integration IDs were read from this repository's check runs. There are
-four unique contexts, even though push and PR triggers can display seven runs.
+five unique contexts, even though push and PR triggers can display nine runs.
 Keep the names synchronized with the workflow and app configuration.
+
+`Package (Windows)` joined the template on 2026-12-26. The active rule does not have it
+yet: a pull request without that job could never be merged. Once the job is on main, the
+maintainer opens the rule, finds "Require status checks to pass" and adds it there.
+
+The library audit is not on the list. It runs only when `Cargo.lock` changes, and a
+required check that does not run blocks the merge.
 
 The branch must be up to date before merging, and there are no bypass actors.
 After main changes, merge the new base into a PR branch, push it and wait for the

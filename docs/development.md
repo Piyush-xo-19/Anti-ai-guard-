@@ -77,6 +77,10 @@ Run `cargo run --locked --offline --example diagnostic` for the hard-coded examp
 
 The GitHub workflow fetches locked dependencies, then runs these commands and the synthetic example through the [validation harness](../scripts/validate-windows.ps1) on `windows-2022` and `windows-2025`. [The initial M2.1 feature-commit run passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560). A hosted Windows runner does not establish detection support on Windows 10/11 desktop configurations. Check the actual workflow result for subsequent changes; local success is not a CI pass.
 
+A second workflow, the library audit, compares `Cargo.lock` with the [RustSec list](https://rustsec.org/) of known flaws. It runs once a week and for each pull request that changes the file. If it fails, update the library that it names: `cargo update -p NAME --precise VERSION`. It knows only what was reported there. SQLite is C code inside `libsqlite3-sys`, so look at [its own list](https://www.sqlite.org/cves.html) before a release. GitHub stops the weekly run after 60 days without activity in the repository; the Actions page starts it again.
+
+Both workflows name the exact commit of each action that they use, because someone can move a tag. To update one, take the commit of the new release, and write its version behind it.
+
 ## Build the package
 
 `./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
