@@ -38,7 +38,7 @@ within five seconds.
 | The zip | The program, both guides as text files, this project's license, and the licenses of the libraries and of the Rust library |
 | CI | Runs the program from start to end with the optimized build, then makes the zip with Visual C++ and keeps it with the run, under "Artifacts". GitHub shows its SHA-256 there, and downloading it needs a GitHub account. Nothing is released |
 | The guides | A test checks that the program accepts their commands. The end-to-end test settles a case as the guide for organizers says |
-| Closing the program's window | Ends it like Ctrl+C, within the few seconds that Windows allows. The guide for participants says to use Ctrl+C. Before, Windows ended it at once, so nothing ended its trace |
+| Closing the program's window | Asks it to end like Ctrl+C. Windows allows only a few seconds and can end it before it has finished, so the guide for participants says to use Ctrl+C. Before, Windows ended it at once, so nothing ended its trace |
 
 There is no installer: the program is one file and needs none. On the organizers' computer
 Windows keeps the firewall permission after the folder is gone.
