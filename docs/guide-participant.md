@@ -69,7 +69,10 @@ organizer has to verify you again.
 
 ## Afterwards
 
-1. Press Ctrl+C. Without that, it ends after 8 hours.
+1. Press Ctrl+C and wait for "Monitoring has ended." Without that, it ends after 8 hours.
+   Do not just close the window: Windows may then end the program before the organizers
+   have everything, and you would not see it. If it was closed, close AI tools, type the
+   same command again, wait for "The check passed", and press Ctrl+C.
 2. If it says that part of your record has not reached the organizers, show them the
    laptop first.
 3. Delete the folder. Nothing else was put on your laptop.
