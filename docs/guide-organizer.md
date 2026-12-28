@@ -23,7 +23,9 @@ So you still need people in the room.
 - A network on which the laptops can reach that computer. Many guest networks prevent
   this.
 - An address for that computer that stays the same. It is written into every join file.
-- The folder with `anti-ai-guard.exe`.
+- The folder with `anti-ai-guard.exe`. If you take the zip from a test run on GitHub, take
+  a run of the `main` branch. Other runs build changes that nobody has approved yet, and
+  participants run the program as administrator.
 
 ## Before the day
 
