@@ -56,7 +56,7 @@ fn evaluated(coverage: Vec<CollectorCoverage>, observations: Vec<Observation>) -
                 inspection_mode: InspectionMode::StandardUser,
             },
             scopes: vec![
-                scope(PROCESSES, ScopeKind::CurrentSessionProcesses),
+                scope(PROCESSES, ScopeKind::AllSessionProcesses),
                 scope(INVENTORY, ScopeKind::InstallationRoot),
             ],
             requested: coverage.iter().map(|entry| entry.target).collect(),

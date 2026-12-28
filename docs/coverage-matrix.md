@@ -109,7 +109,7 @@ Each finding includes category, tool ID or unknown identity, installation versus
 M2.2 implements the [in-memory shared contracts and diagnostic evaluator](shared-contracts.md)
 for supplied observations. Scope uses opaque IDs/minimized labels, and gap/action
 explanations use typed reasons. M2.3 adds consent-gated installation collection.
-M2.4/M2.5 add current-session native-name candidates and minimized text/JSON
+M2.4/M2.5 add native-name candidates and minimized text/JSON
 reports. The [four-pin native artifact pilot](artifact-identity.md) can corroborate
 only its exact reviewed artifacts when all guarded predicates succeed. Other
 variants remain candidates; fixtures do not validate the full desktop rows above.

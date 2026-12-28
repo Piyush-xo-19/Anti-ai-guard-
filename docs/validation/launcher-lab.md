@@ -69,7 +69,7 @@ after collection; no owned process may be classified as an assistant. Only
 job-member image metadata is queried for this control; paths are discarded.
 It does not claim the rest of the machine has no assistants.
 
-The default `benign-node` case requires complete current-session collection.
+The default `benign-node` case requires complete collection.
 When an unrelated protected process makes that case incomplete, use the separate
 `benign-node-owned` case to test the owned population. It still requires
 Finished/Inspected with zero gaps **for that test population**, all expected

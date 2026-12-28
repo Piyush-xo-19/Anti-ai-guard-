@@ -4,7 +4,7 @@ Implemented: 2026-10-29 | In-memory library contract, schema version 1
 
 [M2 plan](m2-plan.md) | [Development](development.md) | [Public status](../PROJECT_STATUS.md)
 
-M2.2 supplies platform-independent Rust types and a pure evaluator. These M2.2 modules do not inspect a device. The CLI now separately offers [M2.3 consented installation inventory](installation-inventory.md). M2.4/M2.5 now provide current-session candidate collection and minimized text/JSON output. Real strong-identity matching remains incomplete.
+M2.2 supplies platform-independent Rust types and a pure evaluator. These M2.2 modules do not inspect a device. The CLI now separately offers [M2.3 consented installation inventory](installation-inventory.md). M2.4/M2.5 now provide candidate collection and minimized text/JSON output. Real strong-identity matching remains incomplete.
 
 ## Code and responsibilities
 
@@ -103,7 +103,7 @@ Boot IDs are opaque and case-sensitive after trimming surrounding Unicode whites
 
 A blank/whitespace scan ID produces InvalidScanId and incomplete coverage. Internal nonblank fixture IDs remain valid; the public report projection still applies its stricter generated-ID syntax. Timestamp zero is the valid Unix epoch and is allowed for synthetic inputs; it never establishes current event freshness or eligibility.
 
-Coverage concerns are unique by (optional collector/scope target, reason), preserving first occurrence. Duplicate requested targets are checked once and yield one DuplicateRequest plus any other distinct reasons. Requested RuntimeEvents on a current-session scope yields CollectorOutsideMilestone, not a false InvalidScope; unknown/duplicate/wrong-kind scope declarations remain invalid independently. Unrequested records claiming Inspected, Partial or Unavailable produce UnrequestedRecord. NotRequested/OutsideMilestone capability records remain passive information, even for an undeclared target, and do not claim inspection or satisfy a requested collector.
+Coverage concerns are unique by (optional collector/scope target, reason), preserving first occurrence. Duplicate requested targets are checked once and yield one DuplicateRequest plus any other distinct reasons. Requested RuntimeEvents on a process scope yields CollectorOutsideMilestone, not a false InvalidScope; unknown/duplicate/wrong-kind scope declarations remain invalid independently. Unrequested records claiming Inspected, Partial or Unavailable produce UnrequestedRecord. NotRequested/OutsideMilestone capability records remain passive information, even for an undeclared target, and do not claim inspection or satisfy a requested collector.
 
 ## Exhaustive decision-table checks
 

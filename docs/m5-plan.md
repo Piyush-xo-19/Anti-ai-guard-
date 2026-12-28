@@ -122,7 +122,7 @@ Windows are in `src/runtime/etw.c`, compiled by `build.rs`.
 | Situation | Result |
 | --- | --- |
 | No administrator rights | Access denied, and nothing is watched |
-| A known AI program starts in this Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
+| A known AI program starts, in any Windows session | A start event with the PID, the creation time and, if Windows gave one, the boot token, and a finding that asks an organizer to look, also if the program ends before the next scan. If the watch ends just then, the finding comes without the event |
 | It stops | A stop event, for the monitor's own record. Stops of other processes are dropped. So is a stop just when a scan finds the program for the first time; the finding itself is reported |
 | It starts or stops just while a scan runs | The scan goes on, and the monitoring too. This is the same with the older event source |
 | Windows reports lost events or buffers, its own queue is full, or an event cannot be read | A monitoring gap, which ends verification. The monitor starts a new trace, at most three times in a row |

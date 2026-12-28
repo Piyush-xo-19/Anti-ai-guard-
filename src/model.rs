@@ -43,7 +43,7 @@ pub struct ScopeId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeKind {
     InstallationRoot,
-    CurrentSessionProcesses,
+    AllSessionProcesses,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

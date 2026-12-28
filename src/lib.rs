@@ -28,7 +28,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const HELP:&str="Anti-AI Guard
-Read-only competition preflight tooling (early development).
+Monitoring for programming competitions that ban AI help (early development).
 
 Usage: anti-ai-guard [OPTION]
        anti-ai-guard inventory --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]
@@ -46,11 +46,11 @@ Options:
 Inventory requires at least one of --bin-root, --npm-prefix or --include-path.
 Scan requires at least one of those scope options or --processes.
 Inventory checks fixed executable names and npm manifests in approved roots.
-Processes checks current-session known native name indicators. Names alone require review.
+Processes checks known native name indicators in every Windows session. Names alone require review.
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
 No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
-Monitor uses an owned Windows PowerShell WMI helper for current-session fixed native selectors.
+Monitor uses an owned Windows PowerShell WMI helper for the same names.
 Monitor requires a duration of 1-3600 seconds. Rescans use 1-60 seconds and retries use 0-3.
 The experimental WMI source has unknown loss visibility, so it cannot report complete coverage.
 Organizer shows one event's participants on a page that only this computer can open.

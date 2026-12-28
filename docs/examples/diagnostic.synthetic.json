@@ -54,7 +54,7 @@
       "action": "RequestReview",
       "evidence_class": "Candidate",
       "index": 1,
-      "indicator_rule_id": "process-basename-indicators-v2",
+      "indicator_rule_id": "process-basename-indicators-v3",
       "kind": "Process",
       "process": {
         "boot_identity_available": false,
@@ -119,8 +119,8 @@
     },
     {
       "id": 2,
-      "kind": "CurrentSessionProcesses",
-      "label": "current-session-known-native-name-selectors"
+      "kind": "AllSessionProcesses",
+      "label": "all-sessions-known-native-name-selectors"
     }
   ]
 }

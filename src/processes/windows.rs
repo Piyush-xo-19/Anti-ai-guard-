@@ -13,9 +13,6 @@ impl Provider for NativeProvider {
     fn next(&mut self) -> Result<Option<Row>, GapReason> {
         Err(GapReason::Unsupported)
     }
-    fn session(&mut self, _: u32) -> Result<u32, GapReason> {
-        Err(GapReason::Unsupported)
-    }
     fn metadata(
         &mut self,
         _: u32,
@@ -26,6 +23,8 @@ impl Provider for NativeProvider {
 }
 
 #[cfg(windows)]
+pub(crate) use native::listed_name;
+#[cfg(windows)]
 pub(super) use native::NativeProvider;
 
 #[cfg(windows)]
@@ -33,7 +32,7 @@ mod native {
     use super::*;
     use std::ffi::c_void;
     use std::mem::{size_of, zeroed};
-    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     type Handle = *mut c_void;
     #[repr(C)]
     struct Entry {
@@ -66,7 +65,6 @@ mod native {
         fn Process32NextW(snapshot: Handle, entry: *mut Entry) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
-        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
         fn GetSystemTimePreciseAsFileTime(time: *mut FileTime);
         fn GetProcessTimes(
             process: Handle,
@@ -83,6 +81,30 @@ mod native {
         ) -> i32;
         fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
         fn GetExitCodeProcess(handle: Handle, code: *mut u32) -> i32;
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQuerySystemInformation(
+            class: u32,
+            list: *mut c_void,
+            size: u32,
+            needed: *mut u32,
+        ) -> i32;
+    }
+    /// An entry in Windows' list of all programs. Microsoft does not document where the
+    /// start time is, so a test compares it with the documented one.
+    #[repr(C)]
+    struct Listed {
+        next: u32,
+        threads: u32,
+        counters: [u64; 3],
+        start: u64,
+        times: [u64; 2],
+        name_bytes: u16,
+        name_room: u16,
+        name: *const u16,
+        priority: i32,
+        pid: usize,
     }
     struct Owned(Handle);
     impl Drop for Owned {
@@ -110,24 +132,80 @@ mod native {
                 || GetExitCodeProcess(process.0, &mut code) != 0 && code != 259
         }
     }
-    fn session(pid: u32) -> Result<u32, GapReason> {
-        let mut id = 0;
-        // SAFETY: id points to writable storage for the documented DWORD output.
-        if unsafe { ProcessIdToSessionId(pid, &mut id) } == 0 {
-            Err(error())
-        } else {
-            Ok(id)
+    /// The name and start time of a program in Windows' own list of all programs.
+    /// `stop` says why not to ask Windows again.
+    fn entry(
+        pid: u32,
+        stop: impl Fn() -> Option<GapReason>,
+    ) -> Result<Option<(OsString, u64)>, GapReason> {
+        let mut list = vec![0u64; 1 << 16];
+        loop {
+            let size = std::mem::size_of_val(&list[..]) as u32;
+            // SAFETY: a writable buffer of that size. 5 asks for all programs.
+            let status = unsafe {
+                NtQuerySystemInformation(5, list.as_mut_ptr().cast(), size, std::ptr::null_mut())
+            };
+            match status as u32 {
+                0 => break,
+                // Too small. 64 MB are far more than Windows needs for 16384 programs.
+                0xC000_0004 if size < 1 << 26 => {
+                    if let Some(reason) = stop() {
+                        return Err(reason);
+                    }
+                    list = vec![0; list.len() * 2];
+                }
+                _ => return Err(GapReason::CollectorFailed),
+            }
         }
+        let mut entry = list.as_ptr().cast::<Listed>();
+        loop {
+            // SAFETY: Windows filled the list with complete, aligned entries. Each says how
+            // far the next one is, and its name is in the same list.
+            let listed = unsafe { &*entry };
+            if listed.pid == pid as usize && !listed.name.is_null() {
+                let units = listed.name_bytes as usize / 2;
+                let found = unsafe { std::slice::from_raw_parts(listed.name, units) };
+                return Ok(Some((OsString::from_wide(found), listed.start)));
+            }
+            if listed.next == 0 {
+                return Ok(None);
+            }
+            entry = unsafe { entry.byte_add(listed.next as usize) };
+        }
+    }
+    /// What the list says of a program that Windows does not let us open. Most programs of
+    /// another account are closed even to an administrator. The privilege that opens them
+    /// would also allow reading and changing every program, so it is not used.
+    fn listed(
+        pid: u32,
+        name: &OsStr,
+        stop: impl Fn() -> Option<GapReason>,
+    ) -> Result<Metadata, GapReason> {
+        let (found, start) = entry(pid, stop)?.ok_or(GapReason::ProcessExited)?;
+        if !found.eq_ignore_ascii_case(name) {
+            return Err(GapReason::ProcessIdentityChanged);
+        }
+        Ok(Metadata {
+            start: Some(start),
+            // Its folder is not known.
+            image: Some(name.into()),
+            state: ProcessState::AliveAtSnapshot,
+            gaps: vec![],
+            identity: None,
+        })
+    }
+    /// The name of a running program, if it is still the one that started at `created`.
+    pub(crate) fn listed_name(pid: u32, created: u64) -> Option<Vec<u16>> {
+        let (name, start) = entry(pid, || None).ok()??;
+        (start == created).then(|| name.encode_wide().collect())
     }
     #[derive(Default)]
     pub(crate) struct NativeProvider {
         snapshot: Option<Owned>,
         first: bool,
-        session: Option<u32>,
     }
     impl Provider for NativeProvider {
         fn capture(&mut self) -> Result<Context, GapReason> {
-            let current = session(std::process::id())?;
             let mut checkpoint = FileTime::default();
             // SAFETY: valid output pointer; process-only snapshot flags, no heaps/modules.
             let handle = unsafe {
@@ -139,11 +217,9 @@ mod native {
             }
             self.snapshot = Some(Owned(handle));
             self.first = true;
-            self.session = Some(current);
             Ok(Context {
                 checkpoint: checkpoint.value(),
                 boot_id: crate::boot::current().ok(),
-                session: current,
             })
         }
         fn next(&mut self) -> Result<Option<Row>, GapReason> {
@@ -177,9 +253,6 @@ mod native {
                 basename: OsString::from_wide(&entry.exe[..len]),
             }))
         }
-        fn session(&mut self, pid: u32) -> Result<u32, GapReason> {
-            session(pid)
-        }
         fn metadata(
             &mut self,
             pid: u32,
@@ -200,12 +273,18 @@ mod native {
                 handle = unsafe { OpenProcess(0x1000 | 0x100000, 0, pid) };
             }
             if handle.is_null() {
-                return Err(error());
+                return match error() {
+                    GapReason::AccessDenied => listed(pid, budget.expected_basename, || {
+                        if budget.cancelled.load(Ordering::Relaxed) {
+                            Some(GapReason::Cancelled)
+                        } else {
+                            (Instant::now() >= budget.deadline).then_some(GapReason::BudgetExceeded)
+                        }
+                    }),
+                    reason => Err(reason),
+                };
             }
             let handle = Owned(handle);
-            if session(pid)? != self.session.ok_or(GapReason::CollectorFailed)? {
-                return Err(GapReason::ProcessIdentityChanged);
-            }
             let (mut creation, mut exit, mut kernel, mut user) = (
                 FileTime::default(),
                 FileTime::default(),
@@ -326,5 +405,25 @@ mod native {
         budget.checkpoint = 0;
         let newer = provider.metadata(child.id(), &mut budget);
         assert!(matches!(newer, Err(GapReason::ProcessExited)));
+    }
+
+    #[test]
+    fn a_listed_program_is_the_one_with_that_name() {
+        let program = std::env::current_exe().unwrap();
+        let (pid, name) = (std::process::id(), program.file_name().unwrap());
+        let go_on = || None;
+        let found = listed(pid, name, go_on).unwrap_or_else(|reason| panic!("{reason:?}"));
+        assert!(found.start > Some(0));
+        // So it also counts if it is newer than the snapshot.
+        assert_eq!(found.image.as_deref(), Some(Path::new(name)));
+        let other = listed(pid, OsStr::new("ollama.exe"), go_on);
+        assert!(matches!(other, Err(GapReason::ProcessIdentityChanged)));
+        let none = listed(u32::MAX, name, go_on);
+        assert!(matches!(none, Err(GapReason::ProcessExited)));
+        // The name of a live event that came without one, only for the same program.
+        let (start, name) = (found.start.unwrap(), name.encode_wide().collect());
+        assert_eq!(listed_name(pid, start), Some(name));
+        assert_eq!(listed_name(pid, start + 1), None);
+        assert_eq!(listed_name(u32::MAX, start), None);
     }
 }

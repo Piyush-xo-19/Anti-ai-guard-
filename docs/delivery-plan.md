@@ -9,7 +9,7 @@ and then M3. Existing acceptance, privacy and review gates still apply.
 
 ## Where work stands
 
-M2 has bounded installation inventory, current-session process snapshots,
+M2 has bounded installation inventory, process snapshots,
 diagnostic reports, four exact native pins and controlled npm-launcher labs.
 M3 has no runtime collector yet. Windows 10 is best-effort since 2026-12-19 and
 not an acceptance gate; Windows Server CI

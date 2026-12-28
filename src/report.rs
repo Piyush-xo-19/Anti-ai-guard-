@@ -307,8 +307,8 @@ pub fn project(result: &ScanResult) -> PublicReport {
                 kind: s.kind.into(),
                 label: match s.kind {
                     ScopeKind::InstallationRoot => format!("installation-root-{}", s.id.0),
-                    ScopeKind::CurrentSessionProcesses => {
-                        "current-session-known-native-name-selectors".into()
+                    ScopeKind::AllSessionProcesses => {
+                        "all-sessions-known-native-name-selectors".into()
                     }
                 },
             })

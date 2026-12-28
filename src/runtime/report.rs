@@ -60,7 +60,7 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
         schema_version: 1,
         source: "wmi-experimental",
         eligibility: "NotIssued",
-        scope: "current-session known native name selectors",
+        scope: "known native name selectors in every Windows session",
         stopped: true,
         stop_reason: if summary.cancelled {
             "Cancelled"

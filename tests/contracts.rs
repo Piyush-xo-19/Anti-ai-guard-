@@ -77,8 +77,8 @@ fn snapshot(observations: Vec<Observation>) -> Snapshot {
             },
             DeclaredScope {
                 id: ScopeId(2),
-                kind: ScopeKind::CurrentSessionProcesses,
-                label: "current session".into(),
+                kind: ScopeKind::AllSessionProcesses,
+                label: "every session".into(),
             },
         ],
         coverage: requested
@@ -845,7 +845,7 @@ fn coverage_decision_table_keeps_concerns_unique_and_incomplete() {
                                             .unwrap()
                                             .kind = if collector == Collector::InstallationInventory
                                         {
-                                            ScopeKind::CurrentSessionProcesses
+                                            ScopeKind::AllSessionProcesses
                                         } else {
                                             ScopeKind::InstallationRoot
                                         };

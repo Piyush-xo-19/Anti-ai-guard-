@@ -97,14 +97,14 @@ impl fmt::Display for Mode {
 pub(super) enum ScopeType {
     #[serde(rename = "InstallationRoot")]
     InstallationRoot,
-    #[serde(rename = "CurrentSessionProcesses")]
-    CurrentSessionProcesses,
+    #[serde(rename = "AllSessionProcesses")]
+    AllSessionProcesses,
 }
 impl From<ScopeKind> for ScopeType {
     fn from(value: ScopeKind) -> Self {
         match value {
             ScopeKind::InstallationRoot => Self::InstallationRoot,
-            ScopeKind::CurrentSessionProcesses => Self::CurrentSessionProcesses,
+            ScopeKind::AllSessionProcesses => Self::AllSessionProcesses,
         }
     }
 }
@@ -112,7 +112,7 @@ impl fmt::Display for ScopeType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InstallationRoot => "InstallationRoot",
-            Self::CurrentSessionProcesses => "CurrentSessionProcesses",
+            Self::AllSessionProcesses => "AllSessionProcesses",
         })
     }
 }

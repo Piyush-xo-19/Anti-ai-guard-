@@ -10,8 +10,6 @@ No competition has used it yet. Try all of this with two computers before the da
 - AI websites in a browser. Block them on the venue's network, through DNS. A phone
   hotspot or a VPN still gets around that.
 - AI features inside other programs, such as a code editor.
-- AI tools of a second Windows account that is signed in at the same time, and AI tools
-  that run as a Windows service.
 - AI tools that are not on its list:
   <https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/process-snapshots.md>
 - A tool under another name, and a participant who hides one with administrator rights.
@@ -73,7 +71,8 @@ So you still need people in the room.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
   - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
     name of one. A name alone proves nothing. "(10 processes)" is usually one app that was
-    started once.
+    started once. If you do not see the tool, it may run in another Windows account that is
+    signed in on the laptop, or without a window.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.
@@ -83,7 +82,7 @@ So you still need people in the room.
 - "An alert is still waiting for a decision": the red lines in the table say what happened.
   Stopping or restarting the program does not settle an alert. Your decision does: for
   someone who is "Not verified" now, that is "Grant verification" after a new check. Someone
-  who left stays in the list.
+  who left stays in the list, so at the end of the event everyone is in it.
 - "The laptop was silent for 20 minutes in total while it was verified": ask where it was.
   On a phone hotspot, for example, AI websites are not blocked. If every laptop says the
   same, your own computer slept or the network was down.
@@ -110,8 +109,7 @@ delete their folder: until then, it holds the only copy of what is missing. If a
 cannot get there, have its folder kept and stop anyway: a later run can still send the rest
 to an organizer started with the same `event.db`.
 
-This shows that what was saved has arrived, not that nothing was missed. What a program could
-not watch or save shows on your page for that laptop.
+This shows that what was saved has arrived, not that nothing was missed.
 
 Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
 the join files. Keep it as long as someone can question a result. Then delete it, the
