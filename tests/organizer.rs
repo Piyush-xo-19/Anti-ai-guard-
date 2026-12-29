@@ -102,6 +102,29 @@ fn send(organizer: &mut Organizer, message: &Value, now: u64) -> Value {
     serde_json::from_str(&reply).unwrap()
 }
 
+#[test]
+fn a_failed_save_stays_on_record_after_the_laptop_starts_again() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    send(&mut organizer, &report(1, true, &[(1, "a")]), 0);
+    // The program starts again: its log is open, and the restart is a new change.
+    send(&mut organizer, &report(2, false, &[(2, "a")]), 1);
+    drop(organizer);
+    let organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+    let seen = view(&organizer, 1);
+    assert_eq!((seen.log_failed, seen.failed_before), (false, true));
+    // The laptop takes decisions again.
+    assert!(organizer.fits(&seen, OrganizerDecision::OpenReview));
+
+    // The report of the failure arrives only after that of the restart.
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    send(&mut organizer, &report(2, false, &[(1, "a"), (2, "a")]), 0);
+    send(&mut organizer, &report(1, true, &[(1, "a")]), 1);
+    let seen = view(&organizer, 1);
+    assert_eq!((seen.log_failed, seen.failed_before), (false, true));
+}
+
 enum Step {
     Found(Signal),
     Organizer(OrganizerDecision),

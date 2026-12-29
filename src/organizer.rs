@@ -45,6 +45,8 @@ const SCHEMA: &str = "
         id TEXT PRIMARY KEY,
         revision INTEGER NOT NULL DEFAULT 0,
         status TEXT,
+        -- 0: every change was saved. 1: one cannot be saved now. 2: one could not be,
+        -- before the laptop's program started again.
         log_failed INTEGER NOT NULL DEFAULT 0,
         catalog_version TEXT,
         silent_ms INTEGER NOT NULL DEFAULT 0,
@@ -113,8 +115,10 @@ pub struct SessionView {
     pub revision: u64,
     /// Heard from within `LEASE_MS`. Without this the status is no longer true.
     pub current: bool,
-    /// The laptop could not save a change.
+    /// The laptop cannot save changes now, so it would take no decision.
     pub log_failed: bool,
+    /// It could not save one earlier, and its program has started again since.
+    pub failed_before: bool,
     /// The laptop's log is behind what it sent before. Do not trust the status.
     pub log_lost: bool,
     /// Some changes never arrived.
@@ -298,7 +302,7 @@ impl Organizer {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let Some((revision, log_failed)): Option<(i64, bool)> = stored else {
+        let Some((revision, failure)): Option<(i64, i64)> = stored else {
             return Err(OrganizerError::Rejected);
         };
         // After a restart of this program, a silence counts from its start. The organizers'
@@ -372,7 +376,13 @@ impl Organizer {
         gap |= message.changes.is_empty() && claimed > newest;
         // Messages can arrive late. The highest revision wins, and for equal ones a
         // failed log is the newer report.
-        if claimed > revision || (claimed == revision && (message.log_failed || !log_failed)) {
+        if claimed > revision || (claimed == revision && (message.log_failed || failure != 1)) {
+            // A program that started again saves again. The missing change stays missing.
+            let failure = match (message.log_failed, failure) {
+                (true, _) => 1,
+                (false, 0) => 0,
+                (false, _) => 2,
+            };
             save.execute(
                 "UPDATE session SET revision = ?2, status = ?3, log_failed = ?4,
                      catalog_version = ?5
@@ -382,17 +392,19 @@ impl Organizer {
                     session_id,
                     claimed,
                     message.status,
-                    message.log_failed,
+                    failure,
                     message.catalog_version,
                 ],
             )?;
         }
-        // Only if one of the four really changes.
+        // Only if one of the five really changes. A report of a failed save counts also if
+        // it arrives late.
         save.execute(
             "UPDATE session SET gap = gap OR ?3, altered = altered OR ?4,
                  behind_since_ms = CASE WHEN ?5 THEN coalesce(behind_since_ms, ?2) END,
-                 silent_ms = silent_ms + ?6
-             WHERE id = ?1 AND (gap < ?3 OR altered < ?4 OR ?6 > 0
+                 silent_ms = silent_ms + ?6,
+                 log_failed = CASE WHEN ?7 AND log_failed = 0 THEN 2 ELSE log_failed END
+             WHERE id = ?1 AND (gap < ?3 OR altered < ?4 OR ?6 > 0 OR (?7 AND log_failed = 0)
                  OR (behind_since_ms IS NULL) = ?5)",
             params![
                 session_id,
@@ -400,7 +412,8 @@ impl Organizer {
                 gap,
                 altered,
                 claimed < revision,
-                silence
+                silence,
+                message.log_failed
             ],
         )?;
         // A decision is repeated until the revision moves on. The laptop took it if its next
@@ -535,7 +548,8 @@ impl Organizer {
                     .get(&id)
                     .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
                 id,
-                log_failed: row.get(3)?,
+                log_failed: row.get::<_, i64>(3)? == 1,
+                failed_before: row.get::<_, i64>(3)? == 2,
                 // Signed, because a start before this program is below zero.
                 log_lost: behind.is_some_and(|since| now_ms as i64 - since >= BEHIND_MS as i64),
                 gap: row.get(7)?,
