@@ -269,6 +269,15 @@ fn a_check_passes_only_after_a_complete_process_scan_without_ai_tools() {
     let mut blind = scan(vec![]);
     blind.processes_complete = false;
     assert_eq!(preflight(&blind), [Signal::MonitoringUnavailable]);
+
+    // Ctrl+C during the check is no failure. A tool that it saw before that still counts.
+    blind.diagnostic.snapshot.execution = ScanExecution::Cancelled;
+    assert_eq!(preflight(&blind), []);
+    let mut stopped = scan(vec![running(None)]);
+    stopped.processes_complete = false;
+    stopped.diagnostic.snapshot.execution = ScanExecution::Cancelled;
+    let tool = preflight(&stopped);
+    assert!(matches!(tool[..], [Signal::AmbiguousExecution { .. }]));
 }
 
 #[test]
