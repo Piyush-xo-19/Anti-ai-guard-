@@ -47,6 +47,7 @@ in `src/organizer.rs`.
 | A message says nothing new, as most do | Nothing is written to the disk. When a laptop was last heard from is only kept in memory |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A laptop says that it is verified without the organizers' grant, also after a grant that was dropped before the laptop took it, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
+| A laptop is suspended or under review and could not save that, and then starts again without it | It counts as still suspended or under review until a reinstatement. The session is not marked altered for that |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
 | The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered. The page says how to go on: with the old log file, or with a new enrollment |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |

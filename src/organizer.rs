@@ -48,6 +48,9 @@ const SCHEMA: &str = "
         -- 0: every change was saved. 1: one cannot be saved now. 2: one could not be,
         -- before the laptop's program started again.
         log_failed INTEGER NOT NULL DEFAULT 0,
+        -- A suspension or review that came with a failed save. No change will carry it, so
+        -- it stays here until the organizers reinstate.
+        unsaved_status TEXT,
         catalog_version TEXT,
         silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
@@ -83,7 +86,7 @@ const SCHEMA: &str = "
         taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 3;";
+    PRAGMA user_version = 4;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -221,7 +224,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 3 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 4 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. A log that was behind counts as lost from
@@ -416,6 +419,14 @@ impl Organizer {
                 message.log_failed
             ],
         )?;
+        if message.log_failed {
+            save.execute(
+                "UPDATE session SET unsaved_status = ?2
+                 WHERE id = ?1 AND ?2 IN ('Suspended', 'UnderReview')
+                     AND unsaved_status IS NOT ?2",
+                [session_id, &message.status],
+            )?;
+        }
         // A decision is repeated until the revision moves on. The laptop took it if its next
         // change says so. A changed history takes away what it rested on.
         if !altered {
@@ -438,9 +449,13 @@ impl Organizer {
         // `seen` does not have this message yet.
         session.current = true;
         let decision = Self::decision_to_send(&save, &session)?;
-        // Only a changed program or log gets here, so it stays marked.
+        // Only a changed program or log gets here, so it stays marked. The exception is an
+        // honest laptop that could not save its suspension and has started again.
         if session.overruled && !session.altered {
-            save.execute("UPDATE session SET altered = 1 WHERE id = ?1", [session_id])?;
+            save.execute(
+                "UPDATE session SET altered = 1 WHERE id = ?1 AND unsaved_status IS NULL",
+                [session_id],
+            )?;
         }
         save.commit()?;
         // A message that could not be stored does not count as heard from.
@@ -517,11 +532,11 @@ impl Organizer {
                          WHERE session_id = session.id AND taken), 0)),
                  EXISTS (SELECT 1 FROM decision WHERE session_id = session.id AND taken
                      AND action = 'GrantVerification' AND revision = session.revision - 1),
-                 (SELECT status FROM change WHERE session_id = session.id
+                 coalesce((SELECT status FROM change WHERE session_id = session.id
                      AND status IN ('Suspended', 'UnderReview')
                      AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND action = 'Reinstate'), 0)
-                     ORDER BY place DESC LIMIT 1)
+                     ORDER BY place DESC LIMIT 1), unsaved_status)
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -696,7 +711,9 @@ impl Organizer {
             params![session_id, clock_ms() as i64, revision, name],
         )?;
         save.execute(
-            "UPDATE session SET decision = ?2, decision_revision = ?3 WHERE id = ?1",
+            "UPDATE session SET decision = ?2, decision_revision = ?3,
+                 unsaved_status = CASE WHEN ?2 <> 'Reinstate' THEN unsaved_status END
+             WHERE id = ?1",
             params![session_id, name, revision],
         )?;
         save.commit()?;

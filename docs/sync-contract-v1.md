@@ -123,7 +123,10 @@ unknown field, or names another version or session.
     take only these two until they decide to reinstate. An agent keeps to this by itself. A
     report that does not comes from a changed program or log: show that, go on with what
     the decisions say, and offer nothing but a reinstatement. It counts from the moment
-    they decide it, because an agent with a new log refuses it.
+    they decide it, because an agent with a new log refuses it. A `Suspended` or
+    `UnderReview` that comes with `log_failed: true` lasts in the same way, although no
+    change carries it. An honest agent forgets it when it starts again, so that alone is no
+    sign of a changed program or log.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so
