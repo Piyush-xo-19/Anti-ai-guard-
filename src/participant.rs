@@ -114,13 +114,22 @@ fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link
     // What the end of the monitor changed must still reach the organizers. A long record
     // takes more than one message, so only those that achieve nothing count.
     let mut tries = 3;
-    while tries > 0 {
+    // A network that is just coming back needs a moment.
+    let mut pause = link.every / 2;
+    loop {
         let more = sync(session, &mut link, &mut reachable);
         // `more` also covers a save that failed just now: the organizers must hear of it.
         if reachable && !more && session.lock().unwrap().pending().is_empty() {
             return;
         }
-        tries -= i32::from(!more);
+        if !more {
+            tries -= 1;
+            if tries == 0 {
+                break;
+            }
+            std::thread::sleep(pause);
+            pause *= 2;
+        }
     }
     (link.tell)(UNSENT);
 }
