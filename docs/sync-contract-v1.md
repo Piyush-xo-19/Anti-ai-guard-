@@ -8,7 +8,7 @@ in `src/organizer.rs`, and carried by the encrypted connection in
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
 The agent sends a message, and the organizers answer with a reply. Both are JSON
-text. Nothing uses version 1 yet. Once something does, any change to a field or a
+text. The commands `join` and `organizer` use version 1, so any change to a field or a
 name needs a new version number.
 
 ## Message from the agent
