@@ -208,24 +208,25 @@ pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
         .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))
         .map(|(id, category, _)| (*id, *category))
 }
-/// Answers from `seen`, or asks `read` and remembers the answer. A failure is not
-/// remembered, so the next scan tries again.
+/// Answers from `seen`, or asks `read` and remembers what it recognized. Everything else,
+/// such as a file that could not be read, is asked again at the next scan.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn remembered<T: Clone>(
     seen: &Mutex<BTreeMap<(u32, u64), T>>,
     process: (u32, u64),
-    read: impl FnOnce() -> Result<T, GapReason>,
-) -> Result<T, GapReason> {
+    read: impl FnOnce() -> Result<Option<T>, GapReason>,
+) -> Result<Option<T>, GapReason> {
     let known = seen
         .lock()
         .ok()
         .and_then(|seen| seen.get(&process).cloned());
-    if let Some(known) = known {
+    if known.is_some() {
         return Ok(known);
     }
     let answer = read()?;
-    if let Ok(mut seen) = seen.lock() {
-        // Far more than one event day starts under the names of the pinned tools.
+    if let (Some(answer), Ok(mut seen)) = (&answer, seen.lock()) {
+        // Far more than one event day starts of the pinned versions. Without the entries,
+        // the next scan only reads the files once more.
         if seen.len() >= 4096 {
             seen.clear();
         }

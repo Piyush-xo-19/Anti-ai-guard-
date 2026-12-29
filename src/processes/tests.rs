@@ -138,12 +138,17 @@ fn a_slow_fingerprint_leaves_the_list_complete() {
 #[test]
 fn a_process_is_fingerprinted_once_and_a_failure_is_tried_again() {
     let seen = Mutex::new(BTreeMap::new());
-    let failed = remembered(&seen, (1, 10), || Err::<u8, _>(GapReason::BudgetExceeded));
+    let failed = remembered(&seen, (1, 10), || {
+        Err::<Option<u8>, _>(GapReason::BudgetExceeded)
+    });
     assert_eq!(failed, Err(GapReason::BudgetExceeded));
-    assert_eq!(remembered(&seen, (1, 10), || Ok(7)), Ok(7));
-    assert_eq!(remembered(&seen, (1, 10), || panic!("read again")), Ok(7));
+    // Not recognized, for example because Windows denied the file at that moment.
+    assert_eq!(remembered(&seen, (1, 10), || Ok(None)), Ok(None));
+    assert_eq!(remembered(&seen, (1, 10), || Ok(Some(7))), Ok(Some(7)));
+    let again = remembered(&seen, (1, 10), || panic!("read again"));
+    assert_eq!(again, Ok(Some(7)));
     // The same process ID that started at another time is another program.
-    assert_eq!(remembered(&seen, (1, 11), || Ok(8)), Ok(8));
+    assert_eq!(remembered(&seen, (1, 11), || Ok(Some(8))), Ok(Some(8)));
 }
 
 #[test]

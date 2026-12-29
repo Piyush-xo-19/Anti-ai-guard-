@@ -44,9 +44,10 @@ Do not treat this pilot as completion of the full matrix.
    cancellation. All fingerprints of a scan share 10 seconds, apart from the two
    seconds for the list of programs: a program whose fingerprint is not done stays a
    candidate, and the list is still complete. Pins are capped at 512 MiB per
-   executable; all image reads share a 1 GiB invocation budget. The result is kept in
-   memory by process ID and start time, so a running program is read once and not at
-   every scan. Nothing is kept by path or across a restart of the scanner.
+   executable; all image reads share a 1 GiB invocation budget. A recognized tool
+   is kept in memory by process ID and start time, so its file is read once and not at
+   every scan. Anything else is tried again. Nothing is kept by path or across a restart
+   of the scanner.
 6. Recheck native file/image binding and liveness while guards and the original
    process handle remain held. Only a complete digest match can produce
    Corroborated evidence with the compiled rule reference and its approval.

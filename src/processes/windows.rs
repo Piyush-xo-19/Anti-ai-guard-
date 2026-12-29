@@ -33,10 +33,9 @@ mod native {
     use std::ffi::c_void;
     use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
-    /// What was found in the image of a running program, by process ID and start time. A
-    /// running program keeps its image, so the file is read once and not at every scan.
-    static SEEN: Mutex<BTreeMap<(u32, u64), Option<IdentityAssessment>>> =
-        Mutex::new(BTreeMap::new());
+    /// The pinned tools that were recognized, by process ID and start time. A running program
+    /// keeps its image, so the file is read once and not at every scan.
+    static SEEN: Mutex<BTreeMap<(u32, u64), IdentityAssessment>> = Mutex::new(BTreeMap::new());
     type Handle = *mut c_void;
     #[repr(C)]
     struct Entry {
