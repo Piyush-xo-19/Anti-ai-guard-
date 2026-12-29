@@ -205,6 +205,17 @@ fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> Stri
     let (Some(session), Some(seen), Some(decision)) = (session, seen, decision) else {
         return error("400 Bad Request");
     };
+    // The list moves when it reloads, so a click can land beside the button that was meant.
+    if field(form, "sure").is_none() {
+        let page = format!(
+            "{START}</head><body><h1>Is this the right participant?</h1><h2>{}</h2>{} \
+             <a href=\"/?key={}\">Back, decide nothing</a></body></html>",
+            escape(&session),
+            button(key, &session, seen, decision, true),
+            escape(key)
+        );
+        return answer("200 OK", "", &page);
+    }
     let note = match organizer.decide(&session, seen, decision, now_ms) {
         Ok(()) => "",
         Err(OrganizerError::NotAllowed) => "&note=stale",
@@ -214,6 +225,27 @@ fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> Stri
         "303 See Other",
         &format!("Location: /?key={key}{note}\r\n"),
         "",
+    )
+}
+
+/// The button for a decision. The first press only asks whether they are `sure`.
+fn button(key: &str, id: &str, seen: u64, decision: OrganizerDecision, sure: bool) -> String {
+    let label = DECISIONS.iter().find(|(known, _)| *known == decision);
+    let sure = if sure {
+        "<input type=\"hidden\" name=\"sure\" value=\"yes\">"
+    } else {
+        ""
+    };
+    format!(
+        "<form method=\"post\" action=\"/decide\">\
+         <input type=\"hidden\" name=\"key\" value=\"{}\">\
+         <input type=\"hidden\" name=\"session\" value=\"{}\">\
+         <input type=\"hidden\" name=\"seen\" value=\"{seen}\">{sure}\
+         <button name=\"decision\" value=\"{}\">{}</button></form>",
+        escape(key),
+        escape(id),
+        cause_name(&Cause::Decision(decision)),
+        label.map_or("", |(_, label)| label)
     )
 }
 
@@ -385,18 +417,7 @@ fn participant(
         if session.waiting == Some(decision) {
             let _ = write!(page, "<p>Sent until the laptop takes it: {label}.</p>");
         } else if organizer.fits(session, decision) {
-            let _ = write!(
-                page,
-                "<form method=\"post\" action=\"/decide\">\
-                 <input type=\"hidden\" name=\"key\" value=\"{}\">\
-                 <input type=\"hidden\" name=\"session\" value=\"{}\">\
-                 <input type=\"hidden\" name=\"seen\" value=\"{}\">\
-                 <button name=\"decision\" value=\"{}\">{label}</button></form>",
-                escape(key),
-                escape(&session.id),
-                session.stored,
-                cause_name(&Cause::Decision(decision))
-            );
+            *page += &button(key, &session.id, session.stored, decision, false);
         }
     }
     let decisions = organizer.decisions(&session.id)?;

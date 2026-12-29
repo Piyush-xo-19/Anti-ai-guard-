@@ -58,7 +58,7 @@ So you still need people in the room.
    anyone: whoever has it can decide here.
 3. A participant who is ready appears as "Not verified" with "Preflight passed". Look at
    their table: a red line is an earlier alert. If all is well, press "Grant
-   verification".
+   verification". Each button asks once more: compare the ID, then press again.
 4. Keep the page in view. Those who need someone are at the top, with a red border.
    Laptops that were silent for a while come next.
 

@@ -104,6 +104,7 @@ must exist. The code is in `src/screen.rs`.
 | An alert is still open, but the status no longer shows it, for example because the participant stopped | Needs attention too, and is listed next, with a sentence that says so. Someone who left stays there: a laptop that no longer runs the program takes no decision |
 | A laptop was silent while it was verified, and is back | Listed after those, with the total time |
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
+| Someone presses a button | A page asks whether this is the right participant. The decision is made only when they press again there, because the list can move just before a click |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
 | A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
