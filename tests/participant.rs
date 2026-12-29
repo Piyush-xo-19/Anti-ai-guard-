@@ -6,9 +6,7 @@ use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::participant::{run, Link};
-use anti_ai_guard::runtime::{
-    session::Config, source::EventSource, LossReporting, ProcessEvent, SourceError,
-};
+use anti_ai_guard::runtime::{session::Config, source::EventSource, ProcessEvent, SourceError};
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,11 +27,11 @@ struct Source {
     broken: Arc<AtomicBool>,
 }
 impl EventSource for Source {
-    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+    fn start(&mut self) -> Result<(), SourceError> {
         if self.denied {
             return Err(SourceError::AccessDenied);
         }
-        Ok(LossReporting::Observable)
+        Ok(())
     }
     fn poll(&mut self, _: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         if self.broken.load(Ordering::Relaxed) {
@@ -44,10 +42,10 @@ impl EventSource for Source {
     fn take_signals(&mut self) -> Vec<Signal> {
         std::mem::take(&mut self.findings.lock().unwrap())
     }
-    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<(), SourceError> {
         std::thread::sleep(self.scan_takes);
         self.scanned.store(true, Ordering::Relaxed);
-        Ok(Vec::new())
+        Ok(())
     }
     fn stop(&mut self) -> Result<(), SourceError> {
         Ok(())

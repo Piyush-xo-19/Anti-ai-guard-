@@ -5,7 +5,7 @@ use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::*;
 use anti_ai_guard::runtime::session::{run_observed, Clock, Config};
 use anti_ai_guard::runtime::source::EventSource;
-use anti_ai_guard::runtime::{LossReporting, ProcessEvent, SourceError};
+use anti_ai_guard::runtime::{ProcessEvent, SourceError};
 use anti_ai_guard::scan::ScanResult;
 use anti_ai_guard::session::{OrganizerDecision::*, SessionStatus, Signal};
 use anti_ai_guard::watch::{observe, preflight, reopen, running_tools};
@@ -150,7 +150,6 @@ fn long_name(pid: u32, length: usize) -> Signal {
 /// an unfinished scan is an error, and so is no scan at all.
 struct Fake {
     now: Rc<Cell<Duration>>,
-    reporting: LossReporting,
     disconnects_once: bool,
     cannot_stop: bool,
     scans: VecDeque<ScanResult>,
@@ -159,7 +158,6 @@ struct Fake {
 fn fake(scans: Vec<ScanResult>) -> Fake {
     Fake {
         now: Rc::default(),
-        reporting: LossReporting::Observable,
         disconnects_once: false,
         cannot_stop: false,
         scans: scans.into(),
@@ -167,8 +165,8 @@ fn fake(scans: Vec<ScanResult>) -> Fake {
     }
 }
 impl EventSource for Fake {
-    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
-        Ok(self.reporting)
+    fn start(&mut self) -> Result<(), SourceError> {
+        Ok(())
     }
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         if std::mem::take(&mut self.disconnects_once) {
@@ -177,20 +175,14 @@ impl EventSource for Fake {
         self.now.set(self.now.get() + wait);
         Ok(None)
     }
-    fn snapshot(&mut self, _: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+    fn snapshot(&mut self, _: &AtomicBool) -> Result<(), SourceError> {
         let scan = self.scans.front().ok_or(SourceError::Failed)?.clone();
         if self.scans.len() > 1 {
             self.scans.pop_front();
         }
         let finished = scan.diagnostic.snapshot.execution == ScanExecution::Finished;
-        let observations = scan.diagnostic.snapshot.observations.iter();
-        let instances = observations.filter_map(|observation| match &observation.kind {
-            ObservationKind::Process { instance, .. } => Some(instance.clone()),
-            ObservationKind::Installation => None,
-        });
-        let instances = instances.collect();
         self.latest = Some(scan);
-        finished.then_some(instances).ok_or(SourceError::Failed)
+        finished.then_some(()).ok_or(SourceError::Failed)
     }
     fn take_scan(&mut self) -> Option<ScanResult> {
         self.latest.take()
@@ -333,10 +325,6 @@ const LOST: &str = "Monitoring is not working. Your session is flagged. An organ
 #[test]
 fn a_session_never_stays_verified_without_a_working_monitor() {
     let clean = || fake(vec![scan(vec![])]);
-    let unsure = Fake {
-        reporting: LossReporting::Unknown,
-        ..clean()
-    };
     let recovers = Fake {
         disconnects_once: true,
         ..clean()
@@ -360,7 +348,6 @@ fn a_session_never_stays_verified_without_a_working_monitor() {
             MonitoringUnavailable,
         ),
         ("recovers", recovers, false, LOST, 0, MonitoringEnded),
-        ("unsure", unsure, false, LOST, 0, MonitoringEnded),
         ("stuck", stuck, false, LOST, 4, MonitoringEnded),
         ("ended", clean(), false, ended, 4, MonitoringEnded),
         ("stopped", clean(), true, stopped, 0, ParticipantStopped),

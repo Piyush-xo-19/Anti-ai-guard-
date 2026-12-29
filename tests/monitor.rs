@@ -3,8 +3,7 @@ use anti_ai_guard::runtime::{
     report,
     session::{self, Clock, Config},
     source::EventSource,
-    Degradation, Health, Loss, LossReporting, ProcessEvent, ProcessEventKind, ReceiptId,
-    SourceError,
+    Health, Loss, ProcessEvent, ProcessEventKind, SourceError,
 };
 use anti_ai_guard::scan::ScanResult;
 use anti_ai_guard::session::Signal;
@@ -19,15 +18,12 @@ use std::time::Duration;
 
 struct FakeClock {
     time: Rc<Cell<Duration>>,
-    tick: Rc<Cell<Duration>>,
     cancel: Arc<AtomicBool>,
     cancel_at: Option<Duration>,
 }
 impl Clock for FakeClock {
     fn now(&self) -> Duration {
-        let now = self.time.get();
-        self.time.set(now + self.tick.get());
-        now
+        self.time.get()
     }
     fn sleep(&mut self, wait: Duration) {
         self.time.set(self.now() + wait);
@@ -38,8 +34,6 @@ impl Clock for FakeClock {
 }
 struct Source {
     time: Rc<Cell<Duration>>,
-    tick: Rc<Cell<Duration>>,
-    reporting: LossReporting,
     start_errors: VecDeque<SourceError>,
     poll_errors: VecDeque<SourceError>,
     starts: u32,
@@ -53,26 +47,19 @@ struct Source {
     rescans_fail: bool,
     /// The start that had its delayed poll.
     delayed: u32,
-    snapshot_instances: u32,
-    rescan_instances: Option<u32>,
     snapshot_reports: VecDeque<ScanResult>,
     cancel_on_snapshot: Option<u32>,
     cancel_on_poll: Option<Arc<AtomicBool>>,
     events: VecDeque<ProcessEvent>,
     final_event_at: Option<Duration>,
-    tick_after_event: Duration,
     shutdown_loss: Option<Loss>,
     findings: Vec<Signal>,
     late_findings: Vec<Signal>,
 }
 impl EventSource for Source {
-    fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+    fn start(&mut self) -> Result<(), SourceError> {
         self.starts += 1;
-        if let Some(error) = self.start_errors.pop_front() {
-            Err(error)
-        } else {
-            Ok(self.reporting)
-        }
+        self.start_errors.pop_front().map_or(Ok(()), Err)
     }
     fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
         self.time.set(self.time.get() + wait);
@@ -90,16 +77,13 @@ impl EventSource for Source {
             Err(error)
         } else {
             let event = self.events.pop_front();
-            if event.is_some() {
-                if let Some(at) = self.final_event_at {
-                    self.time.set(at);
-                }
-                self.tick.set(self.tick_after_event);
+            if let (Some(_), Some(at)) = (&event, self.final_event_at) {
+                self.time.set(at);
             }
             Ok(event)
         }
     }
-    fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<Vec<ProcessInstance>, SourceError> {
+    fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
         self.scans += 1;
         if self.cancel_on_snapshot == Some(self.scans) {
             cancelled.store(true, Ordering::Relaxed);
@@ -114,18 +98,7 @@ impl EventSource for Source {
         if self.rescans_fail && self.scans.is_multiple_of(2) {
             return Err(SourceError::Failed);
         }
-        let count = if self.scans > 1 {
-            self.rescan_instances.unwrap_or(self.snapshot_instances)
-        } else {
-            self.snapshot_instances
-        };
-        Ok((0..count)
-            .map(|index| ProcessInstance {
-                boot_id: Some("synthetic-private-token".into()),
-                pid: 987654 + index,
-                start_time: Some(123),
-            })
-            .collect())
+        Ok(())
     }
     fn take_signals(&mut self) -> Vec<Signal> {
         std::mem::take(&mut self.findings)
@@ -153,13 +126,10 @@ impl EventSource for Source {
 }
 fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
     let time = Rc::new(Cell::new(Duration::ZERO));
-    let tick = Rc::new(Cell::new(Duration::ZERO));
     let cancel = Arc::new(AtomicBool::new(false));
     (
         Source {
             time: time.clone(),
-            tick: tick.clone(),
-            reporting: LossReporting::Observable,
             start_errors: VecDeque::new(),
             poll_errors: VecDeque::new(),
             starts: 0,
@@ -172,21 +142,17 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
             snapshot_errors: VecDeque::new(),
             rescans_fail: false,
             delayed: 0,
-            snapshot_instances: 1,
-            rescan_instances: None,
             snapshot_reports: VecDeque::new(),
             cancel_on_snapshot: None,
             cancel_on_poll: None,
             events: VecDeque::new(),
             final_event_at: None,
-            tick_after_event: Duration::ZERO,
             shutdown_loss: None,
             findings: Vec::new(),
             late_findings: Vec::new(),
         },
         FakeClock {
             time,
-            tick,
             cancel: cancel.clone(),
             cancel_at: None,
         },
@@ -195,6 +161,16 @@ fn setup() -> (Source, FakeClock, Arc<AtomicBool>) {
 }
 fn config(seconds: u64, retries: u8) -> Config {
     Config::new(true, seconds, 1, retries).unwrap()
+}
+fn started(pid: u32) -> ProcessEvent {
+    ProcessEvent {
+        kind: ProcessEventKind::Started,
+        instance: ProcessInstance {
+            boot_id: Some("synthetic-private-token".into()),
+            pid,
+            start_time: Some(123),
+        },
+    }
 }
 
 fn snapshot_report(sequence: u64) -> ScanResult {
@@ -226,7 +202,6 @@ fn lifecycle_runs_baseline_rescans_and_cleanup_at_deadline() {
     let (mut source, mut clock, cancel) = setup();
     let result = session::run_with(config(3, 2), &mut source, &mut clock, &cancel);
     assert_eq!(result.generations, 1);
-    assert_eq!(result.records, 1);
     assert!(result.rescans >= 1);
     assert_eq!(source.starts, 1);
     assert_eq!(source.stops, 1);
@@ -335,30 +310,26 @@ fn cancellation_before_start_and_during_backoff_stops_work() {
 }
 
 #[test]
-fn queue_overflow_and_unknown_loss_visibility_have_distinct_evidence() {
+fn a_queue_overflow_is_a_loss_also_after_a_recovery() {
     let (mut source, mut clock, cancel) = setup();
     source.poll_errors.push_back(SourceError::QueueOverflow);
     let result = session::run_with(config(3, 2), &mut source, &mut clock, &cancel);
     assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
-
-    let (mut source, mut clock, cancel) = setup();
-    source.reporting = LossReporting::Unknown;
-    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
-    let public = report::project(&result);
-    assert_eq!(public.health_at_stop, "ContinuityUnknown");
-    assert!(!public.complete);
+    assert_eq!(result.health_at_stop, Health::Healthy);
+    assert!(!report::project(&result).complete);
 }
 
 #[test]
 fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
     let (mut source, mut clock, cancel) = setup();
+    source.events.push_back(started(987654));
     let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
     let public = report::project(&result);
     let json: serde_json::Value = serde_json::from_str(&public.json()).unwrap();
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
     assert_eq!(json["report_kind"], "runtime-diagnostic");
     assert_eq!(json["eligibility"], "NotIssued");
-    assert_eq!(json["evidence_records"], 1);
+    assert_eq!(json["received_events"], "1");
     for body in [public.json(), public.text()] {
         assert!(!body.contains("synthetic-private-token"));
         assert!(!body.contains("987654"));
@@ -366,16 +337,13 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
 }
 
 #[test]
-fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration() {
-    assert!(anti_ai_guard::runtime::source::WmiSource::new(false).is_err());
+fn monitor_arguments_require_consent_scope_and_bounded_duration() {
     assert!(anti_ai_guard::runtime::etw::EtwSource::new(false).is_err());
     use anti_ai_guard::{parse_args, Command};
     let args = [
         "monitor",
         "--consent",
         "--processes",
-        "--source",
-        "wmi-experimental",
         "--duration-secs",
         "2",
     ];
@@ -393,7 +361,7 @@ fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration(
     }
     for bad in ["0", "3601", "private-secret"] {
         let mut changed = args.map(str::to_owned).to_vec();
-        changed[6] = bad.into();
+        changed[4] = bad.into();
         let error = parse_args(changed.into_iter().map(Into::into)).unwrap_err();
         assert!(!error.to_string().contains("private-secret"));
     }
@@ -405,25 +373,16 @@ fn monitor_arguments_require_consent_explicit_source_scope_and_bounded_duration(
 
 #[test]
 fn baseline_crossing_deadline_preserves_readiness_health_without_publishing_it() {
-    for (reporting, expected) in [
-        (
-            LossReporting::Unknown,
-            Health::Degraded(Degradation::ContinuityUnknown),
-        ),
-        (LossReporting::Observable, Health::Starting),
-    ] {
-        let (mut source, mut clock, cancel) = setup();
-        source.reporting = reporting;
-        source.snapshot_delays.push_back(Duration::from_secs(2));
-        source.snapshot_reports.push_back(snapshot_report(1));
-        let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
-        assert_eq!(result.health_at_stop, expected);
-        assert_eq!((result.records, result.received), (0, 0));
-        assert!(result.latest_snapshot.is_none());
-        assert!(source.snapshot_reports.is_empty());
-        assert_eq!(source.stops, 1);
-        assert!(!report::project(&result).complete);
-    }
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays.push_back(Duration::from_secs(2));
+    source.snapshot_reports.push_back(snapshot_report(1));
+    let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
+    assert_eq!(result.health_at_stop, Health::Starting);
+    assert_eq!(result.received, 0);
+    assert!(result.latest_snapshot.is_none());
+    assert!(source.snapshot_reports.is_empty());
+    assert_eq!(source.stops, 1);
+    assert!(!report::project(&result).complete);
 }
 
 #[test]
@@ -453,101 +412,56 @@ fn what_an_event_shows_is_handed_on_without_a_scan() {
 }
 
 #[test]
-fn final_reconciliation_loss_survives_the_following_deadline_advance() {
+fn an_event_received_at_the_deadline_is_not_counted() {
     let (mut source, mut clock, cancel) = setup();
-    source.snapshot_instances = 512;
-    source.final_event_at = Some(Duration::from_millis(900));
-    source.tick_after_event = Duration::from_millis(100);
-    source.events.push_back(ProcessEvent {
-        receipt: ReceiptId(1),
-        kind: ProcessEventKind::Started,
-        observed_at: None,
-        instance: ProcessInstance {
-            boot_id: None,
-            pid: 42,
-            start_time: None,
-        },
-    });
-    let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
-    assert_eq!(result.first_loss, Some(Loss::ReconciliationLimit));
-    assert_eq!(
-        result.health_at_stop,
-        Health::Degraded(Degradation::Interrupted(Loss::ReconciliationLimit))
-    );
-    assert_eq!((result.received, result.records), (1, 512));
-    assert!(result.historical_gap);
-    assert_eq!(report::project(&result).health_at_stop, "Degraded");
-}
-
-#[test]
-fn event_received_at_deadline_cannot_create_reconciliation_evidence() {
-    let (mut source, mut clock, cancel) = setup();
-    source.snapshot_instances = 512;
     source.final_event_at = Some(Duration::from_secs(1));
-    source.events.push_back(ProcessEvent {
-        receipt: ReceiptId(1),
-        kind: ProcessEventKind::Started,
-        observed_at: None,
-        instance: ProcessInstance {
-            boot_id: None,
-            pid: 42,
-            start_time: None,
-        },
-    });
+    source.events.push_back(started(42));
     let result = session::run_with(config(1, 0), &mut source, &mut clock, &cancel);
     assert_eq!(result.first_loss, None);
     assert_eq!(result.health_at_stop, Health::Healthy);
-    assert_eq!(result.records, 512);
     assert_eq!(result.received, 0);
+}
+
+#[test]
+fn any_number_of_programs_is_no_loss() {
+    let (mut source, mut clock, cancel) = setup();
+    // The monitor once kept 512 programs and the numbers of 4,096 events. One more of either
+    // counted as lost monitoring until the end of the run.
+    source.events = (1..=5000).map(started).collect();
+    let mut lost = 0;
+    let result = session::run_observed(
+        config(600, 0),
+        &mut source,
+        &mut clock,
+        &cancel,
+        &mut |signal| lost += usize::from(signal == Signal::MonitoringUnavailable),
+    );
+    assert_eq!((result.received, lost), (5000, 0));
+    assert!(report::project(&result).complete);
 }
 
 #[test]
 fn cancelled_poll_discards_returned_event() {
     let (mut source, mut clock, cancel) = setup();
     source.cancel_on_poll = Some(cancel.clone());
-    source.events.push_back(ProcessEvent {
-        receipt: ReceiptId(1),
-        kind: ProcessEventKind::Started,
-        observed_at: None,
-        instance: ProcessInstance {
-            boot_id: None,
-            pid: 42,
-            start_time: None,
-        },
-    });
+    source.events.push_back(started(42));
     let result = session::run_with(config(2, 1), &mut source, &mut clock, &cancel);
-    assert_eq!((result.received, result.records), (0, 1));
+    assert_eq!(result.received, 0);
     assert_eq!(report::project(&result).stop_reason, "Cancelled");
     assert_eq!(source.stops, 1);
 }
 
 #[test]
-fn cancelled_baseline_discards_records_and_report() {
+fn cancelled_baseline_discards_its_report() {
     let (mut source, mut clock, cancel) = setup();
     source.cancel_on_snapshot = Some(1);
     source.snapshot_reports.push_back(snapshot_report(1));
     let result = session::run_with(config(2, 1), &mut source, &mut clock, &cancel);
-    assert_eq!(
-        (result.records, result.health_at_stop),
-        (0, Health::Starting)
-    );
+    assert_eq!(result.health_at_stop, Health::Starting);
     assert!(result.latest_snapshot.is_none());
     assert!(source.snapshot_reports.is_empty());
     assert_eq!(report::project(&result).stop_reason, "Cancelled");
     assert_eq!(source.stops, 1);
-}
-
-#[test]
-fn rejected_rescan_cannot_replace_previous_snapshot() {
-    let (mut source, mut clock, cancel) = setup();
-    source.snapshot_reports = VecDeque::from([snapshot_report(1), snapshot_report(2)]);
-    source.rescan_instances = Some(513);
-    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
-    assert_eq!(result.first_loss, Some(Loss::ReconciliationLimit));
-    assert_eq!(result.rescans, 1);
-    assert_eq!(result.records, 1);
-    let json: serde_json::Value = serde_json::from_str(&report::project(&result).json()).unwrap();
-    assert_eq!(json["latest_snapshot"]["observed_at_ms"], 1);
 }
 
 #[test]
@@ -573,10 +487,12 @@ fn late_or_cancelled_rescan_preserves_last_accepted_report() {
 
 #[test]
 fn only_an_accepted_first_scan_says_that_the_watch_looks() {
-    // Instances found, and how long the first scan takes.
-    for (instances, takes, looks) in [(1, 0, 1), (513, 0, 0), (1, 600, 0)] {
+    // Whether the first scan fails, and how long it takes.
+    for (fails, takes, looks) in [(false, 0, 1), (true, 0, 0), (false, 600, 0)] {
         let (mut source, mut clock, cancel) = setup();
-        source.snapshot_instances = instances;
+        if fails {
+            source.snapshot_errors.push_back(SourceError::Failed);
+        }
         source.snapshot_delays = VecDeque::from([Duration::from_secs(takes)]);
         let mut said = 0;
         session::run_watched(
@@ -587,22 +503,22 @@ fn only_an_accepted_first_scan_says_that_the_watch_looks() {
             &mut |_| {},
             &mut || said += 1,
         );
-        assert_eq!(said, looks, "{instances} instances, {takes} seconds");
+        assert_eq!(said, looks, "fails: {fails}, {takes} seconds");
     }
 }
 
 #[test]
-fn rejected_baseline_ends_generation_without_polling_or_rescanning() {
+fn failed_baseline_ends_generation_without_polling_or_rescanning() {
     for retries in [0, 1] {
         let (mut source, mut clock, cancel) = setup();
-        source.snapshot_instances = 513;
+        source.snapshot_errors = VecDeque::from([SourceError::Failed; 2]);
         source.poll_errors.push_back(SourceError::AccessDenied);
         let result = session::run_with(config(3, retries), &mut source, &mut clock, &cancel);
         let attempts = u32::from(retries) + 1;
         assert_eq!(source.poll_errors.len(), 1);
         assert_eq!((source.scans, source.stops), (attempts, attempts));
-        assert_eq!((result.records, result.rescans), (0, 0));
-        assert_eq!(result.first_loss, Some(Loss::ReconciliationLimit));
+        assert_eq!(result.rescans, 0);
+        assert_eq!(result.first_loss, Some(Loss::BaselineFailed));
         let public = report::project(&result);
         assert_eq!(public.failure_phase, Some("Baseline"));
         assert_eq!(public.source_error, Some("Failed"));
@@ -612,26 +528,20 @@ fn rejected_baseline_ends_generation_without_polling_or_rescanning() {
 
 #[test]
 fn shutdown_collects_sticky_overflow_after_a_rescan_crosses_deadline() {
-    for reporting in [LossReporting::Observable, LossReporting::Unknown] {
-        let (mut source, mut clock, cancel) = setup();
-        source.reporting = reporting;
-        source.snapshot_delays = VecDeque::from([Duration::ZERO, Duration::from_secs(2)]);
-        source.shutdown_loss = Some(Loss::QueueOverflow);
-        let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
-        assert_eq!((result.rescans, result.received, result.records), (1, 0, 1));
-        assert_eq!(source.stops, 1);
-        assert!(result.cleanup_ok);
-        assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
-        assert!(result.historical_gap);
-        assert_eq!(
-            result.health_at_stop,
-            Health::Degraded(Degradation::Interrupted(Loss::QueueOverflow))
-        );
-        let public = report::project(&result);
-        assert_eq!(public.loss, Some("QueueOverflow"));
-        assert_eq!(public.stop_reason, "Deadline");
-        assert_eq!(public.exit_code(), 3);
-    }
+    let (mut source, mut clock, cancel) = setup();
+    source.snapshot_delays = VecDeque::from([Duration::ZERO, Duration::from_secs(2)]);
+    source.shutdown_loss = Some(Loss::QueueOverflow);
+    let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
+    assert_eq!((result.rescans, result.received), (1, 0));
+    assert_eq!(source.stops, 1);
+    assert!(result.cleanup_ok);
+    assert_eq!(result.first_loss, Some(Loss::QueueOverflow));
+    assert!(result.historical_gap);
+    assert_eq!(result.health_at_stop, Health::Degraded(Loss::QueueOverflow));
+    let public = report::project(&result);
+    assert_eq!(public.loss, Some("QueueOverflow"));
+    assert_eq!(public.stop_reason, "Deadline");
+    assert_eq!(public.exit_code(), 3);
 }
 
 #[test]
@@ -643,37 +553,6 @@ fn observation_failure_remains_failed_in_the_public_report() {
     assert_eq!(public.source_error, Some("Failed"));
     assert_eq!(public.failure_phase, Some("Observation"));
     assert_eq!(public.exit_code(), 3);
-}
-
-#[test]
-fn a_recorded_loss_reaches_the_session_before_the_next_rescan() {
-    let (mut source, mut clock, cancel) = setup();
-    // A boot token that is too long: the reconciler records the event as a loss.
-    source.events.push_back(ProcessEvent {
-        receipt: ReceiptId(1),
-        kind: ProcessEventKind::Started,
-        observed_at: None,
-        instance: ProcessInstance {
-            boot_id: Some("x".repeat(129)),
-            pid: 42,
-            start_time: Some(1),
-        },
-    });
-    let time = source.time.clone();
-    let mut lost_at = None;
-    session::run_observed(
-        config(3, 0),
-        &mut source,
-        &mut clock,
-        &cancel,
-        &mut |signal| {
-            if signal == Signal::MonitoringUnavailable {
-                lost_at.get_or_insert(time.get());
-            }
-        },
-    );
-    // The first rescan is due after one second.
-    assert!(lost_at.unwrap() < Duration::from_secs(1), "{lost_at:?}");
 }
 
 #[test]

@@ -77,7 +77,7 @@ Acceptance: output paths agree and redact fake secrets in normal and error cases
 
 ### M2.6: Windows integration evidence and milestone review
 
-State: validation harness, minimized evidence artifacts, two hosted Windows Server jobs and the complete 33-case desktop template are implemented. See [validation review](validation/README.md) and [results](validation/results.md). M2.4 and M2.5 hosted checks passed. [Both hosted server jobs passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40933806067) all 64 tests, build/lint/format/examples and the minimized evidence harness. Full M2.6 is NOT complete: no Windows 10/full Windows 11 pinned-tool lab, trusted strong catalog or boot identity is available. Local script policy and ancestor access restrictions are recorded without bypassing them.
+State: two hosted Windows Server jobs and the complete 33-case desktop template are implemented. See [validation review](validation/README.md) and [results](validation/results.md). M2.4 and M2.5 hosted checks passed. [Both hosted server jobs passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40933806067) all 64 tests, build/lint/format/examples and the minimized evidence harness. Full M2.6 is NOT complete: no Windows 10/full Windows 11 pinned-tool lab, trusted strong catalog or boot identity is available. Local script policy and ancestor access restrictions are recorded without bypassing them.
 
 Run the implemented contract on the selected Windows 11 lab configurations; a Windows 10 lab is optional best-effort evidence. Record exact OS builds, mode, scanner/catalog/tool versions, ground truth and results without publishing private inventories.
 

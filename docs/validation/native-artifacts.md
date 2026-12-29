@@ -3,7 +3,8 @@
 Updated: 2026-11-02 (Asia/Calcutta). These exact x64 versions are lab pins, not
 claims about the latest release. The [compiled catalog](../../catalog/windows-artifacts.json)
 records executable sizes, SHA-256 digests and official acquisition URLs.
-Catalog version: windows-artifact-pins-2026-11-02-v2. A pin permits Corroborated
+Catalog version: windows-artifact-pins-2026-12-27-v3 (the same four pins as 2026-11-02-v2, now approved as
+session evidence). A pin permits Corroborated
 diagnostic identity with guarded live-image binding, never eligibility.
 
 | Tool | Version | Acquisition provenance |

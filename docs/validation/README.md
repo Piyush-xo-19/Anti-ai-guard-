@@ -1,6 +1,6 @@
 # M2.6: validation evidence and remaining M2 gates
 
-The maintainer authorized M2.6 with M2.4/M2.5, retaining separate commits. The validation tooling and available fixture checks are implemented. **Full M2.6 desktop acceptance, and therefore full M2 completion, remain incomplete.** A hosted Windows Server check is not Windows 10/11 desktop validation.
+The maintainer authorized M2.6 with M2.4/M2.5, retaining separate commits. The available fixture checks are implemented. **Full M2.6 desktop acceptance, and therefore full M2 completion, remain incomplete.** A hosted Windows Server check is not Windows 10/11 desktop validation.
 
 ## Repeat the fixture checks
 
@@ -8,20 +8,9 @@ See the [test-case index and dated runs](../test-cases/README.md) to navigate
 the cases and their outcomes. This folder retains earlier validation artifacts
 and lab procedures.
 
-From a normal Windows terminal with the pinned Rust toolchain and fetched lockfile dependencies:
+The commands are in the [development guide](../development.md#required-checks-for-each-feature-chunk). CI runs the same ones on `windows-2022` and `windows-2025`, and shows their output. These are server environments. Current tests include a controlled self-built process named `codex.exe`, fake argument privacy, separate installation/process policy semantics, PID/image races, cancellation, reparse/sharing boundaries and text/JSON consistency. No real coding assistant is launched in fixture tests.
 
-```powershell
-cargo fetch --locked
-powershell -NoProfile -File scripts/validate-windows.ps1 -Consent
-```
-
-The script declares PowerShell 5.1 as its minimum and uses compatible APIs; hosted runs validate it on PowerShell 7. The local 5.1 invocation is policy-blocked, so that runtime has not been validated. The script accepts no inspection scope beyond its controlled tests and the explicitly consented process metadata probe. It runs format, strict Clippy, build, tests, the synthetic examples and public-example agreement. It captures compiler/test output transiently, but its JSON artifact contains only command statuses, aggregate test counts, timings, source revision/dirty state, toolchain and minimized platform metadata. Raw output, fixture paths, process findings, PIDs and arguments are not uploaded.
-
-Artifacts go under ignored `reports/validation/`; `-OutputPath` must remain below this repository's reports directory, without report-directory reparse points. Verification commands have a three-minute timeout; cleanup targets only a harness-owned verification process tree, never a participant process observed by the collector. The scanner itself has no process-control API.
-
-The script returns 0 only when its **fixture suite** passes, and 1 if a check/setup fails. `m2_exit_gate` deliberately remains `INCOMPLETE` and real-tool desktop cases remain `NOT RUN` even when fixtures pass. On this restricted local session, seven installation filesystem fixtures are blocked by ancestor-directory access. The PowerShell harness itself is also blocked by the machine script-execution policy; no bypass flag or policy change was applied. The separate ignored local restriction record records those blocks instead of converting them into passes.
-
-CI runs the same harness on `windows-2022` and `windows-2025`, retaining sanitized fixture artifacts. These are server environments. Current tests include a controlled self-built process named `codex.exe`, fake argument privacy, separate installation/process policy semantics, PID/image races, cancellation, reparse/sharing boundaries and text/JSON consistency. No real coding assistant is launched in fixture tests.
+Until 2026-12-27 a script ran them and kept only a summary, [like this one](fixtures-2026-10-30.json). It hid why a test failed, so it was removed.
 
 ## Desktop lab record
 
@@ -52,11 +41,8 @@ The [four-native record](native-matrix-2026-11-02.json) and
 add dated partial Windows11 subcases. Their clean source revisions, exact pins,
 setup limitations and still-unexecuted scenarios are retained per record.
 
-The fixture harness keeps its desktop gate INCOMPLETE and does not execute real
-assistants. Its blocker summaries now describe incomplete artifact-variant and
-boot-transition validation rather than incorrectly claiming that no catalog or
-boot adapter exists. Runtime facts are read from the actual scanner report;
-separate native/npm records are not silently converted into full row passes.
+A pass of the fixture checks says nothing about real assistants, and the native
+and npm records above are not passes of full rows.
 
 See the [launcher/headless snapshot lab](launcher-lab.md) and
 [manual boot-transition protocol](boot-transition-lab.md) for opt-in reproduction.

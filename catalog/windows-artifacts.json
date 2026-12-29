@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "catalog_version": "windows-artifact-pins-2026-11-02-v2",
+  "catalog_version": "windows-artifact-pins-2026-12-27-v3",
   "artifacts": [
     {
       "tool_id": "codex-cli",
@@ -12,7 +12,7 @@
       "sha256": "9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42",
       "acquisition_url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-x86_64-pc-windows-msvc.exe",
       "release_url": "https://github.com/openai/codex/releases/tag/rust-v0.166.0",
-      "approval": "diagnostic-closure"
+      "approval": "session-evidence"
     },
     {
       "tool_id": "claude-code",
@@ -24,7 +24,7 @@
       "sha256": "e896a9d8da519353a49bf69ca4a695ba7e09067752687c675b3969041e632d52",
       "acquisition_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/win32-x64/claude.exe",
       "release_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/manifest.json",
-      "approval": "diagnostic-closure"
+      "approval": "session-evidence"
     },
     {
       "tool_id": "opencode-v1",
@@ -36,7 +36,7 @@
       "sha256": "d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa",
       "acquisition_url": "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-windows-x64.zip",
       "release_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5",
-      "approval": "diagnostic-closure"
+      "approval": "session-evidence"
     },
     {
       "tool_id": "opencode-v2",
@@ -48,7 +48,7 @@
       "sha256": "0c346fdaf519d2f23a31d3b6cb9d65e369a72d77cac6f027b5e0a06376ec3a43",
       "acquisition_url": "https://opencode.ai/files/bin/2.2.5/opencode-windows-x64.zip",
       "release_url": "https://opencode.ai/v2/docs/",
-      "approval": "diagnostic-closure"
+      "approval": "session-evidence"
     }
   ]
 }

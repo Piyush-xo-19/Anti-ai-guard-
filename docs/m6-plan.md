@@ -1,8 +1,9 @@
 # M6 plan: controlled validation and release
 
-Updated: 2026-12-26 (Asia/Calcutta)
+Updated: 2026-12-27 (Asia/Calcutta)
 State: M6.1 (privacy checks), M6.2 (package and guides), M6.3 (measurements), M6.5
-(every Windows account) and M6.6 (libraries) are implemented. M6.4 is planned.
+(every Windows account), M6.6 (libraries) and M6.7 (audit fixes) are implemented. M6.4 is
+planned.
 
 [Status](../PROJECT_STATUS.md) | [M5 plan](m5-plan.md) | [Privacy](privacy.md) | [Handoff](handoff/PROJECT-HANDOFF.md#10-m6-controlled-validation-and-release)
 
@@ -23,6 +24,7 @@ account instead of one.
 | M6.4 | Acceptance and release | The postponed runs on real computers: Windows 11 as administrator, two computers on one network, and the open M2 and M3 desktop cases. Then the exact tested setups and the known limits are published |
 | M6.5 | Every Windows account | **Implemented.** A known AI tool raises an alert in whichever Windows account it runs, and also if it runs as a Windows service |
 | M6.6 | Libraries | **Implemented.** No library with a known flaw. A [check](development.md#required-checks-for-each-feature-chunk) looks for new ones every week and whenever a library changes |
+| M6.7 | Audit fixes | **Implemented.** Five findings of a review of the whole program. The monitor [keeps no list](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) that a long event could fill. A message without news makes the organizers' computer [write nothing](m5-plan.md#m51-rules). CI shows why a test failed. Text and JSON of a report take [each word](report-schema-v2.md#stable-spelling-and-meanings) from one place. `monitor` and `join` use [the same event source](decisions.md#one-source-of-live-events-2026-12-27) |
 
 Only M6.4 needs administrator rights on a desktop or a second computer. CI runs the parts
 that need an administrator, on Windows Server. That is not evidence for Windows 11.
@@ -64,7 +66,7 @@ time and prints the numbers in the log of the package job, in lines with `MEASUR
 | Memory | The most that each program used | 50 MB | Participant 8 MB, organizer 7 MB |
 | The check at the start | From the `join` command until it has passed | None | At most 0.1 s. Since 2026-12-26 it also searches PATH: on a Windows 11 laptop it then usually took 0.05 s, and 0.2 s the first time |
 | Files | Their size before and after | Ordinary work adds nothing | Nothing. 72 changes added 12 KB on the laptop and 8 KB at the organizer |
-| Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | An estimate: 469 or more, worked out from how fast the 40 were answered, for laptops that each send once every 5 seconds. 469 laptops were never connected. Measured with all 40 at a time; both ways gave about the same on a Windows 11 laptop |
+| Laptops for one organizer | 40 laptops send without a pause, all on one computer. Since 2026-12-26 eight of them at a time, because [one address gets 16 connections](m5-plan.md#m52-rules) | 200 laptops | An estimate: 469 or more, worked out from how fast the 40 were answered, for laptops that each send once every 5 seconds. 469 laptops were never connected. Measured with all 40 at a time; both ways gave about the same on a Windows 11 laptop. There the estimate rose from 1,700 to 4,200 on 2026-12-27, when messages without news stopped waiting for the disk |
 
 These are counts for these lists on these computers, and not a statistical guarantee: the
 starts repeat the same names and commands, so they are not independent. In each run only the

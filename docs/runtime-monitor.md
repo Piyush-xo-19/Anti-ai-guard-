@@ -1,54 +1,45 @@
-# Experimental Windows runtime diagnostic
+# Windows runtime diagnostic
 
-The monitor command connects the runtime health reducer, baseline reconciler,
-bounded source transport, timed rescans, recovery and a separate runtime report.
-The Windows source is experimental WMI. A standard Windows 11 account is denied the
-subscription, which stays an explicit unavailable result. On the Windows Server 2022 and
+`monitor` watches for a while which AI tools start and stop on this computer, and prints a
+report. It has no organizer and no session. It uses the same event source and the same loop
+as `join`, so it can test live events on a computer: if a known AI tool starts or stops
+during the run, `received_events` counts it.
+One case is not counted: a tool that ran before the monitoring began and stops while the
+first scan is still reading.
+
+The source is [Windows event tracing](m5-plan.md#m54-rules). On the Windows Server 2022 and
 2025 machines in CI, which run as administrator, the start and the stop of a harmless
-program with a known name arrive. Delivery on a Windows 11 desktop remains unvalidated.
+program with a known name arrive. A standard Windows 11 account is denied, which stays an
+explicit unavailable result. Delivery on a Windows 11 desktop remains unvalidated.
 
 ## Commands and consent
 
 ```powershell
 anti-ai-guard monitor --help
-anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs 30 --json
+anti-ai-guard monitor --consent --processes --duration-secs 30 --json
 ```
 
 A finite duration of 1–3600 seconds is required. Rescans default to five seconds
 and accept 1–60 seconds. Recovery defaults to two retries in a row and accepts 0–3.
-Missing consent, scope or source and invalid arguments return 2 before collection.
-The experimental command starts an owned hidden Windows PowerShell helper using
-the current token. It never requests elevation or changes WMI access policy.
+Missing consent or scope and invalid arguments return 2 before collection.
+The command needs administrator rights, but it never asks Windows for them.
 
-The source uses projected process ID and event-generation FILETIME. Both subscriptions
-ask only for the [program names](process-snapshots.md#known-program-names) that the process
-scan uses, in every Windows session.
-It requests no session IDs, command lines, documents, SIDs or executable paths.
+Do not run it beside `join`. Both use the same trace of Windows, and the later one takes it
+over. The other one then reports a gap, and a gap ends a participant's verification.
 
-Stops are different. On Windows Server 2025, a stop carried only the first 14 characters of
-the program's name. The helper therefore compares the shortened names, so a stop can come
-from a program with a similar name. It holds a PID and a time, and the monitor counts it
-only for a program that it saw running or starting, and only if the stop is not older.
-Starts and stops are read one after the other, so a stop that comes first waits for its
-start. At most 64 stops wait. If another one arrives, the oldest is dropped and the run
-reports a queue overflow, although monitoring goes on, because that stop may have been one
-that counts.
-
-Subscription acceptance follows successful access to both event enumerators.
-It remains separate from successful fixture delivery. The source reports unknown
-loss visibility. WMI event time remains observation time and supplies no stable
-process-creation identity. Event-only records keep missing identity explicit.
-The underlying source's receipt scope still requires controlled desktop evidence.
+The source counts only starts and stops of the
+[program names](process-snapshots.md#known-program-names) that the process scan uses, in
+every Windows session. [Privacy](privacy.md#what-it-reads-on-the-laptop) lists what it reads.
 
 ## Lifecycle and limits
 
-The driver confirms source acceptance, captures a baseline, reconciles events,
+The driver confirms source acceptance, captures a baseline, reads events,
 and performs timed rescans. Rescans reuse M2's scan and public
-report projection. Existing evidence survives a rescan. A capture that is not
+report projection. A capture that is not
 [complete](process-snapshots.md#complete-scans) is a gap.
-Only a completed baseline can complete startup. Every generation uses at most
-256 pending records, 512 evidence instances, 4096 receipt IDs and 128 bytes per
-boot token. The helper transport has 256 bounded messages and a 128-byte line cap.
+Only a completed baseline can complete startup. The monitor counts the events but
+[keeps no list](decisions.md#the-monitor-keeps-no-list-of-programs-2026-12-27) of them or
+of programs, so a long run cannot fill one. Up to 1,024 events can wait for the monitor.
 
 Disconnect, source failure and overflow may retry with 100, 200 and 400 ms backoff
 inside the remaining run duration. A source that worked for 60 seconds gets all its
@@ -63,50 +54,42 @@ The command does not use it.
 
 Deadline and cancellation are lifecycle states, separate from accepted evidence
 health. Reports retain readiness or degradation even when a baseline or rescan
-returns after the deadline. Late process events remain excluded from evidence.
-Shutdown joins the reader before disposing its bounded receiver and reads sticky
-transport loss separately. Known local QueueOverflow remains visible even when
-upstream loss reporting is unknown. It does not drain late events to learn status.
-The helper's Failed and AccessDenied errors retain their distinct report values.
+returns after the deadline. Late process events are not counted.
+Shutdown waits for the reader and then asks for losses, so one that becomes known only as
+the run ends still counts. It does not drain late events to learn that.
 
 The monitor checks the clock and cancellation after each source call. Events
-returned at the deadline or after cancellation do not increase the receipt
-count. A late or rejected snapshot cannot replace the last accepted report.
-If the reconciler rejects a baseline, polling cannot start in that generation.
+returned at the deadline or after cancellation do not increase the event
+count. A late snapshot cannot replace the last accepted report.
+If a baseline fails, polling cannot start in that generation.
 
-The helper reader limits each frame to 128 bytes including the newline.
-Malformed frames report `InvalidMetadata`. Read failures and a disconnected
-receiver report `TransportFailed`. Only a full queue reports `QueueOverflow`.
-The first loss survives shutdown.
+An event that cannot be read reports `InvalidMetadata`, and events or buffers that Windows
+lost `SourceReported`. A trace that someone else stopped reports `TransportFailed`, and a
+full queue `QueueOverflow`. The first loss survives shutdown.
 
-The source helper receives EOF on stop and disposes owned watchers. After a
-two-second cooperative wait, the parent can terminate its owned helper and marks
-cleanup incomplete. It never terminates a participant's observed application.
-The helper attempts stop and disposal for each watcher even if an earlier
-operation fails. A nonzero helper exit marks cleanup incomplete and prevents
-another subscription attempt.
+A trace that cannot be stopped marks cleanup incomplete and ends the run. The monitor never
+ends an observed program.
 
-## Runtime report schema 1
+## Runtime report schema 2
 
-The runtime report has `report_kind=runtime-diagnostic` and its own schema version
-1. M2's schema version 2 remains the point-in-time contract. Runtime fields cover
+The runtime report has `report_kind=runtime-diagnostic` and its own schema version,
+which is 2 since 2026-12-27. Version 1 also had `evidence_records`, and the source and the
+health of the [removed WMI source](decisions.md#one-source-of-live-events-2026-12-27). M2's report has the
+same number by chance and remains the point-in-time contract. Runtime fields cover
 source, scope, stopped state, stop reason, last active health, historical gap,
-loss, latest source error and failure phase, cleanup outcome, generation/rescan
-counts, event and evidence counts, elapsed time, completeness and eligibility.
+loss, latest source error and failure phase, cleanup outcome, generation, rescan
+and event counts, elapsed time, completeness and eligibility.
 
 Counters that may require full integer precision are decimal strings. Public
-output omits raw boot tokens, helper output, paths and command lines. The optional
+output omits raw boot tokens, paths and command lines. The optional
 latest_snapshot embeds only M2's existing minimized public projection, including
-its findings and coverage. Evidence-record count belongs to the final generation.
+its findings and coverage.
 Historical gaps and total received events describe the whole invocation.
 
 Text and JSON use the same minimized projection. Eligibility is always NotIssued.
-Runtime exit 3 records incomplete, unknown, unavailable or cancelled observation.
-A source with unknown loss visibility remains incomplete even after receiving
-events. Exit 1 is an output failure. A finite synthetic source can exercise the
-successful complete diagnostic branch in tests.
+Runtime exit 0 is a complete run, and a test expects it of the real command as
+administrator in CI. Exit 3 records incomplete, unavailable or cancelled observation.
+Exit 1 is an output failure.
 
 [Runtime tests](test-cases/m3-monitor.md)
 [Source research](m3-source-review.md)
-[Microsoft start schema](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstarttrace)
-[Microsoft stop schema](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstoptrace)

@@ -1,5 +1,5 @@
-//! Live process events from Windows event tracing. Unlike the WMI source it learns when
-//! events were lost, so a session can stay verified. It needs administrator rights.
+//! Live process events from Windows event tracing. It learns when events were lost. Until
+//! then a session can stay verified. It needs administrator rights.
 //!
 //! An administrator can still stop or change the trace. A stopped session is noticed;
 //! not every kind of tampering is.
@@ -46,7 +46,7 @@ mod windows {
     use crate::model::ProcessInstance;
     use crate::processes::NAME_RULE_ID;
     use crate::runtime::source::{self, EventSource};
-    use crate::runtime::{Loss, LossReporting, ProcessEvent, ReceiptId, SourceError};
+    use crate::runtime::{Loss, ProcessEvent, SourceError};
     use crate::scan::ScanResult;
     use crate::session::Signal;
     use std::ffi::c_void;
@@ -59,7 +59,7 @@ mod windows {
     /// The session's name in Windows. A second monitor takes it over.
     const SESSION: &str = "Anti-AI Guard process events";
 
-    type Callback = unsafe extern "C" fn(*mut c_void, i32, u32, u64, i64, u32, *const u16, u32);
+    type Callback = unsafe extern "C" fn(*mut c_void, i32, u32, u64, u32, *const u16, u32);
 
     // etw.c, compiled by build.rs.
     unsafe extern "C" {
@@ -86,7 +86,6 @@ mod windows {
         tool: Option<&'static str>,
         pid: u32,
         created: u64,
-        stamp: i64,
     }
 
     /// What the callback works with, on the consumer thread.
@@ -103,7 +102,6 @@ mod windows {
         kind: i32,
         pid: u32,
         created: u64,
-        stamp: i64,
         session: u32,
         image: *const u16,
         units: u32,
@@ -139,7 +137,6 @@ mod windows {
             tool,
             pid,
             created,
-            stamp,
         };
         if context.send.try_send(raw).is_err() {
             let _ = context.loss.set(Loss::QueueOverflow);
@@ -161,7 +158,6 @@ mod windows {
         watched: Arc<Mutex<Watched>>,
         loss: Arc<OnceLock<Loss>>,
         boot_id: Option<String>,
-        receipt: u64,
         signals: Vec<Signal>,
         latest_scan: Option<ScanResult>,
     }
@@ -177,7 +173,6 @@ mod windows {
                 watched: Arc::default(),
                 loss: Arc::default(),
                 boot_id: None,
-                receipt: 0,
                 signals: Vec::new(),
                 latest_scan: None,
             })
@@ -202,7 +197,7 @@ mod windows {
     }
 
     impl EventSource for EtwSource {
-        fn start(&mut self, _: Duration) -> Result<LossReporting, SourceError> {
+        fn start(&mut self) -> Result<(), SourceError> {
             self.stop()?;
             let mut session = 0;
             // SAFETY: a valid output pointer.
@@ -210,7 +205,6 @@ mod windows {
                 return Err(SourceError::Failed);
             }
             self.boot_id = crate::boot::current().ok();
-            self.receipt = 0;
             self.signals.clear();
             self.loss = Arc::default();
             self.watched = Arc::default();
@@ -258,7 +252,7 @@ mod windows {
             };
             self.trace = Some(Trace { handle, consumer });
             self.events = Some(events);
-            Ok(LossReporting::Observable)
+            Ok(())
         }
 
         fn poll(&mut self, wait: Duration) -> Result<Option<ProcessEvent>, SourceError> {
@@ -286,12 +280,9 @@ mod windows {
                 Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(SourceError::Disconnected),
             };
-            self.receipt += 1;
             let instance = self.read(&raw);
             Ok(Some(ProcessEvent {
-                receipt: ReceiptId(self.receipt),
                 kind: raw.kind,
-                observed_at: u64::try_from(raw.stamp).ok().and_then(source::wall_time),
                 instance,
             }))
         }
@@ -300,21 +291,17 @@ mod windows {
             std::mem::take(&mut self.signals)
         }
 
-        fn snapshot(
-            &mut self,
-            cancelled: &AtomicBool,
-        ) -> Result<Vec<ProcessInstance>, SourceError> {
+        fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
             let scan = source::scan(cancelled)?;
-            let instances = source::processes(&scan);
-            let finished = source::finished(&scan);
-            self.latest_scan = Some(scan);
             if let Ok(mut watched) = self.watched.lock() {
-                let running = instances.iter();
+                let running = source::processes(&scan).into_iter();
                 watched.running.extend(
                     running.filter_map(|instance| Some((instance.pid, instance.start_time?))),
                 );
             }
-            finished.map(|()| instances)
+            let finished = source::finished(&scan);
+            self.latest_scan = Some(scan);
+            finished
         }
 
         fn take_scan(&mut self) -> Option<ScanResult> {
@@ -399,10 +386,7 @@ impl EtwSource {
 
 #[cfg(not(windows))]
 impl super::source::EventSource for EtwSource {
-    fn start(
-        &mut self,
-        _: std::time::Duration,
-    ) -> Result<super::LossReporting, super::SourceError> {
+    fn start(&mut self) -> Result<(), super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
     fn poll(
@@ -411,10 +395,7 @@ impl super::source::EventSource for EtwSource {
     ) -> Result<Option<super::ProcessEvent>, super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
-    fn snapshot(
-        &mut self,
-        _: &std::sync::atomic::AtomicBool,
-    ) -> Result<Vec<crate::model::ProcessInstance>, super::SourceError> {
+    fn snapshot(&mut self, _: &std::sync::atomic::AtomicBool) -> Result<(), super::SourceError> {
         Err(super::SourceError::Unsupported)
     }
     fn stop(&mut self) -> Result<(), super::SourceError> {

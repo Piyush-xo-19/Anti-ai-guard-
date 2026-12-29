@@ -4,11 +4,11 @@ Start here to see what is being tested, how to reproduce it, and what remains
 open. The [acceptance plan](../acceptance-plan.md#4-acceptance-cases) defines the
 expected behavior and the original case IDs. The [M2 case index](m2.md) maps work
 to those IDs, executable tests, and evidence. The
-[M3.1 lab index](m3-1.md) covers Windows source access and the ETW delivery lab.
+[M3.1 lab index](m3-1.md) describes the deleted labs for Windows source access and ETW delivery.
 The [M3.2 case index](m3-2.md) covers the synthetic runtime contracts.
-The [M3.4 case index](m3-4.md) covers buffering and baseline reconciliation.
+The [M3.4 cases](m3-4.md) were removed with their module.
 
-The [monitor case index](m3-monitor.md) covers the experimental source, lifecycle, recovery and runtime output.
+The [monitor case index](m3-monitor.md) covers the command, lifecycle, recovery and runtime output.
 The [M4 case index](m4.md) covers the session state, the audit log, the alerts, the
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
@@ -18,6 +18,7 @@ The [M6 case index](m6.md) covers the privacy checks, the package, the measureme
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2026-12-27 | [M6.7 audit fixes](runs/2026-12-27-m6-7-audit-fixes.md) | 5,000 programs in ten made-up minutes are no loss, and messages without news write nothing, PASS locally and in CI. The real `monitor` command ends with a complete report as administrator in CI. No long event with real programs was run |
 | 2026-12-26 | [M6.6 libraries](runs/2026-12-26-m6-6-libraries.md) | The audit fails with the old serde_json and passes with the new one, PASS in CI. The weekly run starts once it is on main |
 | 2026-12-26 | [M6.5 every Windows account](runs/2026-12-26-m6-5-every-account.md) | A known name in another Windows session is found, live and by a scan, PASS as administrator on Windows Server in CI. No second person signed in, and no Windows 11 as administrator |
 | 2026-12-25 | [M6.3 measurements](runs/2026-12-25-m6-3-measurements.md) | All limits PASS with harmless programs under known names on Windows Server in CI. No real AI tool, and no Windows 11 as administrator |

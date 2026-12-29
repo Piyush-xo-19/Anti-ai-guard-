@@ -86,10 +86,9 @@ runtime is no longer one of them, since the 2026-12-20 rule prohibits it.
    the 33-row planning table into a completion percentage: rows expand by variant,
    some are exploratory, and FUT rows belong to later milestones.
 
-The existing Windows harness checks fixtures and the public schema; its
-`m2_exit_gate: INCOMPLETE` is deliberate. Even a complete fixture pass cannot
+CI checks fixtures and the public schema. Even a complete fixture pass cannot
 certify real-tool support. A final M2 review must consider the separate lab records
-and identity requirements, not just change that constant to COMPLETE.
+and identity requirements.
 
 ## Work that can happen now
 

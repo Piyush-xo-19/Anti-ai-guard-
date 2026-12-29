@@ -1,6 +1,6 @@
 # What the program reads, keeps and sends
 
-Updated: 2026-12-26 (Asia/Calcutta)
+Updated: 2026-12-27 (Asia/Calcutta)
 
 For participants and organizers. It describes the `join`, `enroll` and `organizer`
 commands.
@@ -52,7 +52,7 @@ files. How long the organizers may keep them has
   clipboard, other windows, the screen, or another program's memory or command line
   needs a Windows function or field that would be in it by name. None is.
 - The same test compares the source with the list below, so that a new Windows function
-  is noticed and reviewed.
+  is noticed and reviewed. It also fails if the source starts another program.
 - `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
   program in folders with a marked name, the program also with a marked option, and then
   searches everything that was stored and shown for the marks, the user name and the
@@ -74,8 +74,7 @@ source.
 | Fingerprints of program files, and random numbers | `BCryptOpenAlgorithmProvider`, `BCryptCreateHash`, `BCryptHashData`, `BCryptFinishHash`, `BCryptDestroyHash`, `BCryptCloseAlgorithmProvider`, `BCryptGenRandom` |
 | The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
 | Whether a folder is on a disk of this computer | `GetDriveTypeW` |
-| The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary`, `GetSystemDirectoryW` |
+| The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary` |
 
-Files, the console and the network are used through Rust's standard library. The older
-`monitor` command also starts Windows PowerShell with a fixed script that asks Windows
-for the process number and time of starts and stops.
+Files, the console and the network are used through Rust's standard library. The program
+starts no other program.

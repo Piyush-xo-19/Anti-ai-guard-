@@ -69,8 +69,11 @@ So you still need people in the room.
   the program was stopped. Go and look. If all laptops turn silent at once, look at your own
   computer and the network first. Several computers together can also block it on purpose.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
-  - "Prohibited execution" or "Ambiguous execution": an AI tool ran, or a program with the
-    name of one. A name alone proves nothing. "(10 processes)" is usually one app that was
+  - "Prohibited execution": the program is exactly one of the versions of Codex, Claude Code
+    or OpenCode that this product knows byte for byte. A verified session becomes
+    "Suspended" by itself. Still go and look.
+  - "Ambiguous execution": a program with the name of an AI tool ran. A name alone proves
+    nothing. For both, "(10 processes)" is usually one app that was
     started once. If you do not see the tool, it may run in another Windows account that is
     signed in on the laptop, or without a window.
   - "Monitoring unavailable": the program could not watch. Often it was not started as

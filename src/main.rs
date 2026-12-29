@@ -22,8 +22,7 @@ fn main() -> ExitCode {
         Ok(Command::Join(options)) => return join(options),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
-            let mut source = anti_ai_guard::runtime::source::WmiSource::new(true)
-                .expect("monitor consent validated by parser");
+            let mut source = EtwSource::new(true).expect("monitor consent validated by parser");
             let mut clock = anti_ai_guard::runtime::session::RealtimeClock::default();
             let result = anti_ai_guard::runtime::session::run_with(
                 options.config,

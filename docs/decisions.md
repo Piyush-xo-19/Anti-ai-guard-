@@ -26,7 +26,7 @@ This log makes project direction understandable without access to private notes.
 
 M2.1 authorization covers CLI/project setup, and the subsequent M2.2 authorization covers shared types and diagnostic evaluation of synthetic preclassified inputs. Neither approves standard-user/elevated collection coverage, x64 test configurations, real strong-identity predicates or automatic competition enforcement. The subsequent M2.3 authorization covers the narrow installation scope documented in the [inventory guide](installation-inventory.md). It does not settle real-artifact identity, exact desktop validation or process privilege coverage. The milestone plan otherwise remains unchanged.
 
-M2.2 implements the existing diagnostic-only boundary: separate inventory/execution/coverage, retain versioned rule references and require review for incomplete identity. Rule approval in the shared type means approval for a diagnostic closure suggestion only. It is not catalog authentication or authorization to suspend a competition session. M4.5 adds a second, separate approval for [session evidence](m4-plan.md#m45-rules), which no rule has yet. See the [shared-contract guide](shared-contracts.md) for the implemented behavior and fixture boundary.
+M2.2 implements the existing diagnostic-only boundary: separate inventory/execution/coverage, retain versioned rule references and require review for incomplete identity. Rule approval in the shared type means approval for a diagnostic closure suggestion only. It is not catalog authentication or authorization to suspend a competition session. M4.5 adds a second, separate approval for [session evidence](m4-plan.md#m45-rules), which the four built-in rules have since 2026-12-27. See the [shared-contract guide](shared-contracts.md) for the implemented behavior and fixture boundary.
 
 Administrator elevation is not a switch to Ring 0. Any later elevation proposal still needs a narrow purpose, explicit capability reporting and review.
 
@@ -37,14 +37,14 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | ID | Area | Current decision / proposal | What remains |
 | --- | --- | --- | --- |
 | V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
-| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; decide whether regular scans without live events are enough for a [verified session](m4-plan.md#still-open) |
+| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; a verified session needs [live events](#m5-starts-with-live-events-and-two-computers-2026-12-24), and with them administrator rights |
 | V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
 | V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23) | Choose retention, access, appeal preservation and deletion after the event |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
-| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval that no rule has yet (2026-12-23) | Decide which rules may suspend; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
+| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval, which the four pinned versions have (2026-12-27) | Which rules may suspend is decided for these four; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
 ## M1-to-M2 review gate
 
@@ -312,6 +312,35 @@ raised no proper alert.
   can change it. A test compares it with the documented one. If the list cannot be read,
   the tool is still named, but without its start time.
 
+## The monitor keeps no list of programs (2026-12-27)
+
+M3.4 kept up to 512 programs and the numbers of 4,096 events. Only the length of the first
+list was ever used, in the diagnostic report.
+
+- **Problem.** Once a list was full, the monitor reported lost monitoring until the end of
+  the run, although it missed nothing. An AI tool that keeps restarting could fill it. That
+  laptop could then not stay verified.
+- **Decision.** Both lists and the code around them are removed. The event source still
+  starts before the first scan, and what it noticed meanwhile is read after that scan. Every
+  event and every scan names the tools that it finds.
+- **Effect.** The runtime report has version 2, without `evidence_records`.
+
+## One source of live events (2026-12-27)
+
+The diagnostic `monitor` command still used the first event source of December: Windows
+Management Instrumentation (WMI), read by a hidden PowerShell program. `join` has used
+Windows event tracing since M5.4.
+
+- **Problem.** The WMI source could not tell what it missed, so no report of `monitor` was
+  ever complete, and `monitor` said nothing about what `join` relies on. Starting
+  PowerShell took seconds, in CI sometimes so many that the test failed.
+- **Decision.** `monitor` uses the source of `join`. The WMI source with its script, the
+  option `--source`, the state "cannot tell what it missed" and the two experiments of M3.1
+  are deleted. Commit `c5af71f` still has them.
+- **Effect.** A run of `monitor` can be complete, and the program starts no other program
+  any more. Both commands use the same trace, so only one of them can watch a computer at a
+  time. `monitor` needs administrator rights. Without them Windows refused WMI too.
+
 ## No AI help during competitions (2026-12-20)
 
 The maintainer clarified the purpose of the project: participants should enjoy
@@ -363,3 +392,17 @@ Known limit: a program that runs a model inside its own process, such as a
 Python script, cannot be reliably detected. Running AI chat apps and local runtimes
 are detected [by program name](#chat-apps-and-local-ai-by-program-name-2026-12-23) since
 2026-12-23.
+
+## An exact version match counts as proof (2026-12-27)
+
+- **Decision** by the maintainer: the four pinned versions of Codex, Claude Code and
+  OpenCode are session evidence. A match ends a verified session: it becomes Suspended,
+  and the participant and the organizers are alerted. An organizer still reviews in
+  person. The tool closes and blocks nothing.
+- **Why.** The other choice was to delete the check, which until now gave the same alert
+  as finding the tool by its name.
+- **Limits.** Only these four versions match; every update of a tool ends its match, and
+  the tool is then found by name, which asks an organizer to look. A match shows that the
+  exact published program ran, not that anyone used it for the event.
+- **Catalog version** `windows-artifact-pins-2026-12-27-v3`: organizers and laptops with
+  different rules cannot verify each other.

@@ -34,7 +34,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard inventory --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--json]
        anti-ai-guard processes --consent [--json]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
-       anti-ai-guard monitor --consent --processes --source wmi-experimental --duration-secs N [--rescan-secs N] [--retries N] [--json]
+       anti-ai-guard monitor --consent --processes --duration-secs N [--rescan-secs N] [--retries N] [--json]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
        anti-ai-guard join --consent --file FILE --log PATH [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
@@ -50,9 +50,10 @@ Processes checks known native name indicators in every Windows session. Names al
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
 No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
-Monitor uses an owned Windows PowerShell WMI helper for the same names.
-Monitor requires a duration of 1-3600 seconds. Rescans use 1-60 seconds and retries use 0-3.
-The experimental WMI source has unknown loss visibility, so it cannot report complete coverage.
+Monitor looks for the same names, and Windows tells it when such a program starts or stops.
+It needs administrator rights and a duration of 1-3600 seconds. Rescans use 1-60 seconds
+and retries use 0-3. Only one monitor or join can watch a computer at a time: the later one
+takes over.
 Organizer shows one event's participants on a page that only this computer can open.
 --new starts the event's database; without it the database must exist.
 --listen also takes the laptops' encrypted messages on this computer's network address.
@@ -237,7 +238,6 @@ fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     }
     let mut consent = false;
     let mut processes = false;
-    let mut source = false;
     let mut duration = None;
     let mut rescan = None;
     let mut retries = None;
@@ -250,11 +250,6 @@ fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             processes = true;
         } else if arg == "--json" && !json {
             json = true;
-        } else if arg == "--source" && !source {
-            if args.next().as_deref() != Some(OsStr::new("wmi-experimental")) {
-                return Err(ArgumentError::Unsupported);
-            }
-            source = true;
         } else if arg == "--duration-secs" && duration.is_none() {
             duration = Some(
                 args.next()
@@ -277,7 +272,7 @@ fn parse_monitor(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             return Err(ArgumentError::Unsupported);
         }
     }
-    if !processes || !source {
+    if !processes {
         return Err(ArgumentError::Unsupported);
     }
     let config = runtime::session::Config::new(

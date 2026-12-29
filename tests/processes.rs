@@ -1,8 +1,8 @@
 #![cfg(windows)]
 //! Controlled self-built process fixture only; no genuine assistant is launched.
 use anti_ai_guard::runtime::etw::EtwSource;
-use anti_ai_guard::runtime::source::{EventSource, WmiSource};
-use anti_ai_guard::runtime::{Loss, LossReporting, ProcessEventKind, SourceError};
+use anti_ai_guard::runtime::source::EventSource;
+use anti_ai_guard::runtime::{Loss, ProcessEventKind, SourceError};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::{model::*, processes::*};
 use std::fs;
@@ -186,7 +186,7 @@ fn a_program_of_another_windows_session_is_found() {
     }
     let _trial = PROCESS_TRIAL.lock().unwrap();
     let mut source = EtwSource::new(true).unwrap();
-    source.start(Duration::from_secs(60)).unwrap();
+    source.start().unwrap();
     let service = Service::start("lm-studio", "llmster.exe");
     let until = Instant::now() + Duration::from_secs(20);
     let started = loop {
@@ -213,62 +213,44 @@ fn a_program_of_another_windows_session_is_found() {
     };
     assert_ne!(session(started.pid), session(std::process::id()));
     // A complete scan identifies it the same way.
-    let running = source.snapshot(&AtomicBool::new(false)).unwrap();
-    assert!(running.contains(&started), "{running:?}");
+    source.snapshot(&AtomicBool::new(false)).unwrap();
+    assert!(scan_finds(&mut source, &started));
     drop(service);
     arrives(&mut source, ProcessEventKind::Stopped, started.pid);
     source.stop().unwrap();
 }
 
 #[test]
-fn live_events_include_a_known_program_where_windows_allows_them() {
+fn the_monitor_command_watches_where_windows_allows_it() {
     let _trial = PROCESS_TRIAL.lock().unwrap();
-    let earlier = start_copy(false, "ollama", "ollama app.exe");
-    let mut source = WmiSource::new(true).unwrap();
-    if let Err(error) = source.start(Duration::from_secs(60)) {
+    let output = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"))
+        .args(["monitor", "--consent", "--processes", "--json"])
+        .args(["--duration-secs", "5", "--rescan-secs", "2"])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cleanup_ok"], true, "{report}");
+    if report["source_error"] == "AccessDenied" {
         // Windows gives these events to administrators only, and CI runs as one.
-        assert_eq!(error, SourceError::AccessDenied);
         assert!(std::env::var_os("CI").is_none(), "CI must check this");
-        return;
+        assert_eq!(output.status.code(), Some(3));
+    } else {
+        assert_eq!(report["complete"], true, "{report}");
+        assert_eq!(output.status.code(), Some(0));
     }
-    // A partial scan is enough here: it still lists the copy.
-    let _ = source.snapshot(&AtomicBool::new(false));
-    // Windows shortens a name of this length when the program stops.
-    let fixture = start_copy(false, "koboldcpp", "koboldcpp-nocuda.exe");
-    let mut arrives = |kind, pid| {
-        let until = Instant::now() + Duration::from_secs(20);
-        while Instant::now() < until {
-            let event = source.poll(Duration::from_millis(100)).unwrap();
-            if event.is_some_and(|event| event.kind == kind && event.instance.pid == pid) {
-                return true;
-            }
-        }
-        false
-    };
-    let (pid, earlier_pid) = (fixture.child.id(), earlier.child.id());
-    assert!(arrives(ProcessEventKind::Started, pid), "no start event");
-    drop(fixture);
-    assert!(arrives(ProcessEventKind::Stopped, pid), "no stop event");
-    drop(earlier);
-    assert!(
-        arrives(ProcessEventKind::Stopped, earlier_pid),
-        "no stop event of a program that ran before"
-    );
-    source.stop().unwrap();
 }
 
 #[test]
 fn traced_events_identify_known_programs_where_windows_allows_them() {
     let _trial = PROCESS_TRIAL.lock().unwrap();
+    // Runs before the monitor does, so that only a scan can tell what it is.
+    let earlier = start_copy(false, "ollama", "ollama app.exe");
     let mut source = EtwSource::new(true).unwrap();
-    match source.start(Duration::from_secs(60)) {
-        Ok(reporting) => assert_eq!(reporting, LossReporting::Observable),
-        Err(error) => {
-            // Windows gives these events to administrators only, and CI runs as one.
-            assert_eq!(error, SourceError::AccessDenied);
-            assert!(std::env::var_os("CI").is_none(), "CI must check this");
-            return;
-        }
+    if let Err(error) = source.start() {
+        // Windows gives these events to administrators only, and CI runs as one.
+        assert_eq!(error, SourceError::AccessDenied);
+        assert!(std::env::var_os("CI").is_none(), "CI must check this");
+        return;
     }
     // This program ends before any scan can see it.
     let short = start_copy(false, "jan", "jan-cli.exe");
@@ -285,21 +267,14 @@ fn traced_events_identify_known_programs_where_windows_allows_them() {
             if tool_id == "jan" && instance == &short_start)));
     // A scan identifies the running program the same way as its event did.
     let _ = source.snapshot(&AtomicBool::new(false));
-    let scan = source.take_scan().unwrap();
-    assert!(scan
-        .diagnostic
-        .snapshot
-        .observations
-        .iter()
-        .any(|observation| {
-            matches!(&observation.kind,
-            ObservationKind::Process { instance, .. } if instance == &started)
-        }));
-    drop(fixture);
+    assert!(scan_finds(&mut source, &started));
+    let earlier_pid = earlier.child.id();
+    drop((fixture, earlier));
     arrives(&mut source, ProcessEventKind::Stopped, pid);
+    arrives(&mut source, ProcessEventKind::Stopped, earlier_pid);
     // A second monitor takes the session over, and the first one notices.
     let mut second = EtwSource::new(true).unwrap();
-    second.start(Duration::from_secs(60)).unwrap();
+    second.start().unwrap();
     let until = Instant::now() + Duration::from_secs(20);
     while source.poll(Duration::from_millis(100)).is_ok() {
         assert!(Instant::now() < until, "the lost session was not noticed");
@@ -327,6 +302,16 @@ fn arrives(source: &mut EtwSource, kind: ProcessEventKind, pid: u32) -> ProcessI
         }
     }
     panic!("no {kind:?} event of {pid}");
+}
+
+/// Whether the source's last scan found exactly this program.
+fn scan_finds(source: &mut EtwSource, program: &ProcessInstance) -> bool {
+    let scan = source.take_scan().unwrap();
+    let mut found = scan.diagnostic.snapshot.observations.iter();
+    found.any(|observation| {
+        matches!(&observation.kind,
+            ObservationKind::Process { instance, .. } if instance == program)
+    })
 }
 
 fn scan() -> ProcessResult {

@@ -1,9 +1,7 @@
 //! Bounded monitor lifecycle, scheduling and recovery independent of OS transport.
-use super::reconcile::{BaselineReconciler, ReconcileLimits};
 use super::source::EventSource;
 use super::{
-    Degradation, Health, Limits, Loss, Outcome, RunId, RuntimeEvent, SourceError, SourceGeneration,
-    StreamId,
+    Health, HealthReducer, Loss, RunId, RuntimeEvent, SourceError, SourceGeneration, StreamId,
 };
 use crate::session::Signal;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -87,7 +85,6 @@ pub struct ResultSummary {
     pub generations: u32,
     pub rescans: u32,
     pub received: u64,
-    pub records: usize,
     pub historical_gap: bool,
     pub first_loss: Option<Loss>,
     pub last_error: Option<SourceError>,
@@ -98,21 +95,6 @@ pub struct ResultSummary {
     pub unavailable: bool,
     pub failure_phase: Option<FailurePhase>,
     pub latest_snapshot: Option<crate::report::PublicReport>,
-}
-
-fn reconciler(stream: StreamId, deadline: Duration) -> BaselineReconciler {
-    BaselineReconciler::new(
-        stream,
-        Limits {
-            deadline,
-            max_receipts: 4096.try_into().expect("nonzero constant"),
-        },
-        ReconcileLimits {
-            max_pending: 256.try_into().expect("nonzero constant"),
-            max_instances: 512.try_into().expect("nonzero constant"),
-            max_boot_id_bytes: 128.try_into().expect("nonzero constant"),
-        },
-    )
 }
 
 pub fn run_with(
@@ -156,7 +138,6 @@ pub fn run_watched(
         generations: 0,
         rescans: 0,
         received: 0,
-        records: 0,
         historical_gap: false,
         first_loss: None,
         last_error: None,
@@ -179,22 +160,21 @@ pub fn run_watched(
             run,
             generation: SourceGeneration(summary.generations.into()),
         };
-        let mut state = reconciler(stream, deadline);
+        let mut state = HealthReducer::new(stream, deadline);
         let mut error = None;
         let mut phase = FailurePhase::Subscription;
-        let subscription = source.start(deadline.saturating_sub(now));
+        let subscription = source.start();
         let ready_at = clock.now();
         if !stopped(ready_at) {
             match subscription {
-                Ok(reporting) => {
-                    let _ = state.receive(stream, ready_at, &RuntimeEvent::SourceReady(reporting));
+                Ok(()) => {
+                    state.apply(stream, ready_at, &RuntimeEvent::SourceReady);
                 }
                 Err(reason) => error = Some((ready_at, reason)),
             }
         }
         // The first capture must establish a live baseline before any poll or rescan.
         let mut next_rescan = None;
-        let mut reported = false;
         // When the first scan came through. The restarts come back a minute after that.
         let mut watching_since = None;
         // Whether it had watched for a minute when the last operation began. The time that a
@@ -206,20 +186,9 @@ pub fn run_watched(
                 break;
             }
             steady = watching_since.is_some_and(|since| now.saturating_sub(since) >= STEADY);
-            let rescan = next_rescan.is_none_or(|due| now >= due);
-            // A recorded loss reaches the session at once, and again at every rescan.
-            if (rescan || !reported) && matches!(state.active_health(), Health::Degraded(_)) {
-                reported = true;
-                observe(Signal::MonitoringUnavailable);
-            }
-            if rescan {
-                let baseline = next_rescan.is_none();
-                if baseline {
+            if next_rescan.is_none_or(|due| now >= due) {
+                if next_rescan.is_none() {
                     phase = FailurePhase::Baseline;
-                    if !matches!(state.begin_baseline(stream, now), Ok(Outcome::Applied)) {
-                        error = Some((now, SourceError::Failed));
-                        break;
-                    }
                 } else {
                     phase = FailurePhase::Rescan;
                     summary.rescans += 1;
@@ -240,33 +209,20 @@ pub fn run_watched(
                     observe(signal);
                 }
                 next_rescan = Some(captured_at.saturating_add(config.rescan));
-                match snapshot {
-                    Ok(instances) if baseline => {
-                        if !matches!(
-                            state.finish_baseline(stream, captured_at, &instances),
-                            Ok(Outcome::Applied)
-                        ) {
-                            error = Some((captured_at, SourceError::Failed));
-                            break;
+                let event = match snapshot {
+                    Ok(()) => {
+                        if watching_since.is_none() {
+                            watching();
                         }
-                        watching_since = Some(captured_at);
-                        watching();
-                    }
-                    Ok(instances) => {
-                        // A rejected rescan retains the prior live records and
-                        // the reconciler records the loss for this generation.
-                        if !matches!(
-                            state.reconcile_rescan(stream, captured_at, &instances),
-                            Ok(Outcome::Applied)
-                        ) {
-                            continue;
-                        }
+                        watching_since.get_or_insert(captured_at);
+                        RuntimeEvent::BaselineComplete
                     }
                     Err(reason) => {
-                        state.report_baseline_failure(stream, captured_at);
                         error = Some((captured_at, reason));
+                        RuntimeEvent::Loss(Loss::BaselineFailed)
                     }
-                }
+                };
+                state.apply(stream, captured_at, &event);
                 if let Some(scan) = scan {
                     summary.latest_snapshot = Some(crate::report::project(&scan));
                 }
@@ -288,11 +244,10 @@ pub fn run_watched(
                 break;
             }
             match poll {
-                Ok(Some(event)) => {
-                    summary.received = summary.received.saturating_add(1);
-                    let _ = state.receive(stream, received_at, &RuntimeEvent::Process(event));
+                Ok(event) => {
+                    summary.received += u64::from(event.is_some());
+                    state.advance(received_at);
                 }
-                Ok(None) => state.advance(received_at),
                 Err(reason) => {
                     error = Some((received_at, reason));
                     break;
@@ -304,24 +259,17 @@ pub fn run_watched(
         let mut gap = false;
         if let Some((at, reason)) = error {
             if reason == SourceError::QueueOverflow {
-                let _ = state.receive(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
+                state.apply(stream, at, &RuntimeEvent::Loss(Loss::QueueOverflow));
             }
-            let _ = state.receive(stream, at, &RuntimeEvent::SourceUnavailable(reason));
+            state.apply(stream, at, &RuntimeEvent::SourceUnavailable(reason));
             summary.last_error = Some(reason);
             summary.failure_phase = Some(phase);
             gap = true;
         }
         summary.unavailable = error.is_some();
-        summary.records = state.records().len();
         summary.first_loss = summary.first_loss.or(state.first_loss());
-        // Terminal status must not hide accepted startup or reconciliation health.
-        let health = state.active_health();
-        summary.health_at_stop = health;
-        if state.first_loss().is_some()
-            || matches!(health, Health::Degraded(_) | Health::Unavailable(_))
-        {
-            gap = true;
-        }
+        // Terminal status must not hide the health that the run had before it.
+        summary.health_at_stop = state.active_health();
         // Stopping a source can take a while. The session hears of a loss before that.
         if gap {
             observe(Signal::MonitoringUnavailable);
@@ -336,13 +284,12 @@ pub fn run_watched(
             observe(signal);
         }
         // Inspect sticky status after the reader has joined. Do not count events
-        // after the deadline, or mistake unknown upstream loss for no local loss.
+        // after the deadline.
         if let Some(loss) = source.transport_loss() {
             summary.first_loss.get_or_insert(loss);
             gap = true;
             if !matches!(summary.health_at_stop, Health::Unavailable(_)) {
-                summary.health_at_stop =
-                    Health::Degraded(Degradation::Interrupted(state.first_loss().unwrap_or(loss)));
+                summary.health_at_stop = Health::Degraded(state.first_loss().unwrap_or(loss));
             }
         }
         if gap {

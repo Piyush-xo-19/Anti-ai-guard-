@@ -25,8 +25,7 @@
 /* kind is the event ID, 1 for a start and 2 for a stop, or 0 if the event could not be
  * read. session and image belong to a start; units is 0 when there is no image. */
 typedef void (*guard_etw_fn)(void *context, int kind, uint32_t pid, uint64_t created,
-                             int64_t stamp, uint32_t session, const uint16_t *image,
-                             uint32_t units);
+                             uint32_t session, const uint16_t *image, uint32_t units);
 
 /* Loaded at run time: not every toolchain has an import library for tdh.dll. */
 typedef ULONG(WINAPI *size_fn)(PEVENT_RECORD, ULONG, PTDH_CONTEXT, ULONG,
@@ -91,8 +90,7 @@ static void WINAPI receive(PEVENT_RECORD record)
         while (units > 0 && etw->image[units - 1] == 0)
             units--;
     }
-    etw->fn(etw->context, ok ? id : 0, pid, created, record->EventHeader.TimeStamp.QuadPart,
-            session, etw->image, units);
+    etw->fn(etw->context, ok ? id : 0, pid, created, session, etw->image, units);
 }
 
 static void init(trace_buffer *buffer)

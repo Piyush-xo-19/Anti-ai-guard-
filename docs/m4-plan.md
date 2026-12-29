@@ -23,7 +23,7 @@ enrollment, leases and the organizer screen belong to M5.
 | M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
 | M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
 | M4.4 | Synchronization contract | **Implemented** on the agent's side; nothing sends the messages yet. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
-| M4.5 | Connect the monitor to the session | **Implemented** and tested with a stand-in for the Windows source. Reviewed session evidence reaches the controller, but no built-in rule is approved as such yet; candidates can only request review; monitoring loss is visible |
+| M4.5 | Connect the monitor to the session | **Implemented** and tested with a stand-in for the Windows source. An exact match of one of the four pinned versions is session evidence (2026-12-27); everything else can only request review; monitoring loss is visible |
 | M4.6 | Detect running chat apps and local AI | **Implemented** by program name, and tested with harmless copies under such names, not with the real apps. A match asks for a review and never suspends |
 
 ## M4.1 rules
@@ -51,8 +51,8 @@ revision it was based on, so a replayed decision, or one made before newer
 evidence arrived, is rejected. The caller must authenticate the organizer and
 match the decision to the session; that is M5 work.
 
-The existing `DiagnosticClosure` rule approval is not session evidence. A rule
-needs the separate `SessionEvidence` approval before it can suspend anyone.
+The `DiagnosticClosure` rule approval is not session evidence. A rule needs the
+separate `SessionEvidence` approval before it can suspend anyone.
 
 ## M4.2 rules
 
@@ -170,10 +170,11 @@ list of installed tools blocks nothing, because that list is information.
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.
 
-No built-in rule is approved as session evidence, so today a detection can only
-ask an organizer to look. The approval is a field of each rule in
-`catalog/windows-artifacts.json`, and a test keeps it unused until the maintainer
-decides.
+All four built-in rules are approved as session evidence since 2026-12-27
+([decision](decisions.md#an-exact-version-match-counts-as-proof-2026-12-27)), so a match suspends
+a verified session. They match four exact versions only; any other version is found by
+name, which asks an organizer to look. The approval is a field of each rule in
+`catalog/windows-artifacts.json`, and a test makes a new rule need the same decision.
 
 Limits:
 
@@ -205,18 +206,12 @@ name, and says what is not found.
 - A match says that the program runs, not that somebody used it. Some of these programs
   start with Windows. The event rules should ask participants to quit them before the
   check.
-- The experimental monitor watches for the same names. Its stop events never arrived
-  before, because Windows reports them [differently](runtime-monitor.md#commands-and-consent).
+- The [monitor](runtime-monitor.md) watches for the same names.
 
 ## Still open
 
-- **Can a session stay verified on a normal account?** Not with the current Windows
-  source. It needs rights that a standard user does not have, and it cannot tell
-  whether it lost events, which counts as monitoring loss. The maintainer has to
-  decide whether regular scans alone are enough, or which source and rights an
-  event needs (V1-D02).
-- **Which rules may suspend someone?** The four exact-file rules in the catalog are
-  the candidates (V1-D09).
+- **Which further versions may suspend someone?** The four exact-file rules do since
+  2026-12-27; a newer version needs the same decision (V1-D09).
 - **How long is a log kept, and who may read it?** (V1-D07)
 - **How does a participant see an alert?** As text in a terminal or as a Windows
   notification. This decides part of the M5 interface.

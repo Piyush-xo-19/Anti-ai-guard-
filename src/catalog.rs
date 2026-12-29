@@ -155,7 +155,7 @@ mod tests {
         let original = include_str!("../catalog/windows-artifacts.json");
         for invalid in [
             original.replace("https://github.com/openai/", "https://untrusted.invalid/"),
-            original.replace("diagnostic-closure", "unreviewed"),
+            original.replace("session-evidence", "unreviewed"),
         ] {
             assert!(parse(&invalid).is_err());
         }
@@ -163,23 +163,25 @@ mod tests {
         value["schema_version"] = 2.into();
         assert!(parse(&value.to_string()).is_err());
     }
-    /// The maintainer has to review a rule before it can suspend a participant.
+    /// The maintainer decided on 2026-12-27 that an exact version match counts as proof. A
+    /// new pin needs the same decision before it may suspend a participant.
     #[test]
-    fn no_built_in_rule_is_approved_as_session_evidence() {
+    fn every_built_in_rule_is_approved_as_session_evidence() {
         let catalog = get().unwrap_or_else(|_| panic!("the built-in catalog is valid"));
         assert!(catalog
             .artifacts
             .iter()
-            .all(|pin| pin.approval == "diagnostic-closure"));
+            .all(|pin| pin.approval == "session-evidence"));
+        assert_eq!(catalog.artifacts.len(), 4);
     }
     #[cfg(windows)]
     #[test]
     fn the_approval_in_the_catalog_reaches_the_assessment() {
         let original = include_str!("../catalog/windows-artifacts.json");
-        let approved = original.replace("diagnostic-closure", "session-evidence");
+        let lower = original.replace("session-evidence", "diagnostic-closure");
         for (text, expected) in [
-            (original, RuleApproval::DiagnosticClosure),
-            (approved.as_str(), RuleApproval::SessionEvidence),
+            (original, RuleApproval::SessionEvidence),
+            (lower.as_str(), RuleApproval::DiagnosticClosure),
         ] {
             let Ok(catalog) = parse(text) else {
                 panic!("both approvals are valid");
