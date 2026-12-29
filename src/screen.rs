@@ -354,7 +354,9 @@ fn participant(
         ),
         (
             session.log_lost,
-            "The laptop's log is behind what it sent before. Do not trust the status.",
+            "The laptop's log is behind what it sent before. Do not trust the status. No \
+             decision is possible until the participant goes on with the log file that they \
+             used before. If that file is gone, enroll them again.",
         ),
         (session.gap, "Some changes never arrived."),
         (

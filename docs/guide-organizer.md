@@ -93,6 +93,11 @@ So you still need people in the room.
   claims a status that you did not give: its record cannot be trusted. Someone may have
   deleted its file or changed the program. Go and look. If the page offers only "Reinstate",
   press it once the case is settled. The participant then types the command again.
+- "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
+  the command was typed in another folder. No decision is possible until the participant
+  types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop
+  and settle the case. Then enroll them again, as described below. They use the new join file,
+  and another name after `--log`, such as `laptop-2.db`. The old entry stays in the list.
 
 To settle a case, press "Open a review" and look at the laptop. If all is well, press
 "Reinstate". Wait until the participant's window says "An organizer closed the review."

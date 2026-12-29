@@ -125,6 +125,30 @@ fn the_page_keeps_the_warning_after_the_laptop_starts_again() {
 }
 
 #[test]
+fn a_laptop_with_a_new_log_has_no_button_but_a_way_to_go_on() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    // It sent three changes. Then its file was deleted, and the new one has one.
+    for (last, now) in [(3, NOW - 20_000), (1, NOW - 15_000), (1, NOW)] {
+        let changes: Vec<_> = (1..=last)
+            .map(|revision| {
+                json!({"revision": revision, "at_ms": 1, "status": "ActionRequired",
+                    "cause": "AmbiguousExecution", "alert": true, "tool_id": "ollama",
+                    "rule_id": "example.rule", "installed": null})
+            })
+            .collect();
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+            "revision": last, "log_failed": false, "status": "ActionRequired",
+            "changes": changes});
+        organizer.receive(ID, &message.to_string(), now).unwrap();
+    }
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("enroll them again"), "{page}");
+    assert!(!page.contains("<button"), "{page}");
+}
+
+#[test]
 fn a_button_counts_only_for_what_its_page_showed() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
