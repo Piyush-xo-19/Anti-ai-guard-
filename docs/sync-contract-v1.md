@@ -94,7 +94,9 @@ unknown field, or names another version or session.
    message that carries changes, or past a jump between its changes. The agent
    repeats unconfirmed changes and never sends confirmed ones again.
 4. Messages can arrive late. Take the status from the one with the highest
-   `revision`. For equal revisions, `log_failed: true` is the newer one. If the
+   `revision`. For equal revisions, `log_failed: true` is the newer one. Keep showing
+   that a change could not be saved, also after a later message says `false`: that one
+   comes from a program that started again, and the change is still missing. If the
    revision stays below the last stored one for 10 seconds, part of the laptop's
    log is gone: show that, do not trust the status, and offer no decision.
 5. Take a decision only when the change at the agent's revision is stored, and no

@@ -266,6 +266,7 @@ fn has_problem(session: &SessionView) -> bool {
         session.status,
         Some(ActionRequired | Suspended | UnderReview)
     ) || session.log_failed
+        || session.failed_before
         || session.log_lost
         || session.gap
         || session.altered
@@ -347,7 +348,10 @@ fn participant(
             session.unanswered && session.waiting.is_none(),
             "An alert is still waiting for a decision.",
         ),
-        (session.log_failed, "The laptop could not save a change."),
+        (
+            session.log_failed || session.failed_before,
+            "The laptop could not save a change.",
+        ),
         (
             session.log_lost,
             "The laptop's log is behind what it sent before. Do not trust the status.",

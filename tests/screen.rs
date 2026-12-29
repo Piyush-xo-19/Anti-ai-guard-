@@ -111,6 +111,20 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
 }
 
 #[test]
+fn the_page_keeps_the_warning_after_the_laptop_starts_again() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    for (revision, failed) in [(0, true), (1, false)] {
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+            "revision": revision, "log_failed": failed, "status": "NotVerified", "changes": []});
+        organizer.receive(ID, &message.to_string(), NOW).unwrap();
+    }
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("could not save a change"), "{page}");
+}
+
+#[test]
 fn a_button_counts_only_for_what_its_page_showed() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();

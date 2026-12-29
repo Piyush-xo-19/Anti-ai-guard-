@@ -275,7 +275,9 @@ and a restart, exactly as after a crash.
   laptop crashed or restarted.
 - **Accepted risk.** After a failed save and a restart, the lost suspension can
   be passed over by an ordinary grant. Organizers should look at the laptop
-  before they grant verification again after such an alert.
+  before they grant verification again after such an alert. Since 2026-12-29 their
+  page keeps saying that the laptop could not save a change, also after its program
+  starts again. That needs one message of the failure to have reached them.
 
 ## M5 starts, with live events and two computers (2026-12-24)
 
