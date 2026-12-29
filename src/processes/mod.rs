@@ -6,10 +6,16 @@ mod windows;
 pub(crate) use windows::listed_name;
 
 use crate::{inventory, model::*};
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// The time that one scan may spend on fingerprints. It is apart from `Limits::max_elapsed`,
+/// which is for the list: a program whose fingerprint is not done stays a candidate.
+const FINGERPRINT_TIME: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -202,6 +208,31 @@ pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
         .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))
         .map(|(id, category, _)| (*id, *category))
 }
+/// Answers from `seen`, or asks `read` and remembers the answer. A failure is not
+/// remembered, so the next scan tries again.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn remembered<T: Clone>(
+    seen: &Mutex<BTreeMap<(u32, u64), T>>,
+    process: (u32, u64),
+    read: impl FnOnce() -> Result<T, GapReason>,
+) -> Result<T, GapReason> {
+    let known = seen
+        .lock()
+        .ok()
+        .and_then(|seen| seen.get(&process).cloned());
+    if let Some(known) = known {
+        return Ok(known);
+    }
+    let answer = read()?;
+    if let Ok(mut seen) = seen.lock() {
+        // Far more than one event day starts under the names of the pinned tools.
+        if seen.len() >= 4096 {
+            seen.clear();
+        }
+        seen.insert(process, answer.clone());
+    }
+    Ok(answer)
+}
 fn add_gap(result: &mut ProcessResult, reason: GapReason) {
     if !result.coverage.gaps.contains(&reason) {
         result.coverage.gaps.push(reason);
@@ -249,19 +280,22 @@ fn collect_selected(
     // A known name that led to no finding, although the program may still run.
     let mut missed = false;
     let mut remaining_artifact_bytes = 1024_u64 * 1024 * 1024;
-    let stop = |entries: usize, candidates: usize| {
+    // What was spent on single programs, which is not part of the time for the list.
+    let mut enriching = Duration::ZERO;
+    let listing = |enriching| began.elapsed().saturating_sub(enriching);
+    let stop = |entries: usize, candidates: usize, enriching: Duration| {
         if cancelled.load(Ordering::Relaxed) {
             Some(GapReason::Cancelled)
         } else if entries >= request.limits.max_entries
             || candidates >= request.limits.max_candidates
-            || began.elapsed() >= request.limits.max_elapsed
+            || listing(enriching) >= request.limits.max_elapsed
         {
             Some(GapReason::BudgetExceeded)
         } else {
             None
         }
     };
-    if let Some(reason) = stop(0, 0) {
+    if let Some(reason) = stop(0, 0, enriching) {
         add_gap(&mut result, reason);
     } else {
         let captured = provider.capture();
@@ -283,7 +317,7 @@ fn collect_selected(
                 result.coverage.gaps.push(reason);
             }
             Ok(context) => loop {
-                if let Some(reason) = stop(0, 0) {
+                if let Some(reason) = stop(0, 0, enriching) {
                     add_gap(&mut result, reason);
                     break;
                 }
@@ -300,7 +334,8 @@ fn collect_selected(
                 };
                 // One bounded lookahead distinguishes exhaustion at the limit
                 // from truncation. Never query/enrich the extra row.
-                if let Some(reason) = stop(result.enumerated, result.findings.len()) {
+                let seen = result.findings.len();
+                if let Some(reason) = stop(result.enumerated, seen, enriching) {
                     add_gap(&mut result, reason);
                     break;
                 }
@@ -317,15 +352,18 @@ fn collect_selected(
                     continue;
                 }
                 result.queried += 1;
+                let asked = Instant::now();
                 let mut budget = EnrichmentBudget {
                     cancelled,
-                    deadline: began + request.limits.max_elapsed,
+                    deadline: asked + FINGERPRINT_TIME.saturating_sub(enriching),
                     selected_tool_id: id,
                     expected_basename: &row.basename,
                     checkpoint: context.checkpoint,
                     remaining_artifact_bytes: &mut remaining_artifact_bytes,
                 };
-                let metadata = match provider.metadata(row.pid, &mut budget) {
+                let answer = provider.metadata(row.pid, &mut budget);
+                enriching += asked.elapsed();
+                let metadata = match answer {
                     Ok(metadata) => metadata,
                     Err(
                         reason @ (GapReason::ProcessExited | GapReason::ProcessIdentityChanged),
@@ -396,7 +434,7 @@ fn collect_selected(
     }
     if cancelled.load(Ordering::Relaxed) {
         add_gap(&mut result, GapReason::Cancelled);
-    } else if began.elapsed() >= request.limits.max_elapsed {
+    } else if listing(enriching) >= request.limits.max_elapsed {
         add_gap(&mut result, GapReason::BudgetExceeded);
     }
     if result.coverage.gaps.contains(&GapReason::Cancelled) {

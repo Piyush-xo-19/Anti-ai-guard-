@@ -33,6 +33,10 @@ mod native {
     use std::ffi::c_void;
     use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    /// What was found in the image of a running program, by process ID and start time. A
+    /// running program keeps its image, so the file is read once and not at every scan.
+    static SEEN: Mutex<BTreeMap<(u32, u64), Option<IdentityAssessment>>> =
+        Mutex::new(BTreeMap::new());
     type Handle = *mut c_void;
     #[repr(C)]
     struct Entry {
@@ -332,27 +336,23 @@ mod native {
                     ProcessState::AliveAtSnapshot
                 }
             };
-            let identity = if state == ProcessState::AliveAtSnapshot && start.is_some() {
-                if let Some(path) = &image {
-                    match crate::artifact::inspect(
+            let alive = state == ProcessState::AliveAtSnapshot;
+            let identity = match (start.filter(|_| alive), &image) {
+                (Some(started), Some(path)) => remembered(&SEEN, (pid, started), || {
+                    crate::artifact::inspect(
                         handle.0,
                         path,
                         budget.selected_tool_id,
                         budget.cancelled,
                         budget.deadline,
                         budget.remaining_artifact_bytes,
-                    ) {
-                        Ok(identity) => identity,
-                        Err(reason) => {
-                            gaps.push(reason);
-                            None
-                        }
-                    }
-                } else {
+                    )
+                })
+                .unwrap_or_else(|reason| {
+                    gaps.push(reason);
                     None
-                }
-            } else {
-                None
+                }),
+                _ => None,
             };
             // Recheck liveness after bounded hashing; never turn an exited
             // process into a live closure suggestion. What could not be read of it
