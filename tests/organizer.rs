@@ -144,6 +144,7 @@ fn a_suspension_that_could_not_be_saved_lasts_until_a_reinstatement() {
         instance: instance(2),
     };
     assert!(laptop.observe(found).is_err());
+    let failed = message(&laptop);
     exchange(&mut organizer, &mut laptop, 3);
     assert_eq!(view(&organizer, 3).status, Some(SessionStatus::Suspended));
 
@@ -174,6 +175,24 @@ fn a_suspension_that_could_not_be_saved_lasts_until_a_reinstatement() {
     assert_eq!(seen.status, Some(SessionStatus::NotVerified));
     // Its log knows no suspension, so the page must not wait until it takes the decision.
     assert!(seen.waiting.is_none() && organizer.fits(&seen, GrantVerification));
+    // The message about the failed save arrives once more, but it is settled.
+    organizer.receive(ID, &failed, 6).unwrap();
+    assert_eq!(view(&organizer, 6).status, Some(SessionStatus::NotVerified));
+}
+
+#[test]
+fn a_failed_save_does_not_excuse_a_laptop_that_denies_a_saved_suspension() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut suspended = report(1, true, &[(1, "a")]);
+    suspended["status"] = json!("Suspended");
+    suspended["changes"][0]["status"] = json!("Suspended");
+    send(&mut organizer, &suspended, 0);
+    // An honest laptop still finds the suspension in its log when it starts again.
+    send(&mut organizer, &report(2, false, &[(2, "b")]), 1);
+    let seen = view(&organizer, 1);
+    assert_eq!(seen.status, Some(SessionStatus::Suspended));
+    assert!(seen.altered);
 }
 
 enum Step {

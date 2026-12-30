@@ -93,6 +93,9 @@ So you still need people in the room.
   claims a status that you did not give: its record cannot be trusted. Someone may have
   deleted its file or changed the program. Go and look. If the page offers only "Reinstate",
   press it once the case is settled. The participant then types the command again.
+- "The laptop could not save a change": what it found then can be missing from the table. Go
+  and look, for example for a full disk. No decision is possible until the participant has
+  pressed Ctrl+C and typed the same command again.
 - "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
   the command was typed in another folder. No decision is possible until the participant
   types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop
@@ -100,9 +103,10 @@ So you still need people in the room.
   and another name after `--log`, such as `laptop-2.db`. The old entry stays in the list.
 
 To settle a case, press "Open a review" and look at the laptop. If all is well, press
-"Reinstate". Wait until the participant's window says "An organizer closed the review."
-Only then the participant presses Ctrl+C and types the same command again, and you press
-"Grant verification" again.
+"Reinstate". If the page offers "Grant verification" a few seconds later, press it.
+Otherwise wait until the participant's window says "An organizer closed the review." Only
+then the participant presses Ctrl+C and types the same command again, and you press "Grant
+verification" again.
 
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
