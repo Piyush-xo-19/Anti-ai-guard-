@@ -166,7 +166,8 @@ fn a_suspension_that_could_not_be_saved_lasts_until_a_reinstatement() {
     exchange(&mut organizer, &mut laptop, 6);
     let seen = view(&organizer, 6);
     assert_eq!(seen.status, Some(SessionStatus::NotVerified));
-    assert!(organizer.fits(&seen, GrantVerification));
+    // Its log knows no suspension, so the page must not wait until it takes the decision.
+    assert!(seen.waiting.is_none() && organizer.fits(&seen, GrantVerification));
 }
 
 enum Step {
