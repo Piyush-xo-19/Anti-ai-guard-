@@ -51,8 +51,8 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
 }
 
 /// What a check before the session found: everything that stands in the way, or a pass
-/// with the installed AI tools. One that was stopped gives only the tools it saw. That list is what the scan found, not proof that
-/// nothing else is installed.
+/// with the installed AI tools. That list is what the scan found, not proof that
+/// nothing else is installed. A check that was stopped gives only the running tools it saw.
 pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
     let mut signals = running_tools(scan);
     if !scan.processes_complete {
