@@ -1,5 +1,6 @@
 //! Native read-only SHA-256 and a positive/negative image-file binding check.
 use crate::{catalog, inventory, model::*};
+use ring::digest::{Context, SHA256};
 use std::{
     ffi::c_void,
     io::Read,
@@ -17,102 +18,10 @@ unsafe extern "system" {
     fn GetCurrentProcess() -> Handle;
     fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
 }
-#[link(name = "bcrypt")]
-unsafe extern "system" {
-    fn BCryptOpenAlgorithmProvider(
-        algorithm: *mut Handle,
-        name: *const u16,
-        implementation: *const u16,
-        flags: u32,
-    ) -> i32;
-    fn BCryptCloseAlgorithmProvider(algorithm: Handle, flags: u32) -> i32;
-    fn BCryptCreateHash(
-        algorithm: Handle,
-        hash: *mut Handle,
-        object: *mut u8,
-        object_len: u32,
-        secret: *mut u8,
-        secret_len: u32,
-        flags: u32,
-    ) -> i32;
-    fn BCryptHashData(hash: Handle, input: *const u8, length: u32, flags: u32) -> i32;
-    fn BCryptFinishHash(hash: Handle, output: *mut u8, length: u32, flags: u32) -> i32;
-    fn BCryptDestroyHash(hash: Handle) -> i32;
-}
-struct Algorithm(Handle);
-impl Drop for Algorithm {
-    fn drop(&mut self) {
-        unsafe {
-            BCryptCloseAlgorithmProvider(self.0, 0);
-        }
-    }
-}
-struct Hash {
-    handle: Handle,
-    _algorithm: Algorithm,
-}
-impl Drop for Hash {
-    fn drop(&mut self) {
-        unsafe {
-            BCryptDestroyHash(self.handle);
-        }
-    }
-}
-impl Hash {
-    fn new() -> Result<Self, GapReason> {
-        let name: Vec<u16> = "SHA256\0".encode_utf16().collect();
-        let mut algorithm = std::ptr::null_mut();
-        // SAFETY: valid output and constant NUL-terminated algorithm; no secret.
-        if unsafe {
-            BCryptOpenAlgorithmProvider(&mut algorithm, name.as_ptr(), std::ptr::null(), 0)
-        } != 0
-        {
-            return Err(GapReason::CollectorFailed);
-        }
-        let algorithm = Algorithm(algorithm);
-        let mut hash = std::ptr::null_mut();
-        // CNG owns the hash-object storage (supported since Windows 7).
-        if unsafe {
-            BCryptCreateHash(
-                algorithm.0,
-                &mut hash,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null_mut(),
-                0,
-                0,
-            )
-        } != 0
-        {
-            return Err(GapReason::CollectorFailed);
-        }
-        Ok(Self {
-            handle: hash,
-            _algorithm: algorithm,
-        })
-    }
-    fn update(&mut self, bytes: &[u8]) -> Result<(), GapReason> {
-        let len = u32::try_from(bytes.len()).map_err(|_| GapReason::BudgetExceeded)?;
-        // SAFETY: immutable live buffer, checked length, owned hash handle.
-        if unsafe { BCryptHashData(self.handle, bytes.as_ptr(), len, 0) } != 0 {
-            return Err(GapReason::CollectorFailed);
-        }
-        Ok(())
-    }
-    fn finish(self) -> Result<[u8; 32], GapReason> {
-        let mut digest = [0; 32];
-        // SAFETY: SHA256 provider and exact digest-sized writable output.
-        if unsafe { BCryptFinishHash(self.handle, digest.as_mut_ptr(), 32, 0) } != 0 {
-            return Err(GapReason::CollectorFailed);
-        }
-        Ok(digest)
-    }
-}
-#[cfg(test)]
-pub(crate) fn lab_sha256(bytes: &[u8]) -> [u8; 32] {
-    let mut hash = Hash::new().expect("lab SHA-256 provider unavailable");
-    hash.update(bytes).unwrap();
-    hash.finish().unwrap()
+/// A finished fingerprint as the catalog writes it.
+fn hex(hash: Context) -> String {
+    let digest = hash.finish();
+    digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 fn query() -> Result<Query, GapReason> {
     let name: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
@@ -212,7 +121,7 @@ pub(crate) fn inspect(
     if !mapped(query, process, file)? || mapped(query, unsafe { GetCurrentProcess() }, file)? {
         return Err(GapReason::ArtifactIdentityUnavailable);
     }
-    let mut hash = Hash::new()?;
+    let mut hash = Context::new(&SHA256);
     let mut buffer = [0u8; 65536];
     let mut read = 0u64;
     loop {
@@ -233,7 +142,7 @@ pub(crate) fn inspect(
         if read > bytes {
             return Err(GapReason::InvalidMetadata);
         }
-        hash.update(&buffer[..length])?;
+        hash.update(&buffer[..length]);
     }
     stop()?;
     if read != bytes
@@ -242,11 +151,7 @@ pub(crate) fn inspect(
     {
         return Err(GapReason::ProcessIdentityChanged);
     }
-    let digest = hash
-        .finish()?
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let digest = hex(hash);
     Ok(catalog
         .artifacts
         .iter()
@@ -316,7 +221,7 @@ mod tests {
         assert_eq!(remaining, 1024);
     }
     #[test]
-    fn cng_sha256_matches_standard_vectors_and_chunking() {
+    fn a_fingerprint_matches_the_standard_vectors_in_any_pieces() {
         for (input, expected) in [
             (
                 b"".as_slice(),
@@ -327,18 +232,11 @@ mod tests {
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             ),
         ] {
-            let mut hash = Hash::new().unwrap();
+            let mut hash = Context::new(&SHA256);
             for byte in input {
-                hash.update(&[*byte]).unwrap();
+                hash.update(&[*byte]);
             }
-            assert_eq!(
-                hash.finish()
-                    .unwrap()
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>(),
-                expected
-            );
+            assert_eq!(hex(hash), expected);
         }
     }
     #[test]
@@ -393,21 +291,16 @@ fn pinned_native_lab() {
         pin.bytes,
         "lab artifact size mismatch"
     );
-    let mut hash = Hash::new().unwrap();
+    let mut hash = Context::new(&SHA256);
     let mut buffer = [0; 65536];
     loop {
         let n = artifact.file.read(&mut buffer).unwrap();
         if n == 0 {
             break;
         }
-        hash.update(&buffer[..n]).unwrap();
+        hash.update(&buffer[..n]);
     }
-    let digest = hash
-        .finish()
-        .unwrap()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let digest = hex(hash);
     assert!(
         digest == pin.sha256,
         "lab artifact digest mismatch; refusing launch"

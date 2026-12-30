@@ -9,6 +9,7 @@ dependencies = [
  "cc",
  "libc",
  "rcgen",
+ "ring",
  "rusqlite",
  "rustls",
  "serde",

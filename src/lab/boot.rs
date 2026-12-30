@@ -1,5 +1,7 @@
 //! Private, opt-in checkpoint comparison. Never initiates a power transition.
 use super::hex;
+use ring::digest::{digest, SHA256};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
@@ -40,9 +42,8 @@ fn parse(bytes: &[u8]) -> Result<Record, &'static str> {
 }
 fn fingerprint(nonce: &str, token: &str) -> String {
     // This is a private comparison aid, not anonymization or attestation.
-    hex(&crate::artifact::lab_sha256(
-        format!("{PROVIDER}\0{nonce}\0{token}").as_bytes(),
-    ))
+    let text = format!("{PROVIDER}\0{nonce}\0{token}");
+    hex(digest(&SHA256, text.as_bytes()).as_ref())
 }
 fn guarded_directory() -> (PathBuf, Vec<File>) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -102,21 +103,10 @@ fn transition() {
     let (directory, _guards) = guarded_directory();
     let path = directory.join("boot-transition.local.json");
     if phase == "record" {
-        #[link(name = "bcrypt")]
-        unsafe extern "system" {
-            fn BCryptGenRandom(
-                algorithm: *mut std::ffi::c_void,
-                output: *mut u8,
-                count: u32,
-                flags: u32,
-            ) -> i32;
-        }
         let mut nonce = [0u8; 32];
-        assert_eq!(
-            unsafe { BCryptGenRandom(std::ptr::null_mut(), nonce.as_mut_ptr(), 32, 2) },
-            0,
-            "lab nonce unavailable"
-        );
+        SystemRandom::new()
+            .fill(&mut nonce)
+            .expect("lab nonce unavailable");
         let nonce = hex(&nonce);
         let record = Record {
             schema: 1,

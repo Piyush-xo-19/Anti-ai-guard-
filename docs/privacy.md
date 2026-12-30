@@ -71,10 +71,10 @@ source.
 | When a program started that Windows does not let it open. It asks for Windows' list of all programs (class 5) and takes the start time of that one | `NtQuerySystemInformation` |
 | Whether a file is the one that a program runs (class 44), and the start of Windows from the program's own record (class 64) | `NtQueryInformationProcess`, `GetCurrentProcess` |
 | Hearing of programs that start and stop, and whether one runs in the same Windows session | `ProcessIdToSessionId`, `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
-| Fingerprints of program files, and random numbers | `BCryptOpenAlgorithmProvider`, `BCryptCreateHash`, `BCryptHashData`, `BCryptFinishHash`, `BCryptDestroyHash`, `BCryptCloseAlgorithmProvider`, `BCryptGenRandom` |
 | The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
 | Whether a folder is on a disk of this computer | `GetDriveTypeW` |
 | The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary` |
 
-Files, the console and the network are used through Rust's standard library. The program
-starts no other program.
+Files, the console and the network are used through Rust's standard library. The library
+`ring`, which also encrypts the connection, computes the fingerprints of program files and
+gets the random numbers from Windows. The program starts no other program.

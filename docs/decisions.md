@@ -116,7 +116,8 @@ Restart/restore/Windows 10 evidence remains pending; this does not close M2.
 ## M2 pinned native identity pilot (2026-11-01)
 
 Use reviewed compile-time SHA-256/size pins from official release provenance, with
-Windows CNG hashing, retained no-reparse/no-write-sharing file guards, native image
+Windows CNG hashing (since 2026-12-31 the library ring, which came with the encrypted
+connection), retained no-reparse/no-write-sharing file guards, native image
 file binding and live instance rechecks. Initial rule: Codex CLI0.166.0 x64 only.
 No external catalog, runtime updater, broad hash scan or extra dependency is added.
 Read-only QUERY_INFORMATION is attempted for the binding capability, with limited
