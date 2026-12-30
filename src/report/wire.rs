@@ -42,10 +42,8 @@ words! {
     Arch: Architecture { X64, Arm64, X86, Unknown }
     Mode: InspectionMode { StandardUser, ElevatedDiagnostic, Unknown }
     ScopeType: ScopeKind { InstallationRoot, AllSessionProcesses }
-    CollectorType: Collector { InstallationInventory, ProcessSnapshot, RuntimeEvents }
-    CollectorState: CoverageState {
-        Inspected, Partial, Unavailable, NotRequested, OutsideMilestone
-    }
+    CollectorType: Collector { InstallationInventory, ProcessSnapshot }
+    CollectorState: CoverageState { Inspected, Partial, Unavailable }
     Gap: GapReason {
         AccessDenied, ProcessExited, MissingStartIdentity, ScopeBoundary, BudgetExceeded,
         Cancelled, CollectorFailed, Unsupported, InvalidMetadata, MissingRoot, InvalidScope,
@@ -55,21 +53,20 @@ words! {
     Execution: ScanExecution { Finished, Partial, Failed, Cancelled }
     Coverage: CoverageSummary { InspectedRequestedScope, Incomplete, NotRequested }
     Source: ObservationSource { PackageMetadata, ExecutableArtifact, ProcessSnapshot }
-    Evidence: EvidenceClass { InventoryIndicator, Candidate, Corroborated, ConfirmedSupported }
+    Evidence: EvidenceClass { Candidate, Corroborated }
     State: ProcessState { AliveAtSnapshot, ExitedDuringEnrichment }
     ActionWire: SuggestedAction {
-        InventoryOnly, NoAction, RequestReview, RequestClosureAndRescan, RecheckProcess
+        InventoryOnly, RequestReview, RequestClosureAndRescan, RecheckProcess
     }
     Reason: ActionReason {
-        InstallationIsNotExecution, NoRecognizedIdentity, IdentityNeedsReview,
-        NotACodingAssistant, SupportedAssistantObserved, ProcessNoLongerPresent,
-        MissingProcessIdentity, ObservationOutsideScope, InvalidObservationSource;
+        InstallationIsNotExecution, IdentityNeedsReview, SupportedAssistantObserved,
+        ProcessNoLongerPresent, MissingProcessIdentity, ObservationOutsideScope,
+        InvalidObservationSource;
         MissingSuggestion
     }
     ConcernReason: CoverageConcernReason {
-        InvalidScanId, CollectorOutsideMilestone, UnrequestedRecord, ScanNotFinished,
-        InvalidScope, DuplicateRequest, MissingRecord, DuplicateRecord, CollectorIncomplete,
-        ObservationOutsideScope, MissingProcessIdentity, ProcessExited,
-        InvalidObservationSource
+        InvalidScanId, UnrequestedRecord, ScanNotFinished, InvalidScope, DuplicateRequest,
+        MissingRecord, DuplicateRecord, CollectorIncomplete, ObservationOutsideScope,
+        MissingProcessIdentity, ProcessExited, InvalidObservationSource
     }
 }

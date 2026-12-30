@@ -7,7 +7,6 @@ pub const POLICY_VERSION: &str = "policy-a-diagnostic-v2";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuggestedAction {
     InventoryOnly,
-    NoAction,
     RequestReview,
     RequestClosureAndRescan,
     RecheckProcess,
@@ -16,9 +15,7 @@ pub enum SuggestedAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionReason {
     InstallationIsNotExecution,
-    NoRecognizedIdentity,
     IdentityNeedsReview,
-    NotACodingAssistant,
     SupportedAssistantObserved,
     ProcessNoLongerPresent,
     MissingProcessIdentity,
@@ -47,17 +44,6 @@ pub fn suggest_action(observation: &Observation) -> Suggestion {
             ActionReason::InstallationIsNotExecution,
         ),
         ObservationKind::Process { instance, state } => match &observation.identity.tool {
-            None if observation.identity.class == EvidenceClass::InventoryIndicator => (
-                SuggestedAction::NoAction,
-                ActionReason::NoRecognizedIdentity,
-            ),
-            None => (
-                SuggestedAction::RequestReview,
-                ActionReason::IdentityNeedsReview,
-            ),
-            Some(tool) if tool.category == ToolCategory::Other => {
-                (SuggestedAction::NoAction, ActionReason::NotACodingAssistant)
-            }
             Some(_) if *state == ProcessState::ExitedDuringEnrichment => (
                 SuggestedAction::RecheckProcess,
                 ActionReason::ProcessNoLongerPresent,
@@ -68,10 +54,7 @@ pub fn suggest_action(observation: &Observation) -> Suggestion {
             ),
             Some(tool)
                 if !tool.id.trim().is_empty()
-                    && matches!(
-                        observation.identity.class,
-                        EvidenceClass::Corroborated | EvidenceClass::ConfirmedSupported
-                    )
+                    && observation.identity.class == EvidenceClass::Corroborated
                     && observation
                         .identity
                         .rule_match
@@ -83,7 +66,7 @@ pub fn suggest_action(observation: &Observation) -> Suggestion {
                     ActionReason::SupportedAssistantObserved,
                 )
             }
-            Some(_) => (
+            _ => (
                 SuggestedAction::RequestReview,
                 ActionReason::IdentityNeedsReview,
             ),
@@ -109,7 +92,6 @@ pub enum Eligibility {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverageConcernReason {
     InvalidScanId,
-    CollectorOutsideMilestone,
     UnrequestedRecord,
     ScanNotFinished,
     InvalidScope,
@@ -164,7 +146,6 @@ fn target_is_declared(snapshot: &Snapshot, target: CoverageTarget) -> bool {
         (target.collector, scope.kind),
         (Collector::InstallationInventory, ScopeKind::InstallationRoot)
             | (Collector::ProcessSnapshot, ScopeKind::AllSessionProcesses)
-            | (Collector::RuntimeEvents, ScopeKind::AllSessionProcesses)
     ))
 }
 
@@ -237,31 +218,18 @@ pub fn evaluate(snapshot: Snapshot) -> DiagnosticReport {
         if !target_is_declared(&snapshot, *target) {
             add(CoverageConcernReason::InvalidScope);
         }
-        let outside_milestone = target.collector == Collector::RuntimeEvents;
-        if outside_milestone {
-            add(CoverageConcernReason::CollectorOutsideMilestone);
-        }
         if snapshot.requested.iter().filter(|t| *t == target).count() != 1 {
             add(CoverageConcernReason::DuplicateRequest);
         }
         match entries.as_slice() {
             [] => add(CoverageConcernReason::MissingRecord),
-            [_] if outside_milestone => {}
-            [entry] if entry.state == CoverageState::OutsideMilestone => {
-                add(CoverageConcernReason::CollectorOutsideMilestone)
-            }
             [entry] if entry.state == CoverageState::Inspected && entry.gaps.is_empty() => {}
             [_] => add(CoverageConcernReason::CollectorIncomplete),
             _ => add(CoverageConcernReason::DuplicateRecord),
         }
     }
     for entry in &snapshot.coverage {
-        if !snapshot.requested.contains(&entry.target)
-            && !matches!(
-                entry.state,
-                CoverageState::NotRequested | CoverageState::OutsideMilestone
-            )
-        {
+        if !snapshot.requested.contains(&entry.target) {
             concerns.push(CoverageConcern {
                 target: Some(entry.target),
                 reason: CoverageConcernReason::UnrequestedRecord,

@@ -43,19 +43,19 @@ silently rename them; the published golden test guards the representative output
 | collection_execution | `Finished`, `Partial`, `Failed`, `Cancelled` |
 | coverage | `InspectedRequestedScope`, `Incomplete`, `NotRequested` |
 | eligibility | `NotIssued` only |
-| action | `InventoryOnly`, `NoAction`, `RequestReview`, `RequestClosureAndRescan`, `RecheckProcess` |
+| action | `InventoryOnly`, `RequestReview`, `RequestClosureAndRescan`, `RecheckProcess` |
 | finding kind | `Installation`, `Process` |
 | source | `PackageMetadata`, `ExecutableArtifact`, `ProcessSnapshot` |
-| evidence_class | `InventoryIndicator`, `Candidate`, `Corroborated`, `ConfirmedSupported` |
+| evidence_class | `Candidate`, `Corroborated` |
 | process state | `AliveAtSnapshot`, `ExitedDuringEnrichment` |
-| collector (`RuntimeEvents` is outside the milestone) | `InstallationInventory`, `ProcessSnapshot`, `RuntimeEvents` |
-| collector state | `Inspected`, `Partial`, `Unavailable`, `NotRequested`, `OutsideMilestone` |
+| collector | `InstallationInventory`, `ProcessSnapshot` |
+| collector state | `Inspected`, `Partial`, `Unavailable` |
 | scope kind | `InstallationRoot`, `AllSessionProcesses` |
 | os | `Windows10`, `Windows11`, `WindowsServer`, `Linux`, `Unknown` |
 | architecture | `X64`, `Arm64`, `X86`, `Unknown` |
 | inspection_mode | `StandardUser`, `ElevatedDiagnostic`, `Unknown` |
-| action reason | `InstallationIsNotExecution`, `NoRecognizedIdentity`, `IdentityNeedsReview`, `NotACodingAssistant`, `SupportedAssistantObserved`, `ProcessNoLongerPresent`, `MissingProcessIdentity`, `ObservationOutsideScope`, `InvalidObservationSource`, `MissingSuggestion` |
-| concern reason | `InvalidScanId`, `CollectorOutsideMilestone`, `UnrequestedRecord`, `ScanNotFinished`, `InvalidScope`, `DuplicateRequest`, `MissingRecord`, `DuplicateRecord`, `CollectorIncomplete`, `ObservationOutsideScope`, `MissingProcessIdentity`, `ProcessExited`, `InvalidObservationSource` |
+| action reason | `InstallationIsNotExecution`, `IdentityNeedsReview`, `SupportedAssistantObserved`, `ProcessNoLongerPresent`, `MissingProcessIdentity`, `ObservationOutsideScope`, `InvalidObservationSource`, `MissingSuggestion` |
+| concern reason | `InvalidScanId`, `UnrequestedRecord`, `ScanNotFinished`, `InvalidScope`, `DuplicateRequest`, `MissingRecord`, `DuplicateRecord`, `CollectorIncomplete`, `ObservationOutsideScope`, `MissingProcessIdentity`, `ProcessExited`, `InvalidObservationSource` |
 | gaps | `AccessDenied`, `ProcessExited`, `MissingStartIdentity`, `ScopeBoundary`, `BudgetExceeded`, `Cancelled`, `CollectorFailed`, `Unsupported`, `InvalidMetadata`, `MissingRoot`, `InvalidScope`, `SharingConflict`, `MissingBootIdentity`, `ProcessIdentityChanged`, `ArtifactIdentityUnavailable` |
 
 A test compares this table with the words of the program
@@ -143,3 +143,12 @@ Reports say so with the scope kind `AllSessionProcesses`, the label
 scope kind `CurrentSessionProcesses` keeps its meaning and is no longer written. The schema
 version stays 2, because no field, action or eligibility value changed. The synthetic
 examples differ only in these texts.
+
+## Words that no report contained (2026-12-31)
+
+The table above no longer lists the evidence classes `InventoryIndicator` and
+`ConfirmedSupported`, the collector `RuntimeEvents`, the collector states `NotRequested` and
+`OutsideMilestone`, the action `NoAction`, its reasons `NoRecognizedIdentity` and
+`NotACodingAssistant`, and the concern reason `CollectorOutsideMilestone`. No collector could
+cause them, so reports stay as they were, and so do the schema version and the policy
+version. These names must not come back with another meaning.

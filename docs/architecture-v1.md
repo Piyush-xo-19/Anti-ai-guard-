@@ -116,6 +116,10 @@ Metadata in participant-writable directories can be forged. A filename, path or 
 | Corroborated identity | All checks required by a documented multi-signal rule passed | Apply event execution policy only if that rule is approved for automatic action |
 | Confirmed supported identity | A strong supported identity rule passed, such as a recognized executable hash | Apply event execution policy when actual execution is observed |
 
+The program has values for the two in the middle. What is only installed is an installation
+observation there. A recognized hash counts as corroborated, and the approval of its rule
+decides about the policy.
+
 Hashes must be tied to the observed executable artifact. Cache entries need stable file identity/change indicators and invalidation on changes; a stale path-based hash must not substantiate a new process. Races and inaccessible artifacts downgrade evidence.
 
 Do not detect execution from arbitrary command substrings. `echo codex`, opening a document about Claude, or ordinary npm/Python activity are required negative cases. A visible package-runner command is insufficient if the identity rule's required corroboration cannot be obtained.

@@ -214,14 +214,12 @@ fn only_reviewed_session_evidence_confirms_a_tool() {
     let reviewed = || running(Some(RuleApproval::SessionEvidence));
     let mut exited = reviewed();
     let mut without_boot = reviewed();
-    let mut other = reviewed();
     if let ObservationKind::Process { state, .. } = &mut exited.kind {
         *state = ProcessState::ExitedDuringEnrichment;
     }
     if let ObservationKind::Process { instance, .. } = &mut without_boot.kind {
         instance.boot_id = None;
     }
-    other.identity.tool.as_mut().unwrap().category = ToolCategory::Other;
     let named = |category| {
         let mut observation = running(None);
         observation.identity.tool.as_mut().unwrap().category = category;
@@ -236,7 +234,6 @@ fn only_reviewed_session_evidence_confirms_a_tool() {
         (running(None), Some(false)),
         (exited, Some(false)),
         (without_boot, Some(false)),
-        (other, None),
         (installed("claude-code"), None),
     ] {
         let signals = running_tools(&scan(vec![observation.clone()]));

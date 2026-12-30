@@ -58,8 +58,6 @@ pub struct DeclaredScope {
 pub enum Collector {
     InstallationInventory,
     ProcessSnapshot,
-    /// Representable as outside M2; no event collector is implemented.
-    RuntimeEvents,
 }
 
 /// Coverage is recorded for each requested collector/scope pair.
@@ -74,8 +72,6 @@ pub enum CoverageState {
     Inspected,
     Partial,
     Unavailable,
-    NotRequested,
-    OutsideMilestone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,8 +178,6 @@ pub enum ToolCategory {
     CodingAssistant,
     ChatAssistant,
     LocalInferenceRuntime,
-    /// Not an AI tool, so a running one needs no action.
-    Other,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -195,10 +189,8 @@ pub struct ToolIdentity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EvidenceClass {
-    InventoryIndicator,
     Candidate,
     Corroborated,
-    ConfirmedSupported,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

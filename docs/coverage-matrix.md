@@ -118,8 +118,8 @@ See the [M2.6 review](validation/README.md).
 Keep these concepts separate:
 
 - **Scan execution:** finished, partial or failed.
-- **Scope coverage:** inspected, partial, unavailable, not requested or outside milestone.
-- **Identity evidence:** inventory, candidate, corroborated or confirmed supported identity.
+- **Scope coverage:** inspected, partial or unavailable.
+- **Identity evidence:** candidate or corroborated identity.
 - **Suggested preflight action:** inventory only, request closure, request review or coverage incomplete.
 - **Competition eligibility:** not issued by the standalone M2 scanner.
 

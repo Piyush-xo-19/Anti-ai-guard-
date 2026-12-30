@@ -45,7 +45,7 @@ fn installation() -> Observation {
         scope: ScopeId(1),
         source: ObservationSource::PackageMetadata,
         kind: ObservationKind::Installation,
-        identity: identity(EvidenceClass::ConfirmedSupported),
+        identity: identity(EvidenceClass::Corroborated),
     }
 }
 
@@ -97,12 +97,7 @@ fn snapshot(observations: Vec<Observation>) -> Snapshot {
 
 #[test]
 fn installed_assistant_never_becomes_execution_even_with_strong_identity() {
-    for class in [
-        EvidenceClass::InventoryIndicator,
-        EvidenceClass::Candidate,
-        EvidenceClass::Corroborated,
-        EvidenceClass::ConfirmedSupported,
-    ] {
+    for class in [EvidenceClass::Candidate, EvidenceClass::Corroborated] {
         let mut observed = installation();
         observed.identity.class = class;
         assert_eq!(
@@ -117,50 +112,43 @@ fn installed_assistant_never_becomes_execution_even_with_strong_identity() {
 
 #[test]
 fn supported_running_assistant_suggests_closure_without_issuing_eligibility() {
-    for class in [
-        EvidenceClass::Corroborated,
-        EvidenceClass::ConfirmedSupported,
-    ] {
-        let input = snapshot(vec![installation(), process(class)]);
-        let report = evaluate(input.clone());
-        assert_eq!(report.suggestions[0].action, SuggestedAction::InventoryOnly);
-        assert_eq!(
-            report.suggestions[1].action,
-            SuggestedAction::RequestClosureAndRescan
-        );
-        assert_eq!(
-            report.suggestions[1].reason,
-            ActionReason::SupportedAssistantObserved
-        );
-        assert_eq!(report.eligibility, Eligibility::NotIssued);
-        assert_eq!(
-            report.snapshot, input,
-            "evaluation retains evidence and has no input-side effects"
-        );
-    }
+    let input = snapshot(vec![installation(), process(EvidenceClass::Corroborated)]);
+    let report = evaluate(input.clone());
+    assert_eq!(report.suggestions[0].action, SuggestedAction::InventoryOnly);
+    assert_eq!(
+        report.suggestions[1].action,
+        SuggestedAction::RequestClosureAndRescan
+    );
+    assert_eq!(
+        report.suggestions[1].reason,
+        ActionReason::SupportedAssistantObserved
+    );
+    assert_eq!(report.eligibility, Eligibility::NotIssued);
+    assert_eq!(
+        report.snapshot, input,
+        "evaluation retains evidence and has no input-side effects"
+    );
 }
 
 #[test]
 fn name_or_metadata_candidate_cannot_be_promoted_by_an_approved_rule_reference() {
-    for class in [EvidenceClass::InventoryIndicator, EvidenceClass::Candidate] {
-        assert_eq!(
-            suggest_action(&process(class)).action,
-            SuggestedAction::RequestReview
-        );
-    }
+    assert_eq!(
+        suggest_action(&process(EvidenceClass::Candidate)).action,
+        SuggestedAction::RequestReview
+    );
 }
 
 #[test]
 fn missing_unreviewed_or_incomplete_rules_cannot_suggest_closure() {
     let mut cases = vec![];
-    let mut missing = process(EvidenceClass::ConfirmedSupported);
+    let mut missing = process(EvidenceClass::Corroborated);
     missing.identity.rule_match = None;
     cases.push(missing);
     let mut unreviewed = process(EvidenceClass::Corroborated);
     unreviewed.identity.rule_match.as_mut().unwrap().approval = RuleApproval::Unreviewed;
     cases.push(unreviewed);
     for field in 0..3 {
-        let mut incomplete = process(EvidenceClass::ConfirmedSupported);
+        let mut incomplete = process(EvidenceClass::Corroborated);
         let rule = incomplete.identity.rule_match.as_mut().unwrap();
         match field {
             0 => rule.catalog_version.clear(),
@@ -169,7 +157,7 @@ fn missing_unreviewed_or_incomplete_rules_cannot_suggest_closure() {
         }
         cases.push(incomplete);
     }
-    let mut no_tool_id = process(EvidenceClass::ConfirmedSupported);
+    let mut no_tool_id = process(EvidenceClass::Corroborated);
     no_tool_id.identity.tool.as_mut().unwrap().id.clear();
     cases.push(no_tool_id);
     for observed in cases {
@@ -181,31 +169,27 @@ fn missing_unreviewed_or_incomplete_rules_cannot_suggest_closure() {
 }
 
 #[test]
-fn every_kind_of_running_ai_tool_needs_review_and_other_programs_need_nothing() {
-    for (category, action) in [
-        (
-            ToolCategory::CodingAssistant,
-            SuggestedAction::RequestReview,
-        ),
-        (ToolCategory::ChatAssistant, SuggestedAction::RequestReview),
-        (
-            ToolCategory::LocalInferenceRuntime,
-            SuggestedAction::RequestReview,
-        ),
-        (ToolCategory::Other, SuggestedAction::NoAction),
+fn every_kind_of_running_ai_tool_needs_review() {
+    let mut tools = vec![None];
+    for category in [
+        ToolCategory::CodingAssistant,
+        ToolCategory::ChatAssistant,
+        ToolCategory::LocalInferenceRuntime,
     ] {
-        let mut observed = process(EvidenceClass::Candidate);
-        observed.identity.tool.as_mut().unwrap().category = category;
-        assert_eq!(suggest_action(&observed).action, action, "{category:?}");
+        tools.push(Some(ToolIdentity {
+            id: "fixture.tool".into(),
+            category,
+        }));
     }
-    let mut ordinary = process(EvidenceClass::InventoryIndicator);
-    ordinary.identity.tool = None;
-    assert_eq!(suggest_action(&ordinary).action, SuggestedAction::NoAction);
-    ordinary.identity.class = EvidenceClass::Candidate;
-    assert_eq!(
-        suggest_action(&ordinary).action,
-        SuggestedAction::RequestReview
-    );
+    for tool in tools {
+        let mut observed = process(EvidenceClass::Candidate);
+        observed.identity.tool = tool;
+        assert_eq!(
+            suggest_action(&observed).action,
+            SuggestedAction::RequestReview,
+            "{observed:?}"
+        );
+    }
 }
 
 #[test]
@@ -247,7 +231,7 @@ fn zero_process_identifiers_cannot_support_closure_or_correlation() {
             ..instance()
         },
     ] {
-        let mut observed = process(EvidenceClass::ConfirmedSupported);
+        let mut observed = process(EvidenceClass::Corroborated);
         observed.kind = ObservationKind::Process {
             instance: invalid.clone(),
             state: ProcessState::AliveAtSnapshot,
@@ -288,7 +272,7 @@ fn missing_or_blank_start_identity_never_correlates_by_pid_alone() {
         },
     ] {
         assert_eq!(partial.correlate(&instance()), Correlation::Indeterminate);
-        let mut observed = process(EvidenceClass::ConfirmedSupported);
+        let mut observed = process(EvidenceClass::Corroborated);
         observed.kind = ObservationKind::Process {
             instance: partial,
             state: ProcessState::AliveAtSnapshot,
@@ -308,7 +292,7 @@ fn missing_or_blank_start_identity_never_correlates_by_pid_alone() {
 
 #[test]
 fn disappearing_process_is_rechecked_and_coverage_remains_incomplete() {
-    let mut observed = process(EvidenceClass::ConfirmedSupported);
+    let mut observed = process(EvidenceClass::Corroborated);
     observed.kind = ObservationKind::Process {
         instance: instance(),
         state: ProcessState::ExitedDuringEnrichment,
@@ -342,12 +326,7 @@ fn empty_findings_with_denied_scope_do_not_produce_complete_coverage() {
 
 #[test]
 fn every_unfinished_collector_state_and_reported_gap_stays_incomplete() {
-    for state in [
-        CoverageState::Partial,
-        CoverageState::Unavailable,
-        CoverageState::NotRequested,
-        CoverageState::OutsideMilestone,
-    ] {
+    for state in [CoverageState::Partial, CoverageState::Unavailable] {
         let mut input = snapshot(vec![]);
         input.coverage[0].state = state;
         assert_eq!(evaluate(input).coverage, CoverageSummary::Incomplete);
@@ -419,25 +398,6 @@ fn no_requested_inspection_is_distinct_from_inspected_scope() {
 }
 
 #[test]
-fn unrequested_runtime_events_remain_outside_milestone() {
-    let mut input = snapshot(vec![]);
-    input.coverage.push(CollectorCoverage {
-        target: CoverageTarget {
-            collector: Collector::RuntimeEvents,
-            scope: ScopeId(2),
-        },
-        state: CoverageState::OutsideMilestone,
-        gaps: vec![GapReason::Unsupported],
-    });
-    let report = evaluate(input);
-    assert_eq!(report.coverage, CoverageSummary::InspectedRequestedScope);
-    assert_eq!(
-        report.snapshot.coverage[2].state,
-        CoverageState::OutsideMilestone
-    );
-}
-
-#[test]
 fn missing_duplicate_or_wrong_kind_scope_prevents_complete_coverage() {
     let mut missing = snapshot(vec![]);
     missing.scopes.pop();
@@ -457,9 +417,9 @@ fn missing_duplicate_or_wrong_kind_scope_prevents_complete_coverage() {
 
 #[test]
 fn out_of_scope_observations_never_suggest_closure() {
-    let mut outside = process(EvidenceClass::ConfirmedSupported);
+    let mut outside = process(EvidenceClass::Corroborated);
     outside.scope = ScopeId(99);
-    let mut unrequested = snapshot(vec![process(EvidenceClass::ConfirmedSupported)]);
+    let mut unrequested = snapshot(vec![process(EvidenceClass::Corroborated)]);
     unrequested.requested.pop();
     for input in [snapshot(vec![outside]), unrequested] {
         let report = evaluate(input);
@@ -474,7 +434,7 @@ fn out_of_scope_observations_never_suggest_closure() {
 
 #[test]
 fn active_finding_and_incomplete_coverage_are_reported_independently() {
-    let mut input = snapshot(vec![process(EvidenceClass::ConfirmedSupported)]);
+    let mut input = snapshot(vec![process(EvidenceClass::Corroborated)]);
     input.coverage[0].state = CoverageState::Unavailable;
     input.coverage[0].gaps.push(GapReason::AccessDenied);
     let report = evaluate(input);
@@ -499,7 +459,7 @@ fn supported_installation_does_not_upgrade_a_candidate_process() {
 
 #[test]
 fn package_metadata_is_not_a_process_observation() {
-    let mut observed = process(EvidenceClass::ConfirmedSupported);
+    let mut observed = process(EvidenceClass::Corroborated);
     observed.source = ObservationSource::PackageMetadata;
     let report = evaluate(snapshot(vec![observed]));
     assert_eq!(report.suggestions[0].action, SuggestedAction::RequestReview);
@@ -545,43 +505,11 @@ fn surrounding_boot_whitespace_is_normalized_consistently() {
 }
 
 #[test]
-fn requested_runtime_events_have_a_milestone_concern_not_a_false_scope_error() {
-    let mut input = snapshot(vec![]);
-    let target = CoverageTarget {
-        collector: Collector::RuntimeEvents,
-        scope: ScopeId(2),
-    };
-    input.requested.push(target);
-    input.coverage.push(CollectorCoverage {
-        target,
-        state: CoverageState::OutsideMilestone,
-        gaps: vec![GapReason::Unsupported],
-    });
-    let report = evaluate(input);
-    assert!(report
-        .coverage_concerns
-        .iter()
-        .any(|c| c.target == Some(target)
-            && c.reason == CoverageConcernReason::CollectorOutsideMilestone));
-    assert!(!report
-        .coverage_concerns
-        .iter()
-        .any(|c| c.target == Some(target)
-            && matches!(
-                c.reason,
-                CoverageConcernReason::InvalidScope | CoverageConcernReason::CollectorIncomplete
-            )));
-    assert_eq!(report.coverage, CoverageSummary::Incomplete);
-}
-
-#[test]
-fn unrequested_active_records_are_concerns_but_passive_capability_records_are_allowed() {
+fn a_record_that_was_not_requested_is_a_concern() {
     for state in [
         CoverageState::Inspected,
         CoverageState::Partial,
         CoverageState::Unavailable,
-        CoverageState::NotRequested,
-        CoverageState::OutsideMilestone,
     ] {
         let mut input = snapshot(vec![]);
         let target = CoverageTarget {
@@ -594,26 +522,12 @@ fn unrequested_active_records_are_concerns_but_passive_capability_records_are_al
             gaps: vec![],
         });
         let report = evaluate(input);
-        let active = matches!(
-            state,
-            CoverageState::Inspected | CoverageState::Partial | CoverageState::Unavailable
-        );
-        assert_eq!(
-            report
-                .coverage_concerns
-                .iter()
-                .any(|c| c.target == Some(target)
-                    && c.reason == CoverageConcernReason::UnrequestedRecord),
-            active
-        );
-        assert_eq!(
-            report.coverage,
-            if active {
-                CoverageSummary::Incomplete
-            } else {
-                CoverageSummary::InspectedRequestedScope
-            }
-        );
+        assert!(report
+            .coverage_concerns
+            .iter()
+            .any(|c| c.target == Some(target)
+                && c.reason == CoverageConcernReason::UnrequestedRecord));
+        assert_eq!(report.coverage, CoverageSummary::Incomplete);
     }
 }
 
@@ -640,8 +554,8 @@ fn blank_scan_identifiers_are_concerns_and_epoch_zero_is_an_allowed_synthetic_ti
 #[test]
 fn exhaustive_observation_decision_table_preserves_policy_invariants() {
     // Finite equivalence classes, not every possible string: 3 observation/state
-    // choices x 3 sources x 9 optional-category/ID choices x 4 evidence classes
-    // x 25 optional approval/completeness patterns x 2 identity strengths = 16200.
+    // choices x 3 sources x 7 optional-category/ID choices x 2 evidence classes
+    // x 25 optional approval/completeness patterns x 2 identity strengths = 6300.
     // The expected closure predicate comes from the public decision table, never
     // from calling the implementation's identity/rule helpers. No real catalog.
     let began = std::time::Instant::now();
@@ -650,7 +564,6 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
         ToolCategory::CodingAssistant,
         ToolCategory::ChatAssistant,
         ToolCategory::LocalInferenceRuntime,
-        ToolCategory::Other,
     ] {
         for named in [false, true] {
             tools.push((
@@ -662,7 +575,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
                     },
                     category,
                 }),
-                named && category != ToolCategory::Other,
+                named,
             ));
         }
     }
@@ -708,12 +621,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
             ObservationSource::ProcessSnapshot,
         ] {
             for (tool, eligible_tool) in &tools {
-                for class in [
-                    EvidenceClass::InventoryIndicator,
-                    EvidenceClass::Candidate,
-                    EvidenceClass::Corroborated,
-                    EvidenceClass::ConfirmedSupported,
-                ] {
+                for class in [EvidenceClass::Candidate, EvidenceClass::Corroborated] {
                     for (rule, approved_complete) in &rules {
                         for stable in [false, true] {
                             let observed = Observation {
@@ -740,10 +648,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
                                 && source == ObservationSource::ProcessSnapshot
                                 && *eligible_tool
                                 && stable
-                                && matches!(
-                                    class,
-                                    EvidenceClass::Corroborated | EvidenceClass::ConfirmedSupported
-                                )
+                                && class == EvidenceClass::Corroborated
                                 && *approved_complete;
                             assert_eq!(
                                 suggest_action(&observed).action
@@ -784,7 +689,7 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
             }
         }
     }
-    assert_eq!(count, 16200);
+    assert_eq!(count, 6300);
     println!(
         "Evaluated {count} observation classes in {} ms",
         began.elapsed().as_millis()
@@ -794,18 +699,12 @@ fn exhaustive_observation_decision_table_preserves_policy_invariants() {
 #[test]
 fn coverage_decision_table_keeps_concerns_unique_and_incomplete() {
     let mut count = 0;
-    for collector in [
-        Collector::InstallationInventory,
-        Collector::ProcessSnapshot,
-        Collector::RuntimeEvents,
-    ] {
+    for collector in [Collector::InstallationInventory, Collector::ProcessSnapshot] {
         for requested in [false, true] {
             for state in [
                 CoverageState::Inspected,
                 CoverageState::Partial,
                 CoverageState::Unavailable,
-                CoverageState::NotRequested,
-                CoverageState::OutsideMilestone,
             ] {
                 for execution in [
                     ScanExecution::Finished,
@@ -880,17 +779,7 @@ fn coverage_decision_table_keeps_concerns_unique_and_incomplete() {
                                             .count(),
                                         usize::from(requested && duplicate_request)
                                     );
-                                    if requested && collector == Collector::RuntimeEvents {
-                                        assert!(report.coverage_concerns.iter().any(|c| c.reason
-                                            == CoverageConcernReason::CollectorOutsideMilestone));
-                                    }
-                                    if !requested
-                                        && !matches!(
-                                            state,
-                                            CoverageState::NotRequested
-                                                | CoverageState::OutsideMilestone
-                                        )
-                                    {
+                                    if !requested {
                                         assert!(report.coverage_concerns.iter().any(|c| c.reason
                                             == CoverageConcernReason::UnrequestedRecord));
                                     }
@@ -903,5 +792,5 @@ fn coverage_decision_table_keeps_concerns_unique_and_incomplete() {
             }
         }
     }
-    assert_eq!(count, 2880);
+    assert_eq!(count, 1152);
 }
