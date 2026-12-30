@@ -153,10 +153,16 @@ pub(super) mod native {
         if !valid_root(path) {
             return Err(GapReason::InvalidScope);
         }
-        let components: Vec<_> = path.components().collect();
+        let _guards = guard(path.parent().ok_or(GapReason::InvalidScope)?)?;
+        let file = open_with_execute(path, false, true, true)?.ok_or(GapReason::MissingRoot)?;
+        Ok(GuardedImage { file, _guards })
+    }
+    /// Opens a folder of a fixed local drive and every folder above it, from the drive
+    /// down. None of them can be replaced while these handles are held.
+    fn guard(folder: &Path) -> Result<Vec<File>, GapReason> {
         let mut current = PathBuf::new();
         let mut guards = vec![];
-        for (index, component) in components.iter().enumerate() {
+        for component in folder.components() {
             current.push(component);
             if !current.is_absolute() {
                 continue;
@@ -168,44 +174,18 @@ pub(super) mod native {
                     return Err(GapReason::Unsupported);
                 }
             }
-            let final_file = index + 1 == components.len();
-            let file = open_with_execute(&current, !final_file, final_file, final_file)?
-                .ok_or(GapReason::MissingRoot)?;
-            if final_file {
-                return Ok(GuardedImage {
-                    file,
-                    _guards: guards,
-                });
-            }
-            guards.push(file);
+            guards.push(open(&current, true, false)?.ok_or(GapReason::MissingRoot)?);
         }
-        Err(GapReason::InvalidScope)
+        Ok(guards)
     }
     impl InventoryFs for WindowsFs {
         fn open_root(&mut self, path: &Path) -> Result<Box<dyn RootReader>, GapReason> {
             if !valid_root(path) {
                 return Err(GapReason::InvalidScope);
             }
-            let mut current = PathBuf::new();
-            let mut guards = vec![];
-            for component in path.components() {
-                current.push(component);
-                if !current.is_absolute() {
-                    continue;
-                }
-                if guards.is_empty() {
-                    let drive: Vec<u16> =
-                        current.as_os_str().encode_wide().chain(Some(0)).collect();
-                    // SAFETY: drive is a NUL-terminated Windows path, alive for this call.
-                    if unsafe { GetDriveTypeW(drive.as_ptr()) } != DRIVE_FIXED {
-                        return Err(GapReason::Unsupported);
-                    }
-                }
-                guards.push(open(&current, true, false)?.ok_or(GapReason::MissingRoot)?);
-            }
             Ok(Box::new(ProtectedRoot {
                 path: path.into(),
-                _guards: guards,
+                _guards: guard(path)?,
             }))
         }
     }
