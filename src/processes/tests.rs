@@ -101,6 +101,57 @@ fn run(fake: &mut Fake) -> ProcessResult {
 }
 
 #[test]
+fn a_slow_fingerprint_leaves_the_list_complete() {
+    struct Slow(Fake);
+    impl Provider for Slow {
+        fn capture(&mut self) -> Result<Context, GapReason> {
+            self.0.capture()
+        }
+        fn next(&mut self) -> Result<Option<Row>, GapReason> {
+            self.0.next()
+        }
+        fn metadata(
+            &mut self,
+            pid: u32,
+            budget: &mut EnrichmentBudget<'_>,
+        ) -> Result<Metadata, GapReason> {
+            // Longer than the whole time for the list.
+            std::thread::sleep(Duration::from_millis(600));
+            assert!(budget.deadline > Instant::now());
+            self.0.metadata(pid, budget)
+        }
+    }
+    let limits = Limits {
+        max_elapsed: Duration::from_millis(500),
+        ..Limits::default()
+    };
+    let cancelled = AtomicBool::new(false);
+    let mut fake = Fake::new();
+    // Without a path, the one fake image does not have to fit both names.
+    fake.image = None;
+    let result = collect_with(&request(limits), &cancelled, None, &mut Slow(fake));
+    assert!(result.complete);
+    assert_eq!(result.findings.len(), 2);
+    assert!(!result.coverage.gaps.contains(&GapReason::BudgetExceeded));
+}
+
+#[test]
+fn a_process_is_fingerprinted_once_and_a_failure_is_tried_again() {
+    let seen = Mutex::new(BTreeMap::new());
+    let failed = remembered(&seen, (1, 10), || {
+        Err::<Option<u8>, _>(GapReason::BudgetExceeded)
+    });
+    assert_eq!(failed, Err(GapReason::BudgetExceeded));
+    // Not recognized, for example because Windows denied the file at that moment.
+    assert_eq!(remembered(&seen, (1, 10), || Ok(None)), Ok(None));
+    assert_eq!(remembered(&seen, (1, 10), || Ok(Some(7))), Ok(Some(7)));
+    let again = remembered(&seen, (1, 10), || panic!("read again"));
+    assert_eq!(again, Ok(Some(7)));
+    // The same process ID that started at another time is another program.
+    assert_eq!(remembered(&seen, (1, 11), || Ok(Some(8))), Ok(Some(8)));
+}
+
+#[test]
 fn cancellation_during_enumeration_stops_further_queries() {
     let flag = std::sync::Arc::new(AtomicBool::new(false));
     let mut fake = Fake::new();
