@@ -161,6 +161,12 @@ fn a_suspension_that_could_not_be_saved_lasts_until_a_reinstatement() {
     assert!(seen.failed_before && !seen.altered);
     let offered = DECISIONS.map(|decision| organizer.fits(&seen, decision));
     assert_eq!(offered, DECISIONS.map(|decision| decision == Reinstate));
+    // An honest one never says that it is verified again.
+    let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+    forged["status"] = json!("Verified");
+    organizer.receive(ID, &forged.to_string(), 5).unwrap();
+    let seen = view(&organizer, 5);
+    assert!(seen.altered && seen.status == Some(SessionStatus::Suspended));
 
     organizer.decide(ID, seen.stored, Reinstate, 5).unwrap();
     exchange(&mut organizer, &mut laptop, 6);

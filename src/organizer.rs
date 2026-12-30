@@ -450,10 +450,12 @@ impl Organizer {
         session.current = true;
         let decision = Self::decision_to_send(&save, &session)?;
         // Only a changed program or log gets here, so it stays marked. The exception is an
-        // honest laptop that could not save its suspension and has started again.
+        // honest laptop that could not save its suspension and has started again. That one
+        // never says that it is verified.
         if session.overruled && !session.altered {
             save.execute(
-                "UPDATE session SET altered = 1 WHERE id = ?1 AND unsaved_status IS NULL",
+                "UPDATE session SET altered = 1
+                 WHERE id = ?1 AND (unsaved_status IS NULL OR status = 'Verified')",
                 [session_id],
             )?;
         }
