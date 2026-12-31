@@ -67,7 +67,8 @@ log still holds its changes.
 
 ## M5.2 rules
 
-`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant.
+`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant, and
+with [`--seats`](m7-plan.md#m71-seats) a whole room.
 `organizer --database PATH --listen IP:PORT` takes their laptops' messages beside the
 screen. The code is in `src/connection.rs`: TLS 1.3 with rustls and a certificate made
 for each event.

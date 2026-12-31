@@ -58,7 +58,10 @@ const SCHEMA: &str = "
         altered INTEGER NOT NULL DEFAULT 0,
         decision TEXT,
         decision_revision INTEGER,
-        token TEXT NOT NULL
+        token TEXT NOT NULL,
+        -- Where the participant sits. Someone who is enrolled again has the same seat twice,
+        -- so that the older entry keeps its alerts.
+        seat INTEGER
     ) STRICT;
     CREATE TABLE identity (certificate BLOB NOT NULL, key BLOB NOT NULL) STRICT;
     CREATE TABLE change (
@@ -86,7 +89,7 @@ const SCHEMA: &str = "
         taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 4;";
+    PRAGMA user_version = 5;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -110,6 +113,8 @@ impl From<rusqlite::Error> for OrganizerError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionView {
     pub id: String,
+    /// The number of the seat, if the organizers gave one. The laptop does not know it.
+    pub seat: Option<u16>,
     /// The last reported status, unless `overruled`. None before the first message.
     pub status: Option<SessionStatus>,
     /// The laptop claims to be verified without a grant, or no longer suspended without a
@@ -228,7 +233,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 4 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 5 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. A log that was behind counts as lost from
@@ -257,11 +262,25 @@ impl Organizer {
             .ok_or(OrganizerError::Rejected)
     }
 
-    /// Takes back an enrollment that no laptop can use.
-    pub(crate) fn withdraw(&mut self, session_id: &str) -> Result<(), OrganizerError> {
-        self.db
-            .execute("DELETE FROM session WHERE id = ?1", [session_id])?;
+    /// Stores where a participant sits.
+    pub fn seat(&mut self, session_id: &str, seat: u16) -> Result<(), OrganizerError> {
+        self.db.execute(
+            "UPDATE session SET seat = ?2 WHERE id = ?1",
+            (session_id, seat),
+        )?;
         Ok(())
+    }
+
+    /// Keeps what `work` stores only if all of it succeeds.
+    pub(crate) fn all_or_nothing<T>(
+        &mut self,
+        work: impl FnOnce(&mut Self) -> Result<T, OrganizerError>,
+    ) -> Result<T, OrganizerError> {
+        self.db.execute_batch("BEGIN")?;
+        let done = work(self);
+        let end = if done.is_ok() { "COMMIT" } else { "ROLLBACK" };
+        self.db.execute_batch(end)?;
+        done
     }
 
     /// Whether `token` is the one in this participant's join file.
@@ -540,8 +559,8 @@ impl Organizer {
                      AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND action = 'Reinstate'), 0)
                      ORDER BY place DESC LIMIT 1),
-                 unsaved_status
-             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
+                 unsaved_status, seat
+             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY seat IS NULL, seat, rowid",
         )?;
         let rows = query.query_map([only], |row| {
             let status = |column: usize| -> rusqlite::Result<Option<SessionStatus>> {
@@ -575,6 +594,7 @@ impl Organizer {
                     .get(&id)
                     .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
                 id,
+                seat: row.get(15)?,
                 log_failed,
                 failed_before: row.get::<_, i64>(3)? == 2,
                 // Signed, because a start before this program is below zero.

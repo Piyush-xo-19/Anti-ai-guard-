@@ -7,9 +7,10 @@ use anti_ai_guard::{connection, participant, scan, screen, watch};
 use anti_ai_guard::{
     parse_args, Command, EnrollOptions, JoinOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
 };
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -85,13 +86,29 @@ const NO_DATABASE: &str = "could not open the event database. --new starts one, 
                            program can use it at a time, and one made by another version of \
                            this program cannot be opened";
 
-fn database(path: &Path, new: bool) -> Option<Organizer> {
-    let database = if new {
-        Organizer::create(path)
-    } else {
-        Organizer::open(path)
-    };
-    database.ok()
+/// What this run made. It goes away again unless the whole run worked: a second try would
+/// find it in the way.
+#[derive(Default)]
+struct Made(Vec<PathBuf>);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        // A folder was made before the files in it.
+        for path in self.0.iter().rev() {
+            let _ = fs::remove_file(path).or_else(|_| fs::remove_dir(path));
+        }
+    }
+}
+
+/// `made` must be older than the database, which has to be closed before it can go.
+fn database(path: &Path, new: bool, made: &mut Made) -> Option<Organizer> {
+    if !new {
+        return Organizer::open(path).ok();
+    }
+    // Nothing that was there before may go away later, or be a join file of this run.
+    File::create_new(path).ok()?;
+    made.0.push(path.to_owned());
+    Organizer::create(path).ok()
 }
 
 /// Runs a participant's side of an event.
@@ -161,32 +178,58 @@ fn join(options: JoinOptions) -> ExitCode {
     }
 }
 
-/// Adds a participant and writes the file that their laptop needs.
+/// Creates the join files, still empty: one for each seat, or a single one.
+fn join_files(options: &EnrollOptions, made: &mut Made) -> io::Result<Vec<(Option<u16>, File)>> {
+    let mut create = |seat, path: PathBuf| {
+        let file = File::create_new(&path)?;
+        made.0.push(path);
+        Ok((seat, file))
+    };
+    let Some(seats) = options.seats.clone() else {
+        return Ok(vec![create(None, options.out.clone())?]);
+    };
+    let name = |seat| options.out.join(format!("seat-{seat:03}.json"));
+    seats.map(|seat| create(Some(seat), name(seat))).collect()
+}
+
+/// Adds participants and writes the files that their laptops need.
 fn enroll(options: EnrollOptions) -> ExitCode {
-    let Some(mut database) = database(&options.database, options.new) else {
+    let mut made = Made::default();
+    if options.seats.is_some() && fs::create_dir(&options.out).is_ok() {
+        made.0.push(options.out.clone());
+    }
+    // The files come first: a name that is taken is the likeliest mistake.
+    let files = match join_files(&options, &mut made) {
+        Ok(files) => files,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return fail(
+                "a join file with this name exists already; choose another name or folder",
+            );
+        }
+        Err(_) => return fail("could not write the join file"),
+    };
+    let Some(mut database) = database(&options.database, options.new, &mut made) else {
         return fail(NO_DATABASE);
     };
-    match connection::enroll(&mut database, options.address, &options.out) {
-        Ok(id) => {
-            let _ = writeln!(
-                io::stdout(),
-                "Enrolled {id}. Give the join file to that participant only: whoever has it \
-                 can report as them."
-            );
-            ExitCode::SUCCESS
-        }
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            fail("the join file exists already; choose another name")
-        }
-        Err(_) => fail("could not write the join file"),
-    }
+    let Ok(ids) = connection::enroll(&mut database, options.address, files) else {
+        return fail("could not write the event database or a join file");
+    };
+    made.0.clear();
+    let who = match &options.seats {
+        Some(seats) if ids.len() > 1 => format!("seats {} to {}", seats.start(), seats.end()),
+        Some(seats) => format!("seat {}", seats.start()),
+        None => ids.concat(),
+    };
+    let _ = writeln!(
+        io::stdout(),
+        "Enrolled {who}. Give each join file to its participant only: whoever has it can \
+         report as them."
+    );
+    ExitCode::SUCCESS
 }
 
 /// Serves the organizers' screen until the program is stopped.
 fn organizer(options: OrganizerOptions) -> ExitCode {
-    let Some(database) = database(&options.database, options.new) else {
-        return fail(NO_DATABASE);
-    };
     let Ok(listener) = TcpListener::bind(("127.0.0.1", options.port)) else {
         return fail("the port is in use; choose another with --port");
     };
@@ -195,6 +238,10 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
     };
     let Ok(key) = screen::new_key() else {
         return fail("Windows gave no random numbers");
+    };
+    let mut made = Made::default();
+    let Some(database) = database(&options.database, options.new, &mut made) else {
+        return fail(NO_DATABASE);
     };
     let address = format!("http://127.0.0.1:{}/?key={key}", options.port);
     let shown = writeln!(
@@ -205,6 +252,7 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
     if shown.is_err() {
         return fail("could not show the address of the screen");
     }
+    made.0.clear();
     let database = Arc::new(Mutex::new(database));
     if let (Some(address), Some(laptops)) = (options.listen, laptops) {
         let shared = database.clone();

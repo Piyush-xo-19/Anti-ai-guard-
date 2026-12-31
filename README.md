@@ -23,14 +23,14 @@ You need the [build tools](docs/development.md#prerequisites), and no AI tool ma
 ```powershell
 cargo build --release --locked
 cd target\release
-.\anti-ai-guard.exe enroll --new --database event.db --address 127.0.0.1:8471 --out laptop.json
+.\anti-ai-guard.exe enroll --new --database event.db --address 127.0.0.1:8471 --seats 12 --out seats
 .\anti-ai-guard.exe organizer --database event.db --listen 127.0.0.1:8471
 ```
 
 Open the printed address in a browser. Then join as a participant, in a second terminal in the same folder, opened as administrator:
 
 ```powershell
-.\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
+.\anti-ai-guard.exe join --consent --include-path --file seats\seat-012.json --log laptop.db
 ```
 
 Press "Grant verification" on the page, and once more on the page that asks. Then start a harmless stand-in for an AI tool in a third terminal in that folder. It is a copy of this program under another name:
@@ -219,7 +219,7 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |
-| **M7 — Easier event day** | Seat numbers, alerts that nobody misses, a page for a full room, a start with a double-click, a summary, and the first release | [Accepted, with the design of each step](docs/m7-plan.md). Not started |
+| **M7 — Easier event day** | Seat numbers, alerts that nobody misses, a page for a full room, a start with a double-click, a summary, and the first release | [Started, with the design of each step](docs/m7-plan.md): one command enrolls a whole room, and the organizers' page shows the seat |
 | **M8 — Linux laptops** | The participant's program for Ubuntu | [Accepted, with the design of each step](docs/m8-plan.md). Follows M7 |
 
 Planned versions: **0.1**, the first one, is M0 to M7 for Windows 11. **0.2** adds M8. AI features in code editors, a signed program and Mac come later and have no plan yet.

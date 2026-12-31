@@ -13,6 +13,7 @@ The [M4 case index](m4.md) covers the session state, the audit log, the alerts, 
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 The [M6 case index](m6.md) covers the privacy checks, the package, the measurements, every Windows account and the libraries.
+The [M7 case index](m7.md) covers the seats.
 
 ## Latest runs
 

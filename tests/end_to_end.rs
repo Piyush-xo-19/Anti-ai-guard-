@@ -11,7 +11,7 @@
 mod program;
 mod support;
 
-use program::{free, Event, Running, PROGRAM};
+use program::{free, Event, Running, JOIN_FILE, PROGRAM};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
@@ -69,12 +69,13 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = event.page(&["<td>"]);
+    assert!(arrived.contains("<h2>Seat 12 <small>laptop-"));
     let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
         for line in participant.seen.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
         }
-        for name in ["join.json", "laptop.db", "event.db"] {
+        for name in [JOIN_FILE, "laptop.db", "event.db"] {
             assert_nothing_private(name, &std::fs::read(event.file(name)).unwrap());
         }
     };

@@ -127,7 +127,7 @@ cases, and `tests/session.rs` has them.
 | Join file | JSON: address, random ID, secret, certificate | `enroll` |
 | The laptop's log | SQLite, version 1: `session`, `event` | `join` |
 | Message and reply | JSON, in the [sync contract](sync-contract-v1.md) | `join`, `organizer` |
-| The event's file | SQLite, version 4: `session`, `identity`, `change`, `decision` | `enroll`, `organizer` |
+| The event's file | SQLite, version 5: `session` with the number of the seat, `identity`, `change`, `decision` | `enroll`, `organizer` |
 
 [Privacy](privacy.md) lists every field. The program does not convert old files: an event
 is finished with the version of the program that started it.

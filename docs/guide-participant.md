@@ -11,7 +11,8 @@ tool runs on your laptop. You start it yourself, and you can stop it at any time
   which Windows looks for programs. The organizers see which of them are installed. That
   alone is no problem.
 - It tells the organizers which AI tool it found and when, and whether it still works.
-  They also see for how long your laptop did not report.
+  They also see for how long your laptop did not report. On their page you are the number
+  of your seat, not a name.
 - It does not read what you type, your screen, your documents, your browser, or what a
   program was started with.
 - It closes, blocks and changes nothing, and it installs nothing.
@@ -26,8 +27,8 @@ The full list of what it reads, keeps and sends is here:
   which programs start.
 - The folder with `anti-ai-guard.exe`. If you got a zip file, right-click it and choose
   "Extract all" first.
-- A file from the organizers that is only yours. Here it is called `laptop.json`. Whoever
-  has it can report in your place, so do not pass it on.
+- A file from the organizers that is only yours. Its name has the number of your seat. Here
+  it is `seat-012.json`. Whoever has it can report in your place, so do not pass it on.
 
 Before the day, try whether Windows lets the program run. Do steps 3 to 5 below, then type
 this and press Enter. It prints a version number.
@@ -42,13 +43,14 @@ Do not change your security settings for it.
 1. Close AI tools. Look near the clock too: chat apps and Ollama can keep running there.
    A tool that is installed and does not run is fine. If another Windows account is signed
    in on the laptop, sign it out: its AI tools count as well.
-2. Put `laptop.json` in the folder with `anti-ai-guard.exe`.
+2. Put your file in the folder with `anti-ai-guard.exe`.
 3. Right-click that folder and choose "Copy as path".
 4. Right-click the Start button, choose "Terminal (Admin)" and agree when Windows asks.
 5. Type `cd` and a space, press Ctrl+V, then Enter.
-6. Type this, then Enter. With `--consent` you agree to what is described above.
+6. Type this with the number of your own file, then Enter. With `--consent` you agree to
+   what is described above.
 
-       .\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
+       .\anti-ai-guard.exe join --consent --include-path --file seat-012.json --log laptop.db
 
 7. Wait for "The check passed", and then for "An organizer verified your session". Keep
    the window open.

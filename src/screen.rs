@@ -37,6 +37,7 @@ const START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-
 body{font-family:system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}\
 section{border:1px solid #bbb;border-radius:6px;padding:0 1rem 1rem;margin:1rem 0}\
 section.attention{border:2px solid #b00020}.warn{color:#b00020}\
+h2 small{font-weight:normal;color:#555}\
 form{display:inline-block;margin:0 .5rem .5rem 0}table{border-collapse:collapse;width:100%}\
 td,th{border-top:1px solid #ddd;padding:.25rem .5rem;text-align:left}tr.alert{background:#fdecee}\
 </style>";
@@ -180,10 +181,16 @@ fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> Stri
     };
     // The list moves when it reloads, so a click can land beside the button that was meant.
     if field(form, "sure").is_none() {
+        let Ok(sessions) = organizer.sessions(now_ms) else {
+            return error("500 Internal Server Error");
+        };
+        let Some(view) = sessions.iter().find(|view| view.id == session) else {
+            return error("400 Bad Request");
+        };
         let page = format!(
-            "{START}</head><body><h1>Is this the right participant?</h1><h2>{}</h2>{} \
+            "{START}</head><body><h1>Is this the right participant?</h1>{}{} \
              <a href=\"/?key={}\">Back, decide nothing</a></body></html>",
-            escape(&session),
+            heading(view),
             button(key, &session, seen, decision, true),
             escape(key)
         );
@@ -287,7 +294,7 @@ fn page(
 ) -> Result<String, OrganizerError> {
     let mut sessions = organizer.sessions(now_ms)?;
     // Those who need a person now come first. Someone who left with an open alert must not
-    // hide them. Then laptops that were away. Otherwise the order of enrollment stays.
+    // hide them. Then laptops that were away. Otherwise the order of the seats stays.
     sessions.sort_by_key(|s| (!has_problem(s), !s.unanswered, s.silent_ms == 0));
     let attention = sessions.iter().filter(|s| needs_attention(s)).count();
     let mut page = String::from(START);
@@ -316,6 +323,16 @@ fn page(
     Ok(page)
 }
 
+/// How the organizers find a participant: by the seat, if there is one. The ID is also in the
+/// window of the laptop, so that they can compare it there.
+fn heading(session: &SessionView) -> String {
+    let id = escape(&session.id);
+    match session.seat {
+        Some(seat) => format!("<h2>Seat {seat} <small>{id}</small></h2>"),
+        None => format!("<h2>{id}</h2>"),
+    }
+}
+
 fn participant(
     page: &mut String,
     organizer: &Organizer,
@@ -339,8 +356,8 @@ fn participant(
     };
     let _ = write!(
         page,
-        "<section{class}><h2>{}</h2><p><strong>{status}</strong> ({reporting})</p>",
-        escape(&session.id)
+        "<section{class}>{}<p><strong>{status}</strong> ({reporting})</p>",
+        heading(session)
     );
     let other_catalog = session.catalog_version.as_deref();
     let other_catalog = other_catalog.is_some_and(|version| Some(version) != own_catalog());

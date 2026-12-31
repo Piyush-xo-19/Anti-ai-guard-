@@ -14,6 +14,7 @@ use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::sync::{message, receive};
 use program::{free, Event, Running, PROGRAM};
+use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -280,7 +281,8 @@ fn one_organizer_serves_a_full_hall() {
     let mut laptops: Vec<_> = (0..LAPTOPS)
         .map(|laptop| {
             let file = log.with_file_name(format!("{laptop}.json"));
-            let id = enroll(&mut organizer, address, &file).unwrap();
+            let places = [(None, File::create_new(&file).unwrap())];
+            let id = enroll(&mut organizer, address, places).unwrap().remove(0);
             let session = AuditedSession::create(&file.with_extension("db"), &id).unwrap();
             (Client::new(&Join::read(&file).unwrap()).unwrap(), session)
         })

@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-01 (Asia/Calcutta)
-State: accepted 2027-01-01. Nothing here is built yet.
+State: accepted 2027-01-01. M7.1 is implemented. The other chunks are not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -19,7 +19,7 @@ program changed after them, they would have to be run again.
 
 | Chunk | Today | Deliverable | Acceptance |
 | --- | --- | --- | --- |
-| [M7.1](#m71-seats) Seats | One command for each participant. The organizers write down who has which ID and look it up when an alert comes | One command makes the join files of a room. The page shows the seat | If a step fails, nothing stays behind, not even a new database. A seat is a number, so that no name gets in |
+| [M7.1](#m71-seats) Seats | One command for each participant. The organizers write down who has which ID and look it up when an alert comes | **Implemented.** One command makes the join files of a room. The page shows the seat | If a step fails, nothing stays behind, not even a new database. A seat is a number, so that no name gets in |
 | [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
 | [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
 | [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
@@ -66,7 +66,7 @@ anti-ai-guard enroll --database event.db [--new] --address IP:PORT --seats 1-40 
 | --- | --- |
 | `lib.rs` | `--seats N` or `--seats N-M`, from 1 to 999. `--out` then names a folder. Without `--seats`, one participant without a seat is enrolled, as today |
 | `connection.rs` | `enroll` makes `seat-001.json`, `seat-002.json` and so on. Always three digits, so that the files are in order |
-| `organizer.rs` | A column `seat INTEGER UNIQUE` in the table `session`, and `seat` in `SessionView`. The event's file gets version 5. An event that began with version 4 is finished with the program that began it |
+| `organizer.rs` | A column `seat INTEGER` in the table `session`, and `seat` in `SessionView`. A seat can be there twice: someone who is enrolled again keeps the number, and the older entry keeps its alerts. The event's file gets version 5. An event that began with version 4 is finished with the program that began it |
 | `screen.rs` | "Seat 12" is the heading, with the ID beside it, also on the page that asks once more. Seats are in order |
 
 All or nothing: the empty join files come first, so that a taken name stops everything
