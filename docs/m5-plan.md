@@ -151,6 +151,7 @@ because installed tools are only information.
 | Situation | Result |
 | --- | --- |
 | The check passed | Recorded with the installed tools that it found, and sent once the first scan of the watch is accepted, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
+| Ctrl+C during the check | Neither a pass nor a failure is recorded, only that the participant stopped. A tool that the check saw before that is still reported |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
 | A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
 | A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
@@ -159,7 +160,7 @@ because installed tools are only information.
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
-| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well. If a save fails during the run, `join` ends with exit code 3 |
+| The run ends | The rest is sent the same way. After three messages that achieve nothing, with pauses of 2.5 and 5 seconds between them, the participant is told to show the laptop. A save that fails with the last reply is sent as well. If a save fails during the run, `join` ends with exit code 3 |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five

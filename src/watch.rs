@@ -3,7 +3,7 @@
 
 use crate::alert::participant_text;
 use crate::audit::{AuditError, AuditedSession};
-use crate::model::{ObservationKind, RuleApproval};
+use crate::model::{ObservationKind, RuleApproval, ScanExecution};
 use crate::policy::SuggestedAction;
 use crate::scan::ScanResult;
 use crate::session::{Cause, Outcome, Signal, Transition};
@@ -52,9 +52,13 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
 
 /// What a check before the session found: everything that stands in the way, or a pass
 /// with the installed AI tools. That list is what the scan found, not proof that
-/// nothing else is installed.
+/// nothing else is installed. A check that was stopped gives only the running tools it saw.
 pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
     let mut signals = running_tools(scan);
+    // A check that the participant stopped is neither a pass nor a failure.
+    if scan.diagnostic.snapshot.execution == ScanExecution::Cancelled {
+        return signals;
+    }
     if !scan.processes_complete {
         signals.push(Signal::MonitoringUnavailable);
     }
