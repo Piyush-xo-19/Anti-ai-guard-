@@ -40,7 +40,7 @@ Do not treat this pilot as completion of the full matrix.
    the observation a candidate. Otherwise require a native image-file mapping
    comparison against the opened file handle, and a negative comparison against
    the unrelated scanner process. A same-path file or same-bytes copy is insufficient.
-5. Stream SHA-256 through Windows CNG with 64 KiB buffers and cooperative
+5. Stream SHA-256 with 64 KiB buffers and cooperative
    cancellation. All fingerprints of a scan share 10 seconds, apart from the two
    seconds for the list of programs: a program whose fingerprint is not done stays a
    candidate, and the list is still complete. Pins are capped at 512 MiB per
@@ -88,7 +88,7 @@ not a claim about total image hashing I/O.
 
 ## Controlled evidence and reproduction
 
-Default tests use self-built benign processes, CNG standard vectors, identical-file
+Default tests use self-built benign processes, standard SHA-256 vectors, identical-file
 copy rejection, a same-name benign image padded to the exact pinned size, budget/
 cancellation checks, allowlisted report IDs and malformed catalog cases. They do
 not download or execute real assistants. The ordinary native child helper and a

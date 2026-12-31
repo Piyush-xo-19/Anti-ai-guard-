@@ -161,16 +161,10 @@ fn operational_gaps(result: &ScanResult, truncated: bool) -> bool {
             ScanExecution::Failed | ScanExecution::Cancelled
         )
         || (snapshot.execution == ScanExecution::Partial && !has_known_limit)
-        || snapshot.coverage.iter().any(|c| {
-            !boot_only(c)
-                && !(c.gaps.is_empty()
-                    && matches!(
-                        c.state,
-                        CoverageState::Inspected
-                            | CoverageState::NotRequested
-                            | CoverageState::OutsideMilestone
-                    ))
-        })
+        || snapshot
+            .coverage
+            .iter()
+            .any(|c| !boot_only(c) && !(c.gaps.is_empty() && c.state == CoverageState::Inspected))
     {
         return true;
     }

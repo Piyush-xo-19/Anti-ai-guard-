@@ -21,7 +21,7 @@ The M2.2 types/evaluator use only the standard library; M2.3 separately adds ser
 
 `ObservationKind::Installation` records inventory. `ObservationKind::Process` records a process instance and whether it was alive at the snapshot or exited during enrichment. Sources distinguish package metadata, executable artifacts and process snapshots. Inconsistent source/kind combinations require review and make coverage incomplete.
 
-`IdentityAssessment` carries an optional tool/category, an evidence class and an optional versioned `RuleMatch`. Inventory indicators, candidates, corroborated identity and confirmed supported identity remain distinct. Coding assistants, chat assistants and local inference runtimes have separate categories. `Other` is for programs that are not AI tools.
+`IdentityAssessment` carries an optional tool/category, an evidence class and an optional versioned `RuleMatch`. Candidates and corroborated identity remain distinct. Coding assistants, chat assistants and local inference runtimes have separate categories.
 
 **These are preclassified inputs, not a detector or trust boundary.** The evaluator cannot prove a supplied assessment is true. No production catalog, executable hashes, publisher checks or approved real-tool identity predicates are supplied. Future collectors/matchers must establish those facts through the outstanding identity review. A filename, path or writable package name alone must remain a candidate.
 
@@ -34,12 +34,10 @@ The report carries policy version `policy-a-diagnostic-v2`. There is no verified
 | Input | Suggestion |
 | --- | --- |
 | Installation, including a supported assistant identity | `InventoryOnly`; never proof of execution or inactivity elsewhere |
-| Ordinary unidentified process with inventory-level evidence | `NoAction`; not a clean-device assertion |
-| Program recognized as something other than an AI tool | `NoAction` |
 | Candidate identity, unknown candidate tool, missing/unreviewed rule or incomplete rule reference | `RequestReview` |
 | AI tool that exited during enrichment | `RecheckProcess`; do not request closure of a stale process |
 | AI tool missing stable boot/start identity | `RequestReview`; disclose the correlation gap |
-| Alive AI tool with stable process identity, corroborated/confirmed assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
+| Alive AI tool with stable process identity, corroborated assessment and a complete rule reference approved for diagnostic closure or as session evidence | `RequestClosureAndRescan` |
 | Unrequested/undeclared observation scope or inconsistent source | `RequestReview`; coverage remains incomplete |
 
 Even the closure suggestion is a request, not execution prevention or a violation/penalty decision. Missing coverage is independent: a supported active finding can coexist with an incomplete scan. Installed inventory never upgrades a separate candidate process into supported execution.
@@ -58,15 +56,13 @@ This helper neither enumerates processes nor validates an executable-to-process 
 
 ## Coverage and report semantics
 
-`ScanExecution` records finished, partial, failed or cancelled independently of per-collector coverage. Each requested collector/scope pair needs exactly one valid declaration and coverage record. Coverage records preserve inspected, partial, unavailable, not-requested and outside-milestone states plus typed gap reasons.
+`ScanExecution` records finished, partial, failed or cancelled independently of per-collector coverage. Each requested collector/scope pair needs exactly one valid declaration and coverage record. Coverage records preserve inspected, partial and unavailable states plus typed gap reasons.
 
 `evaluate` returns:
 
 - `InspectedRequestedScope` only when the scan finished and every requested pair has an inspected record without gaps or structural concerns. This covers only the declared scopes and says nothing about unrequested locations or time between snapshots.
 - `Incomplete` for missing/duplicate records or requests, invalid scopes, reported gaps, unfinished scans, unscoped observations or process identity/enrichment gaps. `coverage_concerns` identifies the problem and affected target; collector-specific reasons remain in the retained snapshot.
 - `NotRequested` when no inspection was requested and no contradictory observations or unfinished execution were supplied.
-
-Unrequested runtime events may be recorded as `OutsideMilestone` without being counted as a successfully inspected capability. Requesting them cannot produce successful M2 coverage.
 
 The report contains the supplied scan ID/time/platform/scopes, observations and collector records, schema/policy versions, ordered suggestions and coverage concerns. **Eligibility has one possible value: `NotIssued`.** No value grants, suspends or revokes competition verification. A future untrusted report-ingestion API will need separate validation/authentication; this in-memory library is not that API.
 
@@ -103,14 +99,14 @@ Boot IDs are opaque and case-sensitive after trimming surrounding Unicode whites
 
 A blank/whitespace scan ID produces InvalidScanId and incomplete coverage. Internal nonblank fixture IDs remain valid; the public report projection still applies its stricter generated-ID syntax. Timestamp zero is the valid Unix epoch and is allowed for synthetic inputs; it never establishes current event freshness or eligibility.
 
-Coverage concerns are unique by (optional collector/scope target, reason), preserving first occurrence. Duplicate requested targets are checked once and yield one DuplicateRequest plus any other distinct reasons. Requested RuntimeEvents on a process scope yields CollectorOutsideMilestone, not a false InvalidScope; unknown/duplicate/wrong-kind scope declarations remain invalid independently. Unrequested records claiming Inspected, Partial or Unavailable produce UnrequestedRecord. NotRequested/OutsideMilestone capability records remain passive information, even for an undeclared target, and do not claim inspection or satisfy a requested collector.
+Coverage concerns are unique by (optional collector/scope target, reason), preserving first occurrence. Duplicate requested targets are checked once and yield one DuplicateRequest plus any other distinct reasons. Unknown, duplicate or wrong-kind scope declarations are invalid independently. A record that was not requested produces UnrequestedRecord.
 
 ## Exhaustive decision-table checks
 
-The observation test enumerates 16200 finite equivalence classes: 3 installation/process-state choices x 3 sources x 9 optional category/name choices x 4 evidence classes x 25 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
+The observation test enumerates 6300 finite equivalence classes: 3 installation/process-state choices x 3 sources x 7 optional category/name choices x 2 evidence classes x 25 optional rule approval/completeness patterns x 2 identity strengths. Blank/nonblank strings represent their trim-equivalence classes; separate regressions cover whitespace normalization. Rule/catalog values are synthetic fixture inputs, not production trust entries.
 
-Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is any AI tool with a nonblank ID, identity is stable, evidence is Corroborated or ConfirmedSupported, and a complete rule reference has diagnostic-closure or session-evidence approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
+Closure is permitted if and only if the observation is a live process from ProcessSnapshot, the category is any AI tool with a nonblank ID, identity is stable, evidence is Corroborated, and a complete rule reference has diagnostic-closure or session-evidence approval. Installation never becomes execution; outside-scope observations never request closure; eligibility is always NotIssued. The test checks both in-scope and outside-scope evaluation for every case.
 
-A separate 2880-case coverage table varies collectors, request presence/duplication, scope validity, execution status, record state/duplication and gaps. Every concern forces incomplete coverage and no identical target/reason pair repeats. Both tables run offline; the observation table took 47 ms in an earlier local debug run with 8568 cases, which is test evidence only, not an endpoint performance claim. Runnable rustdoc examples show snapshot construction and all three process-correlation results.
+A separate 1152-case coverage table varies collectors, request presence/duplication, scope validity, execution status, record state/duplication and gaps. Every concern forces incomplete coverage and no identical target/reason pair repeats. Both tables run offline; the observation table took 47 ms in an earlier local debug run with 8568 cases, which is test evidence only, not an endpoint performance claim. Runnable rustdoc examples show snapshot construction and all three process-correlation results.
 
 The public ProcessInstance::has_boot_identity method and report boot_identity_available field use the same trimmed, nonblank rule. None, empty and whitespace-only tokens are unavailable; the availability flag does not certify that a supplied boot token is authentic. Raw boot tokens remain omitted from public reports.

@@ -38,7 +38,7 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | --- | --- | --- | --- |
 | V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
 | V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; a verified session needs [live events](#m5-starts-with-live-events-and-two-computers-2026-12-24), and with them administrator rights |
-| V1-D03 | Organizer authority | Backend verification leases proposed; standalone scanner diagnostic only | Agree first usable event-mode scope before organizer implementation |
+| V1-D03 | Organizer authority | Organizers grant, review and reinstate since [M5.1](m5-plan.md#m51-rules). On their page a status expires after 30 seconds of silence, but the laptop has no lease; backend verification leases proposed; standalone scanner diagnostic only | Decide whether a verification must also end on a laptop that stays cut off |
 | V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
@@ -116,7 +116,8 @@ Restart/restore/Windows 10 evidence remains pending; this does not close M2.
 ## M2 pinned native identity pilot (2026-11-01)
 
 Use reviewed compile-time SHA-256/size pins from official release provenance, with
-Windows CNG hashing, retained no-reparse/no-write-sharing file guards, native image
+Windows CNG hashing (since 2026-12-31 the library ring, which came with the encrypted
+connection), retained no-reparse/no-write-sharing file guards, native image
 file binding and live instance rechecks. Initial rule: Codex CLI0.166.0 x64 only.
 No external catalog, runtime updater, broad hash scan or extra dependency is added.
 Read-only QUERY_INFORMATION is attempted for the binding capability, with limited

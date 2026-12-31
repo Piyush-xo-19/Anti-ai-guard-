@@ -1,7 +1,9 @@
 name: Rust checks
 
 on:
+  # Another branch is checked once it has a pull request, and not twice then.
   push:
+    branches: [main]
   pull_request:
 
 permissions:

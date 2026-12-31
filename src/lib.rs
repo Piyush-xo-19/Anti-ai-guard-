@@ -328,6 +328,21 @@ fn path(value: Option<OsString>) -> Result<std::path::PathBuf, ArgumentError> {
     Ok(value.ok_or(ArgumentError::Unsupported)?.into())
 }
 
+/// The folder after `--bin-root` or `--npm-prefix`.
+fn root(
+    option: &OsString,
+    value: Option<OsString>,
+) -> Result<inventory::InventoryRoot, ArgumentError> {
+    Ok(inventory::InventoryRoot {
+        path: path(value)?,
+        kind: if option == "--bin-root" {
+            inventory::RootKind::BinDirectory
+        } else {
+            inventory::RootKind::WindowsNpmPrefix
+        },
+    })
+}
+
 /// An IP address and port. Names are not looked up.
 fn address(value: Option<OsString>) -> Result<std::net::SocketAddr, ArgumentError> {
     let address = value.and_then(|value| value.to_str()?.parse::<std::net::SocketAddr>().ok());
@@ -379,14 +394,7 @@ fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
         } else if arg == "--include-path" && !include_path {
             include_path = true;
         } else if arg == "--bin-root" || arg == "--npm-prefix" {
-            roots.push(inventory::InventoryRoot {
-                path: path(args.next())?,
-                kind: if arg == "--bin-root" {
-                    inventory::RootKind::BinDirectory
-                } else {
-                    inventory::RootKind::WindowsNpmPrefix
-                },
-            });
+            roots.push(root(&arg, args.next())?);
         } else if arg == "--file" && file.is_none() {
             file = Some(path(args.next())?);
         } else if arg == "--log" && log.is_none() {
@@ -462,18 +470,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
             } else if option == "--include-path" && first != "processes" && !include_path {
                 include_path = true;
             } else if first != "processes" && (option == "--bin-root" || option == "--npm-prefix") {
-                let path = args
-                    .next()
-                    .filter(|p| !p.is_empty())
-                    .ok_or(ArgumentError::Unsupported)?;
-                roots.push(inventory::InventoryRoot {
-                    path: path.into(),
-                    kind: if option == "--bin-root" {
-                        inventory::RootKind::BinDirectory
-                    } else {
-                        inventory::RootKind::WindowsNpmPrefix
-                    },
-                });
+                roots.push(root(&option, args.next())?);
             } else {
                 return Err(ArgumentError::Unsupported);
             }

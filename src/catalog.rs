@@ -97,10 +97,7 @@ pub(crate) fn get() -> Result<&'static Catalog, GapReason> {
         .map_err(|e| *e)
 }
 pub(crate) fn public_match(identity: &IdentityAssessment) -> Option<(&'static str, &'static str)> {
-    if !matches!(
-        identity.class,
-        EvidenceClass::Corroborated | EvidenceClass::ConfirmedSupported
-    ) {
+    if identity.class != EvidenceClass::Corroborated {
         return None;
     }
     let tool = identity.tool.as_ref()?;

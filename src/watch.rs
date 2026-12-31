@@ -21,7 +21,7 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
             };
             let rule = observation.identity.rule_match.as_ref();
             let confirmed = match suggestion.action {
-                SuggestedAction::InventoryOnly | SuggestedAction::NoAction => return None,
+                SuggestedAction::InventoryOnly => return None,
                 SuggestedAction::RequestReview | SuggestedAction::RecheckProcess => false,
                 SuggestedAction::RequestClosureAndRescan => {
                     rule.is_some_and(|rule| rule.approval == RuleApproval::SessionEvidence)

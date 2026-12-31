@@ -1,9 +1,9 @@
 # M4 plan: session and audit
 
-Updated: 2026-12-23 (Asia/Calcutta)
-State: M4.1 to M4.5 are implemented as library modules with synthetic tests, and
-nothing in the CLI uses them. M4.6 is part of every process scan. Reports still say
-eligibility is NotIssued.
+Updated: 2026-12-30 (Asia/Calcutta)
+State: M4.1 to M4.5 are implemented as library modules with synthetic tests, and the
+participant's command `join` of [M5](m5-plan.md#m55-rules) uses them. M4.6 is part of every
+process scan. Reports still say eligibility is NotIssued.
 M4 is not finished: see [what is still open](#still-open).
 
 [Status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Decision](decisions.md#m4-starts-before-m2-and-m3-close-2026-12-23)
@@ -21,8 +21,8 @@ enrollment, leases and the organizer screen belong to M5.
 | --- | --- | --- |
 | M4.1 | Pure session state machine | **Implemented.** Published transitions, suspension that only an organizer decision clears, stale decisions rejected, repeats suppressed without hiding new launches |
 | M4.2 | Bounded local audit log and outbox | **Implemented.** A transition and its outbox entry are saved together; crash, corrupt, full and replay cases pass; a restart never resumes Verified |
-| M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; nothing shows them yet. A flag alerts both; installed tools are information only; repeats do not alert again |
-| M4.4 | Synchronization contract | **Implemented** on the agent's side; nothing sends the messages yet. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
+| M4.3 | Alerts for participant and organizers | **Implemented** as rules and wording; `join` and the organizers' page show them. A flag alerts both; installed tools are information only; repeats do not alert again |
+| M4.4 | Synchronization contract | **Implemented** on the agent's side; the [connection of M5](m5-plan.md#m52-rules) carries the messages. Versioned, bounded messages with ordered, repeat-safe delivery and no boot tokens, tested without a server |
 | M4.5 | Connect the monitor to the session | **Implemented** and tested with a stand-in for the Windows source. An exact match of one of the four pinned versions is session evidence (2026-12-27); everything else can only request review; monitoring loss is visible |
 | M4.6 | Detect running chat apps and local AI | **Implemented** by program name, and tested with harmless copies under such names, not with the real apps. A match asks for a review and never suspends |
 
@@ -182,14 +182,16 @@ Limits:
   tools, so a tool that starts and closes between two scans is missed.
 - The scan knows tools by the [names of their programs](process-snapshots.md#known-program-names).
   A renamed program, or one that is not on that list, is missed.
-- One monitor run lasts at most an hour, and the verification ends with it.
+- The watch of `join` lasts 8 hours unless it is told otherwise, at most 24, and the
+  verification ends with it.
 - Nothing is watched before the monitor starts. The participant's watch of M5 starts
   right after the check, so what runs only in the moment between them is not seen. The
   first scan of the watch sees what still runs.
-- If an organizer's decision cannot be saved, `sync::receive` returns an error. M5
-  has to tell the participant.
-- `Signal::LeaseExpired` does not say which lease ended. M5 has to check that,
-  because a late timer from an old lease would end a newer verification.
+- If an organizer's decision cannot be saved, `sync::receive` returns an error, and
+  `join` tells the participant.
+- Nothing sends `Signal::LeaseExpired` ([V1-D03](decisions.md#open-architecture-decisions)).
+  It does not say which lease ended. Whoever sends it has to check that, because a late
+  timer from an old lease would end a newer verification.
 
 ## M4.6 rules
 
@@ -215,5 +217,6 @@ name, and says what is not found.
 - **How long is a log kept, and who may read it?** (V1-D07)
 - **How does a participant see an alert?** As text in a terminal or as a Windows
   notification. This decides part of the M5 interface.
-- The connection has not run against real processes, and the program names were not
-  checked against the real apps. Both are postponed desktop checks.
+- The connection to the monitor ran against real processes only on the Windows Server
+  machines of CI, and the program names were not checked against the real apps. Both are
+  postponed desktop checks.

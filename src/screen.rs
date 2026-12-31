@@ -7,6 +7,7 @@ use crate::organizer::{
     decision_from_name, now_ms, own_catalog, ChangeView, Organizer, OrganizerError, SessionView,
 };
 use crate::session::{Cause, OrganizerDecision, SessionStatus};
+use ring::rand::{SecureRandom, SystemRandom};
 use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -43,38 +44,10 @@ td,th{border-top:1px solid #ddd;padding:.25rem .5rem;text-align:left}tr.alert{ba
 /// A new secret for the screen's address.
 pub fn new_key() -> io::Result<String> {
     let mut bytes = [0u8; 16];
-    random(&mut bytes)?;
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| io::Error::other("no random numbers"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-#[cfg(windows)]
-fn random(bytes: &mut [u8]) -> io::Result<()> {
-    #[link(name = "bcrypt")]
-    unsafe extern "system" {
-        fn BCryptGenRandom(
-            algorithm: *mut std::ffi::c_void,
-            buffer: *mut u8,
-            length: u32,
-            flags: u32,
-        ) -> i32;
-    }
-    // SAFETY: a writable buffer of that length. Flag 2 is the system's generator.
-    let status = unsafe {
-        BCryptGenRandom(
-            std::ptr::null_mut(),
-            bytes.as_mut_ptr(),
-            bytes.len() as u32,
-            2,
-        )
-    };
-    (status == 0)
-        .then_some(())
-        .ok_or_else(|| io::Error::other("no random numbers"))
-}
-
-#[cfg(not(windows))]
-fn random(bytes: &mut [u8]) -> io::Result<()> {
-    std::fs::File::open("/dev/urandom")?.read_exact(bytes)
 }
 
 /// Serves the screen until the program is stopped. Refuses a listener that another
