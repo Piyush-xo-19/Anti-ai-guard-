@@ -367,8 +367,10 @@ mod tests {
         // At this pace it would take 20 seconds.
         assert!(timed.read_exact(&mut [0; 1000]).is_err());
         assert!(timed.deadline.elapsed() < Duration::from_secs(5));
-        // Nothing can be sent any more either. Windows can end the read just before the
-        // deadline, so the time is set here.
+        // Windows can end the read a moment before the deadline, but not much sooner.
+        let left = timed.deadline.saturating_duration_since(Instant::now());
+        assert!(left < Duration::from_millis(100), "{left:?} left");
+        // Nothing can be sent any more either.
         timed.deadline = Instant::now();
         assert!(timed.write(b"x").is_err());
     }

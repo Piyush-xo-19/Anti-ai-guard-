@@ -102,11 +102,15 @@ So you still need people in the room.
   and settle the case. Then enroll them again, as described below. They use the new join file,
   and another name after `--log`, such as `laptop-2.db`. The old entry stays in the list.
 
-To settle a case, press "Open a review" and look at the laptop. If all is well, press
-"Reinstate". If the page offers "Grant verification" a few seconds later, press it.
-Otherwise wait until the participant's window says "An organizer closed the review." Only
-then the participant presses Ctrl+C and types the same command again, and you press "Grant
-verification" again.
+To settle a case, press "Open a review" if the page offers it, and look at the laptop. If
+all is well, press "Reinstate". The page then says "Sent until the laptop takes it" for a few
+seconds. What it shows after that is the next step:
+
+- "Grant verification": press it.
+- "Open a review": a tool was found that still runs. Settle that in the same way.
+- No button: the participant presses Ctrl+C and types the same command again, and you press
+  "Grant verification". They need not wait for you: their window says "An organizer closed
+  the review." when it is time.
 
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
