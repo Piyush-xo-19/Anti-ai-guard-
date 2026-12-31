@@ -1,9 +1,9 @@
 # M8 plan: participants with Linux
 
 Updated: 2027-01-01 (Asia/Calcutta)
-State: proposed. Nothing here is built.
+State: accepted 2027-01-01. Nothing here is built yet. It follows [M7](m7-plan.md).
 
-[Status](../PROJECT_STATUS.md) | [Versions](../README.md#development-roadmap) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
+[Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
 
 ## Outcome and boundary
 
@@ -17,7 +17,33 @@ code.
 Supported at first: Ubuntu 24.04 LTS or newer on an Intel or AMD processor. Other Linux
 systems may work, but nobody checks them.
 
-## How it would see AI tools
+## Chunks
+
+| Chunk | Deliverable | Acceptance |
+| --- | --- | --- |
+| [M8.1](#m81-running-programs) Running programs | `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
+| [M8.2](#m82-live-events) Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool is missing. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
+| [M8.3](#m83-the-participants-program) The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
+| [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
+| [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
+| M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
+
+M8.1 to M8.5 need no Linux laptop: on GitHub's computers a test
+[can be administrator](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+M8.6 needs one. Then version 0.2 can be published.
+
+## Decisions in this plan
+
+Accepted by the maintainer on 2027-01-01.
+
+| Question | Decision |
+| --- | --- |
+| Which Linux? (V1-D01) | Ubuntu 24.04 LTS or newer on Intel or AMD |
+| With administrator rights? (V1-D02) | Yes, with `sudo`, as on Windows. Without them, the program could not tell which files the programs of other accounts are |
+| Which source of live events? | The kernel's process messages. If the trial of M8.2 fails: [`fanotify`](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html), which reports every program file that is started |
+| New libraries? | None. `libc`, which the project has already, is enough |
+
+## How Linux differs
 
 | Question | Windows today | Linux |
 | --- | --- | --- |
@@ -26,8 +52,6 @@ systems may work, but nobody checks them.
 | Did a message get lost? | Windows counts them | The kernel [reports a full queue](https://man7.org/linux/man-pages/man7/netlink.7.html). Then the program looks at everything again, as today |
 | What is a program called? | The name of its file | The name of its file, and [the name it was started with](https://man7.org/linux/man-pages/man5/proc_pid_comm.5.html), cut to 15 characters |
 | And in another account? | The name, and more as administrator | The name, and [the file only as administrator](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html) |
-
-What makes Linux different:
 
 - **Both names count.** Claude Code is a link called `claude` to a file in
   [a folder with versions](https://code.claude.com/docs/en/setup). By its file alone, as on
@@ -45,29 +69,128 @@ What makes Linux different:
 - **Very short programs.** One that ends at once can be gone before its name is read. M8.2
   measures how short that is.
 
-## Chunks
+## Design
 
-| Chunk | Deliverable | Acceptance |
-| --- | --- | --- |
-| M8.1 Running programs | `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
-| M8.2 Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool is missing. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
-| M8.3 The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
-| M8.4 Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
-| M8.5 Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
-| M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
+### What a system has to offer
 
-M8.1 to M8.5 need no Linux laptop: on GitHub's computers a test
-[can be administrator](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-M8.6 needs one. Then version 0.2 can be published.
+[How the program is built](structure.md) explains the parts. Everything that asks the
+system goes through these places. The first three are traits already, so Linux is one more
+implementation of each.
 
-## Decisions in this plan
+| Place | What it gives | Windows | Linux, new |
+| --- | --- | --- | --- |
+| `Provider` in `processes/mod.rs` | The running programs, one after the other, and details of a known one | `processes/windows.rs` | `processes/linux.rs` |
+| `EventSource` in `runtime/source.rs` | Live events, lost ones, and a full look in between | `runtime/etw.rs`, `etw.c` | `runtime/proc_events.rs` |
+| `InventoryFs`, `RootReader` in `inventory/mod.rs` | Folders and files, without following links | `inventory/windows.rs` | `inventory/linux.rs` |
+| `artifact::inspect` | Whether a running program is an exact known version | `artifact.rs` | The same file |
+| `platform::current` | The system, its version, and whether the program is administrator | `platform.rs` | The same file |
+| `ProcessInstance` in `model.rs` | Boot ID, process number and start time, so that two programs are never mixed up | `boot.rs`, `processes/windows.rs` | `/proc/sys/kernel/random/boot_id`, `/proc/PID/stat` |
 
-| Question | Proposal |
+```mermaid
+flowchart TD
+    subgraph shared["The same for every system"]
+        names["Known names and rules<br/>processes/mod.rs"]
+        monitor["When to look again<br/>runtime/session.rs"]
+        rest["watch, session, audit, sync, connection"]
+    end
+    subgraph windows["Windows"]
+        w1["processes/windows.rs"]
+        w2["runtime/etw.rs"]
+        w3["inventory/windows.rs"]
+    end
+    subgraph linux["Linux"]
+        l1["processes/linux.rs<br/>M8.1"]
+        l2["runtime/proc_events.rs<br/>M8.2"]
+        l3["inventory/linux.rs<br/>M8.4"]
+    end
+    w1 & l1 --> names
+    w2 & l2 --> monitor
+    w3 & l3 --> rest
+    names --> rest
+    monitor --> rest
+```
+
+### M8.1: running programs
+
+| Where | Change |
 | --- | --- |
-| Which Linux? (V1-D01) | Ubuntu 24.04 LTS or newer on Intel or AMD |
-| With administrator rights? (V1-D02) | Yes, with `sudo`, as on Windows. Without them, the program could not tell which files the programs of other accounts are |
-| Which source of live events? | The kernel's process messages. If the trial of M8.2 fails: [`fanotify`](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html), which reports every program file that is started |
-| New libraries? | None. `libc`, which the project has already, is enough |
+| `processes/mod.rs` | `KNOWN_TOOLS` gets the names for Linux beside those for Windows. Every build has both, because the two sides of an event compare the version of the rules. `Row` gets a second name. A known name with more than 15 characters is also compared in its short form |
+| `processes/linux.rs` | For each number in `/proc`: `comm` for the name it was started with, `exe` for its file, `stat` for its start |
+| `platform.rs` | The system from `/etc/os-release`, and whether the program is administrator |
+| [`privacy.md`](privacy.md), [Known program names](process-snapshots.md#known-program-names) | What is read on Linux, and a source for every name |
+
+- A process number can be used again. The start time in `stat` shows it: only if it is the
+  same before and after, the details belong to the program that was listed.
+- The start time counts from the last start of the computer, not from a time of day. That
+  would move when somebody sets the clock. The field `creation_filetime` of the report
+  stays empty on Linux.
+- `cmdline`, `environ`, `maps` and `mem` are never opened. A test runs the program under
+  `strace` and compares every file that it opens with a list.
+
+### M8.2: live events
+
+```mermaid
+flowchart TD
+    kernel["Kernel: a program started, renamed itself or ended"] --> source["runtime/proc_events.rs"]
+    source -->|"the queue was full"| lost["Loss: look at everything again"]
+    source -->|"started"| read["Read comm and exe"]
+    source -->|"renamed itself"| known{"A known name?"}
+    read --> known
+    known -->|"no"| drop["Dropped at once"]
+    known -->|"yes"| signal["Signal, as on Windows"]
+    source -->|"a known one ended"| ended["Ended"]
+```
+
+- **Start.** Open the socket, ask for the messages, and wait two seconds for the kernel's
+  answer. In a container the kernel
+  [does not answer](https://github.com/torvalds/linux/blob/v6.6/drivers/connector/cn_proc.c),
+  so no answer means `Unsupported`. WSL is refused by the name of its kernel, because it
+  cannot see the programs of Windows. Only then comes the first full look, so that nothing
+  can start in between unseen.
+- **Loss.** `ENOBUFS` means that messages are gone. `transport_loss` reports it, and
+  `runtime/session.rs` recovers as it does on Windows.
+- **Which source.** `join` and `monitor` name `EtwSource` today. They get one name for "the
+  live source of this system".
+- **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and one stand-in for
+  a known tool between them. It has to be found every time.
+
+### M8.3: the participant's program
+
+| Where | Change |
+| --- | --- |
+| `cancellation.rs` | Closing the terminal ends the program like Ctrl+C |
+| `audit.rs` | With `sudo`, the log goes to the person who typed it |
+| `main.rs` | Texts that name Windows. An alert is text and the terminal's bell. A message in front of other windows needs the desktop of another account, so it stays out at first |
+| `tests/end_to_end.rs`, `tests/privacy.rs` | Run on Linux too, as administrator |
+
+Not every Linux desktop opens a terminal after a
+[double-click](m7-plan.md#m74-start-with-a-double-click). One command takes its place, and
+the program then finds the join file and asks the same question:
+
+```text
+sudo env "PATH=$PATH" ./anti-ai-guard
+```
+
+### M8.4: installed tools and exact versions
+
+- **Folders.** The command above keeps the participant's own `PATH`. Without it, `sudo`
+  would show only the administrator's folders. `inventory/linux.rs` opens each folder on the
+  way without following links. A link with a known name counts as installed, and nothing
+  behind it is opened.
+- **Exact versions.** `/proc/PID/exe` opens the very file that runs, also if it was renamed
+  since. That is simpler than on Windows, where the program has to prove that a path is
+  that file.
+- **One catalog.** `catalog/windows-artifacts.json` becomes `catalog/artifacts.json`, and
+  each entry names its system. With two lists, the two sides of an event would have
+  different versions, and nobody with Linux could be verified.
+
+### M8.5: package, guide, measurements
+
+`scripts/package.sh` does for Linux what `scripts/package.ps1` does for Windows: build, stop
+if a library is needed that Ubuntu does not have, add the licenses and guides, and start the
+program from an unpacked copy. It runs on the oldest supported Ubuntu, because a program
+that is built on a newer one may not start there. The release of
+[M7.6](m7-plan.md#m76-ready-to-publish) then has both packages.
 
 ## Left out
 
