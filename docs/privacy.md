@@ -43,8 +43,9 @@ organizer's computer sees its network address. The program uses it only to limit
 connections of one address, and does not save it.
 
 The program deletes nothing. The log and the database stay until someone deletes the
-files. How long the organizers may keep them has
-[no rule yet](decisions.md#open-architecture-decisions).
+files. The rule for the organizers: they delete the database
+[30 days after the event](decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01),
+unless they told the participants otherwise.
 
 ## How this is checked
 

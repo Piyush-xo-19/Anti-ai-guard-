@@ -1,6 +1,6 @@
 # Project decision log
 
-Updated: 2026-12-20 | Status: accepted choices and open proposals
+Updated: 2027-01-01 | Status: accepted choices and open proposals
 
 [Public status](../PROJECT_STATUS.md) | [Architecture](architecture-v1.md) | [Coverage contract](coverage-matrix.md) | [M2 plan](m2-plan.md)
 
@@ -36,13 +36,13 @@ These IDs correspond to the architecture document. A resolved part of a decision
 
 | ID | Area | Current decision / proposal | What remains |
 | --- | --- | --- | --- |
-| V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19 | Proposed x64/lab releases need review; supported builds require actual results; Linux configurations later |
-| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; a verified session needs [live events](#m5-starts-with-live-events-and-two-computers-2026-12-24), and with them administrator rights |
-| V1-D03 | Organizer authority | Organizers grant, review and reinstate since [M5.1](m5-plan.md#m51-rules). On their page a status expires after 30 seconds of silence, but the laptop has no lease; backend verification leases proposed; standalone scanner diagnostic only | Decide whether a verification must also end on a laptop that stays cut off |
-| V1-D04 | Offline operation | Connected admission and bounded reconnection proposed | Define lease deadlines and offline policy before session enforcement |
+| V1-D01 | Platform scope | Windows 11 required; Windows 10 best-effort: accepted 2026-12-19. Then Ubuntu 24.04 LTS or newer on Intel or AMD: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | Proposed x64/lab releases need review; supported builds require actual results |
+| V1-D02 | Privileges | Standard-user M2 baseline proposed; elevated diagnostics optional to investigate. On Linux the participant's program runs with `sudo`: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | Review the scope and metadata gaps before M2; investigate event-source permissions in M3; a verified session needs [live events](#m5-starts-with-live-events-and-two-computers-2026-12-24), and with them administrator rights |
+| V1-D03 | Organizer authority | Organizers grant, review and reinstate since [M5.1](m5-plan.md#m51-rules). On their page a status expires after 30 seconds of silence. The verification itself does not end, and a person goes and looks: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01). Standalone scanner diagnostic only | Whether real events need a stricter rule |
+| V1-D04 | Offline operation | A laptop without a connection keeps watching and sends its record later. There is no deadline: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | The 30 seconds until a laptop counts as silent were chosen for testing |
 | V1-D05 | IDE restriction | Using AI editors during a competition breaks the no-AI rule; whole-app versus feature restriction unresolved (2026-12-20) | Decide after a small offline end-to-end test of the project; do not claim assistant-feature enforcement from an IDE process name |
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
-| V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23) | Choose retention, access, appeal preservation and deletion after the event |
+| V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23). The organizers delete an event's data after 30 days, and only they read it: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | The guides say so from [M7.5](m7-plan.md#m75-after-the-event) on |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
 | V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval, which the four pinned versions have (2026-12-27) | Which rules may suspend is decided for these four; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
@@ -409,3 +409,19 @@ are detected [by program name](#chat-apps-and-local-ai-by-program-name-2026-12-2
   exact published program ran, not that anyone used it for the event.
 - **Catalog version** `windows-artifact-pins-2026-12-27-v3`: organizers and laptops with
   different rules cannot verify each other.
+
+## First Windows, then Linux, and what an event keeps (2027-01-01)
+
+- **Decision** by the maintainer: version 0.1 is for Windows 11 and comes after
+  [M7](m7-plan.md). Version 0.2 adds Ubuntu 24.04 LTS or newer on Intel or AMD, where the
+  participant's program runs with `sudo` ([M8](m8-plan.md)). Mac has no plan yet.
+- **Seats.** The program knows the number of a seat, never a name. The laptop does not
+  send it.
+- **Data.** The organizers delete an event's data 30 days after the event, unless they told
+  the participants otherwise. Only the organizers read it.
+- **Silence.** A laptop that stops reporting does not lose its verification by itself. The
+  organizers' page shows it after 30 seconds, and a person goes and looks.
+- **Alerts.** A participant sees an alert in front of the other windows, and as text in the
+  program's window as before.
+- **Why this order.** M7 changes what organizers and participants do on the day. If it came
+  after the runs on real computers, they would have to be repeated.
