@@ -95,25 +95,26 @@ So you still need people in the room.
   press it once the case is settled. The participant then types the command again.
 - "The laptop could not save a change": what it found then can be missing from the table. Go
   and look, for example for a full disk. No decision is possible until the participant has
-  pressed Ctrl+C and typed the same command again.
+  pressed Ctrl+C and typed the same command again. If their window then says "The session
+  record cannot be saved." once more, enroll them again, as described below.
 - "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
   the command was typed in another folder. No decision is possible until the participant
   types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop
-  and settle the case. Then enroll them again, as described below. They use the new join file,
-  and another name after `--log`, such as `laptop-2.db`. The old entry stays in the list.
+  and settle the case. Then enroll them again, as described below.
 
 To settle a case, press "Open a review" if the page offers it, and look at the laptop. If
-all is well, press "Reinstate". The page then says "Sent until the laptop takes it" for a few
-seconds. What it shows after that is the next step:
+all is well, press "Reinstate". While the program runs on the laptop, it takes a decision
+within seconds. After that, the page shows the next step:
 
 - "Grant verification": press it.
-- "Open a review": a tool was found that still runs. Settle that in the same way.
-- No button: the participant presses Ctrl+C and types the same command again, and you press
-  "Grant verification". They need not wait for you: their window says "An organizer closed
-  the review." when it is time.
+- "Open a review": the table says what is wrong now. Settle that in the same way.
+- "Not verified" without a button: the participant presses Ctrl+C and types the same command
+  again. Then press "Grant verification".
 
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
+Someone whom you enroll again uses the new join file, and another name after `--log`, such as
+`laptop-2.db`, which keeps the old log. The old entry stays in the list.
 
 Always go on with the same `event.db`. An older copy misses later reports and decisions.
 
