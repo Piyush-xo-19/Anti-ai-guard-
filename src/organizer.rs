@@ -552,6 +552,7 @@ impl Organizer {
             let held = saved.or(status(14)?);
             // The laptop is verified only until its next change.
             let granted = row.get::<_, bool>(12)?;
+            let log_failed = row.get::<_, i64>(3)? == 1;
             let status = match claimed {
                 Some(NotVerified | Verified | ActionRequired) if held.is_some() => held,
                 Some(Verified) if !granted => Some(NotVerified),
@@ -568,13 +569,13 @@ impl Organizer {
                 // new grant, and never while its log fails.
                 forgot: overruled
                     && saved.is_none()
-                    && (claimed != Some(Verified) || (granted && row.get::<_, i64>(3)? != 1)),
+                    && (claimed != Some(Verified) || (granted && !log_failed)),
                 revision: row.get::<_, i64>(2)? as u64,
                 current: seen
                     .get(&id)
                     .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
                 id,
-                log_failed: row.get::<_, i64>(3)? == 1,
+                log_failed,
                 failed_before: row.get::<_, i64>(3)? == 2,
                 // Signed, because a start before this program is below zero.
                 log_lost: behind.is_some_and(|since| now_ms as i64 - since >= BEHIND_MS as i64),

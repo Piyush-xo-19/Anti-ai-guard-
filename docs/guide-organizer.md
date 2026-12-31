@@ -99,8 +99,8 @@ So you still need people in the room.
   record cannot be saved." once more, enroll them again, as described below.
 - "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
   the command was typed in another folder. No decision is possible until the participant
-  types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop
-  and settle the case. Then enroll them again, as described below.
+  types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop.
+  If all is well, enroll them again, as described below.
 
 To settle a case, press "Open a review" if the page offers it, and look at the laptop. If
 all is well, press "Reinstate". While the program runs on the laptop, it takes a decision
