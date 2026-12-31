@@ -55,6 +55,7 @@ Both sides show the alert. Ctrl+C ends each program. The guides for [organizers]
 - [M3 runtime plan](docs/m3-plan.md)
 - [M3 source research and experiment checklist](docs/m3-source-review.md)
 - [M4](docs/m4-plan.md), [M5](docs/m5-plan.md) and [M6 plan](docs/m6-plan.md)
+- Proposed next: [M7, an easier event day](docs/m7-plan.md), and [M8, Linux](docs/m8-plan.md)
 - [Project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf): the plan and diagrams as of 7 December 2026
 - [Build, run and test the CLI](docs/development.md)
 - [Shared contracts and synthetic diagnostic example](docs/shared-contracts.md)
@@ -217,6 +218,10 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |
+| **M7 — Easier event day** | Seat numbers, alerts that nobody misses, a page for a full room, a start with a double-click, a summary, and the first release | [Proposed](docs/m7-plan.md) |
+| **M8 — Linux laptops** | The participant's program for Ubuntu | [Proposed](docs/m8-plan.md) |
+
+Proposed versions: **0.1**, the first one, is M0 to M7 for Windows 11. **0.2** adds M8. AI features in code editors, a signed program and Mac come later and have no plan yet.
 
 Windows 11 is the required first-prototype desktop platform; Windows 10 is best-effort. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
 

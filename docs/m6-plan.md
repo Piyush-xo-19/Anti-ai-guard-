@@ -126,8 +126,9 @@ After these runs, the exact tested setups and the known limits are published.
 ## Still open
 
 - **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
-  proposal is a first release for Windows only.
-- **How long the organizers keep an event's data, and who may read it** (V1-D07).
+  proposal is a first release for Windows only, and then the [M8 plan](m8-plan.md).
+- **How long the organizers keep an event's data, and who may read it** (V1-D07). The
+  [M7 plan](m7-plan.md#decisions-in-this-plan) has a proposal.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)
