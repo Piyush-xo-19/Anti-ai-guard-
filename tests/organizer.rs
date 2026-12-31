@@ -65,6 +65,15 @@ fn ambiguous(pid: u32) -> Signal {
     }
 }
 
+/// More than the log takes, which ends like a full disk.
+fn unsavable(pid: u32) -> Signal {
+    Signal::ProhibitedExecution {
+        tool_id: "x".repeat(8192),
+        rule_id: "example.rule".into(),
+        instance: instance(pid),
+    }
+}
+
 /// Decides, and lets the laptop take it and report that.
 fn decide(
     organizer: &mut Organizer,
@@ -123,6 +132,114 @@ fn a_failed_save_stays_on_record_after_the_laptop_starts_again() {
     send(&mut organizer, &report(1, true, &[(1, "a")]), 1);
     let seen = view(&organizer, 1);
     assert_eq!((seen.log_failed, seen.failed_before), (false, true));
+}
+
+#[test]
+fn a_suspension_that_could_not_be_saved_lasts_until_a_reinstatement() {
+    use OrganizerDecision::*;
+    // After the restart, the check passes or finds a tool.
+    for (check, status, next) in [
+        (passed(), SessionStatus::NotVerified, GrantVerification),
+        (ambiguous(3), SessionStatus::ActionRequired, OpenReview),
+    ] {
+        let (_folder, path) = new_log();
+        let mut organizer = event(&path);
+        let mut laptop = AuditedSession::create(&path, ID).unwrap();
+        laptop.observe(passed()).unwrap();
+        exchange(&mut organizer, &mut laptop, 0);
+        let read = view(&organizer, 0).stored;
+        organizer.decide(ID, read, GrantVerification, 0).unwrap();
+        exchange(&mut organizer, &mut laptop, 1);
+        exchange(&mut organizer, &mut laptop, 2);
+        assert!(laptop.observe(unsavable(2)).is_err());
+        let failed = message(&laptop);
+        exchange(&mut organizer, &mut laptop, 3);
+        assert_eq!(view(&organizer, 3).status, Some(SessionStatus::Suspended));
+
+        // The same command again. The laptop's own log knows no suspension.
+        drop(laptop);
+        let mut laptop = AuditedSession::open(&path, ID).unwrap();
+        laptop.observe(check).unwrap();
+        exchange(&mut organizer, &mut laptop, 4);
+        drop(organizer);
+        let mut organizer = Organizer::open(&path.with_file_name("event.db")).unwrap();
+        exchange(&mut organizer, &mut laptop, 5);
+        let seen = view(&organizer, 5);
+        assert_eq!(seen.status, Some(SessionStatus::Suspended));
+        // It is an honest laptop, so nothing says that it was changed.
+        assert!(seen.failed_before && !seen.altered);
+        let offered = DECISIONS.map(|decision| organizer.fits(&seen, decision));
+        assert_eq!(offered, DECISIONS.map(|decision| decision == Reinstate));
+        // An honest one never says that it is verified again.
+        let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+        forged["status"] = json!("Verified");
+        organizer.receive(ID, &forged.to_string(), 5).unwrap();
+        let seen = view(&organizer, 5);
+        assert!(seen.altered && seen.status == Some(SessionStatus::Suspended));
+
+        organizer.decide(ID, seen.stored, Reinstate, 5).unwrap();
+        exchange(&mut organizer, &mut laptop, 6);
+        let seen = view(&organizer, 6);
+        // Its log knows no suspension, so the page must not wait until it takes the decision.
+        assert_eq!((seen.status, seen.waiting), (Some(status), None));
+        let offered = DECISIONS.map(|decision| organizer.fits(&seen, decision));
+        assert_eq!(offered, DECISIONS.map(|decision| decision == next));
+        // The message about the failed save arrives once more, but it is settled.
+        organizer.receive(ID, &failed, 6).unwrap();
+        assert_eq!(view(&organizer, 6).status, Some(status));
+    }
+}
+
+#[test]
+fn a_late_report_of_a_failed_save_does_not_accuse_a_laptop_with_a_new_grant() {
+    use OrganizerDecision::*;
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    decide(&mut organizer, &mut laptop, GrantVerification);
+    assert!(laptop.observe(unsavable(2)).is_err());
+    let late = message(&laptop);
+
+    // The same command again, a passed check and a new grant. Only then the report arrives.
+    drop(laptop);
+    let mut laptop = AuditedSession::open(&path, ID).unwrap();
+    laptop.observe(passed()).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    let seen = decide(&mut organizer, &mut laptop, GrantVerification);
+    assert_eq!(seen.status, Some(SessionStatus::Verified));
+    organizer.receive(ID, &late, 0).unwrap();
+    exchange(&mut organizer, &mut laptop, 0);
+    let seen = view(&organizer, 0);
+    assert_eq!(seen.status, Some(SessionStatus::Suspended));
+    assert!(!seen.altered);
+    let seen = decide(&mut organizer, &mut laptop, Reinstate);
+    let expected = (Some(SessionStatus::Verified), None);
+    assert_eq!((seen.status, seen.waiting), expected);
+
+    // While its log fails, an honest laptop never says that it is verified.
+    assert!(laptop.observe(unsavable(3)).is_err());
+    let mut forged: Value = serde_json::from_str(&message(&laptop)).unwrap();
+    send(&mut organizer, &forged, 0);
+    forged["status"] = json!("Verified");
+    send(&mut organizer, &forged, 0);
+    assert!(view(&organizer, 0).altered);
+}
+
+#[test]
+fn a_failed_save_does_not_excuse_a_laptop_that_denies_a_saved_suspension() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let mut suspended = report(1, true, &[(1, "a")]);
+    suspended["status"] = json!("Suspended");
+    suspended["changes"][0]["status"] = json!("Suspended");
+    send(&mut organizer, &suspended, 0);
+    // An honest laptop still finds the suspension in its log when it starts again.
+    send(&mut organizer, &report(2, false, &[(2, "b")]), 1);
+    let seen = view(&organizer, 1);
+    assert_eq!(seen.status, Some(SessionStatus::Suspended));
+    assert!(seen.altered);
 }
 
 enum Step {
