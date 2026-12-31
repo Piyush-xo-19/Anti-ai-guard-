@@ -564,8 +564,11 @@ impl Organizer {
             Ok(SessionView {
                 status,
                 overruled,
-                // An honest laptop that has started again never says that it is verified.
-                forgot: overruled && saved.is_none() && claimed != Some(Verified),
+                // An honest laptop that has started again says that it is verified only after a
+                // new grant, and never while its log fails.
+                forgot: overruled
+                    && saved.is_none()
+                    && (claimed != Some(Verified) || (granted && row.get::<_, i64>(3)? != 1)),
                 revision: row.get::<_, i64>(2)? as u64,
                 current: seen
                     .get(&id)
