@@ -22,7 +22,12 @@ fn get(organizer: &mut Organizer, path: &str) -> String {
     respond(organizer, &request, KEY, 8470, NOW)
 }
 
+/// Presses a button and says yes on the page that asks.
 fn post(organizer: &mut Organizer, body: &str) -> String {
+    press(organizer, &format!("{body}&sure=yes"))
+}
+
+fn press(organizer: &mut Organizer, body: &str) -> String {
     let request = format!(
         "POST /decide HTTP/1.1\r\nHost: localhost:8470\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
@@ -87,6 +92,17 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(!page.contains("value=\"Reinstate\"") && !page.contains("Decided so far"));
     let decision =
         format!("key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification");
+    // The first press only asks, and names the participant.
+    let asked = press(&mut organizer, &decision);
+    assert!(asked.starts_with("HTTP/1.1 200"), "{asked}");
+    assert!(asked.contains("<h2>example &lt;session&gt;</h2>") && !asked.contains(ID));
+    assert!(asked.contains("name=\"seen\" value=\"1\"><input type=\"hidden\" name=\"sure\""));
+    assert!(asked.contains("value=\"GrantVerification\">Grant verification</button>"));
+    assert!(
+        !asked.contains("http-equiv"),
+        "it must stay until they answer"
+    );
+    assert!(organizer.decisions(ID).unwrap().is_empty());
     let sent = post(&mut organizer, &decision);
     assert!(
         sent.starts_with("HTTP/1.1 303") && sent.contains(&format!("Location: /?key={KEY}\r\n"))
@@ -122,6 +138,30 @@ fn the_page_keeps_the_warning_after_the_laptop_starts_again() {
     }
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("could not save a change"), "{page}");
+}
+
+#[test]
+fn a_laptop_with_a_new_log_has_no_button_but_a_way_to_go_on() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    // It sent three changes. Then its file was deleted, and the new one has one.
+    for (last, now) in [(3, NOW - 20_000), (1, NOW - 15_000), (1, NOW)] {
+        let changes: Vec<_> = (1..=last)
+            .map(|revision| {
+                json!({"revision": revision, "at_ms": 1, "status": "ActionRequired",
+                    "cause": "AmbiguousExecution", "alert": true, "tool_id": "ollama",
+                    "rule_id": "example.rule", "installed": null})
+            })
+            .collect();
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+            "revision": last, "log_failed": false, "status": "ActionRequired",
+            "changes": changes});
+        organizer.receive(ID, &message.to_string(), now).unwrap();
+    }
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("enroll them again"), "{page}");
+    assert!(!page.contains("<button"), "{page}");
 }
 
 #[test]

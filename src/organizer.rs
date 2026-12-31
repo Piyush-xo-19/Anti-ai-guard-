@@ -48,6 +48,9 @@ const SCHEMA: &str = "
         -- 0: every change was saved. 1: one cannot be saved now. 2: one could not be,
         -- before the laptop's program started again.
         log_failed INTEGER NOT NULL DEFAULT 0,
+        -- A suspension or review that came with a failed save. No change will carry it, so
+        -- it stays here until the organizers reinstate.
+        unsaved_status TEXT,
         catalog_version TEXT,
         silent_ms INTEGER NOT NULL DEFAULT 0,
         behind_since_ms INTEGER,
@@ -83,7 +86,7 @@ const SCHEMA: &str = "
         taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 3;";
+    PRAGMA user_version = 4;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -112,6 +115,9 @@ pub struct SessionView {
     /// The laptop claims to be verified without a grant, or no longer suspended without a
     /// reinstatement. `status` then follows from the organizers' own decisions.
     pub overruled: bool,
+    /// It is `overruled` only for what it could not save. An honest laptop forgets that when
+    /// its program starts again.
+    pub forgot: bool,
     pub revision: u64,
     /// Heard from within `LEASE_MS`. Without this the status is no longer true.
     pub current: bool,
@@ -123,7 +129,8 @@ pub struct SessionView {
     pub log_lost: bool,
     /// Some changes never arrived.
     pub gap: bool,
-    /// A change arrived again with other content, or the laptop was `overruled`.
+    /// A change arrived again with other content, or the laptop was `overruled` but not
+    /// `forgot`.
     pub altered: bool,
     /// An alert came after the last decision that the laptop took. A laptop that stops or
     /// starts again does not answer it, and neither does a decision that was dropped.
@@ -221,7 +228,7 @@ impl Organizer {
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
         let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 3 {
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 4 {
             return Err(OrganizerError::Storage);
         }
         // `now_ms` starts again with every program. A log that was behind counts as lost from
@@ -416,6 +423,17 @@ impl Organizer {
                 message.log_failed
             ],
         )?;
+        // A report from before the last reinstatement is late, and settled.
+        if message.log_failed {
+            save.execute(
+                "UPDATE session SET unsaved_status = ?2
+                 WHERE id = ?1 AND ?2 IN ('Suspended', 'UnderReview')
+                     AND unsaved_status IS NOT ?2
+                     AND ?3 >= (SELECT coalesce(max(revision), 0) FROM decision
+                         WHERE session_id = ?1 AND action = 'Reinstate')",
+                params![session_id, message.status, claimed],
+            )?;
+        }
         // A decision is repeated until the revision moves on. The laptop took it if its next
         // change says so. A changed history takes away what it rested on.
         if !altered {
@@ -439,7 +457,7 @@ impl Organizer {
         session.current = true;
         let decision = Self::decision_to_send(&save, &session)?;
         // Only a changed program or log gets here, so it stays marked.
-        if session.overruled && !session.altered {
+        if session.overruled && !session.forgot && !session.altered {
             save.execute("UPDATE session SET altered = 1 WHERE id = ?1", [session_id])?;
         }
         save.commit()?;
@@ -521,7 +539,8 @@ impl Organizer {
                      AND status IN ('Suspended', 'UnderReview')
                      AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND action = 'Reinstate'), 0)
-                     ORDER BY place DESC LIMIT 1)
+                     ORDER BY place DESC LIMIT 1),
+                 unsaved_status
              FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
         )?;
         let rows = query.query_map([only], |row| {
@@ -529,26 +548,34 @@ impl Organizer {
                 let name = row.get::<_, Option<String>>(column)?;
                 Ok(name.as_deref().and_then(status_from_name))
             };
-            let (claimed, held) = (status(1)?, status(13)?);
+            let (claimed, saved) = (status(1)?, status(13)?);
+            let held = saved.or(status(14)?);
             // The laptop is verified only until its next change.
             let granted = row.get::<_, bool>(12)?;
+            let log_failed = row.get::<_, i64>(3)? == 1;
             let status = match claimed {
                 Some(NotVerified | Verified | ActionRequired) if held.is_some() => held,
                 Some(Verified) if !granted => Some(NotVerified),
                 claimed => claimed,
             };
+            let overruled = status != claimed;
             let id: String = row.get(0)?;
             let behind = row.get::<_, Option<i64>>(6)?;
             let waiting = row.get::<_, Option<String>>(9)?;
             Ok(SessionView {
                 status,
-                overruled: status != claimed,
+                overruled,
+                // An honest laptop that has started again says that it is verified only after a
+                // new grant, and never while its log fails.
+                forgot: overruled
+                    && saved.is_none()
+                    && (claimed != Some(Verified) || (granted && !log_failed)),
                 revision: row.get::<_, i64>(2)? as u64,
                 current: seen
                     .get(&id)
                     .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
                 id,
-                log_failed: row.get::<_, i64>(3)? == 1,
+                log_failed,
                 failed_before: row.get::<_, i64>(3)? == 2,
                 // Signed, because a start before this program is below zero.
                 log_lost: behind.is_some_and(|since| now_ms as i64 - since >= BEHIND_MS as i64),
@@ -696,7 +723,9 @@ impl Organizer {
             params![session_id, clock_ms() as i64, revision, name],
         )?;
         save.execute(
-            "UPDATE session SET decision = ?2, decision_revision = ?3 WHERE id = ?1",
+            "UPDATE session SET decision = ?2, decision_revision = ?3,
+                 unsaved_status = CASE WHEN ?2 <> 'Reinstate' THEN unsaved_status END
+             WHERE id = ?1",
             params![session_id, name, revision],
         )?;
         save.commit()?;

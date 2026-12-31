@@ -264,6 +264,33 @@ fn a_long_record_is_sent_without_a_pause() {
 }
 
 #[test]
+fn a_network_that_comes_back_at_the_end_still_gets_the_record() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut session = AuditedSession::create(&path, ID).unwrap();
+    let mut first = None;
+    let mut exchange = |message: &str| {
+        let away = first.get_or_insert_with(Instant::now).elapsed();
+        (away >= Duration::from_millis(150)).then(|| organizer.receive(ID, message, NOW).unwrap())
+    };
+    let mut told = Vec::new();
+    let mut tell = |line: &str| told.push(line.to_owned());
+    let link = Link {
+        exchange: &mut exchange,
+        tell: &mut tell,
+        every: Duration::from_millis(200),
+    };
+    let config = Config::for_event(true, 5).unwrap();
+    let mut source = Source::default();
+    let over = AtomicBool::new(true);
+    run(&mut session, passed(), &mut source, config, link, &over);
+
+    assert!(session.pending().is_empty(), "{told:?}");
+    assert!(!told.iter().any(|line| line.starts_with("Part of your")));
+}
+
+#[test]
 fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
