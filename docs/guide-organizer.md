@@ -58,7 +58,7 @@ So you still need people in the room.
    anyone: whoever has it can decide here.
 3. A participant who is ready appears as "Not verified" with "Preflight passed". Look at
    their table: a red line is an earlier alert. If all is well, press "Grant
-   verification".
+   verification". Each button asks once more: compare the ID, then press again.
 4. Keep the page in view. Those who need someone are at the top, with a red border.
    Laptops that were silent for a while come next.
 
@@ -93,14 +93,29 @@ So you still need people in the room.
   claims a status that you did not give: its record cannot be trusted. Someone may have
   deleted its file or changed the program. Go and look. If the page offers only "Reinstate",
   press it once the case is settled. The participant then types the command again.
+- "The laptop could not save a change": what it found then can be missing from the table. Go
+  and look, for example for a full disk. No decision is possible until the participant has
+  pressed Ctrl+C and typed the same command again. If their window then says "The session
+  record cannot be saved." once more, enroll them again, as described below. Otherwise one
+  restart was enough: this sentence stays on the page, so go by the status and the buttons.
+- "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
+  the command was typed in another folder. No decision is possible until the participant
+  types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop.
+  If all is well, enroll them again, as described below.
 
-To settle a case, press "Open a review" and look at the laptop. If all is well, press
-"Reinstate". Wait until the participant's window says "An organizer closed the review."
-Only then the participant presses Ctrl+C and types the same command again, and you press
-"Grant verification" again.
+To settle a case, press "Open a review" if the page offers it, and look at the laptop. If
+all is well, press "Reinstate". While the program runs on the laptop, it takes a decision
+within seconds. After that, the page shows the next step:
+
+- "Grant verification": press it.
+- "Open a review": the table says what is wrong now. Settle that in the same way.
+- "Not verified" without a button: the participant presses Ctrl+C and types the same command
+  again. Then press "Grant verification".
 
 To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
 start it again. The laptops connect again by themselves. The page has a new address.
+Someone whom you enroll again uses the new join file, and another name after `--log`, such as
+`laptop-2.db`, which keeps the old log. The old entry stays in the list.
 
 Always go on with the same `event.db`. An older copy misses later reports and decisions.
 
