@@ -21,7 +21,7 @@ requires resolved review threads and requires these exact checks:
 | CodeRabbit | CodeRabbit, integration 347564 |
 
 Names and integration IDs were read from this repository's check runs. There are
-five unique contexts, even though push and PR triggers can display nine runs.
+five contexts, and a pull request shows each of them once.
 Keep the names synchronized with the workflow and app configuration.
 
 `Package (Windows)` joined the template on 2026-12-26. The active rule does not have it

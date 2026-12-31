@@ -209,11 +209,16 @@ impl Event {
             field(&page, "session"),
             field(&page, "seen")
         );
-        let answer = self.http(format!(
-            "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {}\r\n\r\n{body}",
-            self.screen,
-            body.len()
-        ));
+        let press = |body: String| {
+            self.http(format!(
+                "POST /decide HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {}\r\n\r\n{body}",
+                self.screen,
+                body.len()
+            ))
+        };
+        let asked = press(body.clone());
+        assert!(asked.contains("name=\"sure\""), "{asked}");
+        let answer = press(body + "&sure=yes");
         assert!(answer.starts_with("HTTP/1.1 303"), "{answer}");
     }
 }

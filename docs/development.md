@@ -73,7 +73,7 @@ Nineteen additional synthetic contract tests cover inventory versus execution, c
 
 Run `cargo run --locked --offline --example diagnostic` for the hard-coded example. It prints inventory/review suggestions, incomplete coverage and no issued eligibility. The example never inspects the host. For real explicitly selected scopes, use the implemented scan command described in the [report guide](diagnostic-reports.md).
 
-The GitHub workflow fetches locked dependencies, then runs these commands, both synthetic examples and `cargo doc` on `windows-2022`, `windows-2025` and Linux. If one fails, its output in the run says why. [The initial M2.1 feature-commit run passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560). A hosted Windows runner does not establish detection support on Windows 10/11 desktop configurations. Check the actual workflow result for subsequent changes; local success is not a CI pass.
+The GitHub workflow runs for each pull request and for each change of `main`. A branch without a pull request is not checked; a draft is enough. It fetches locked dependencies, then runs these commands, both synthetic examples and `cargo doc` on `windows-2022`, `windows-2025` and Linux. If one fails, its output in the run says why. [The initial M2.1 feature-commit run passed](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/40752729560). A hosted Windows runner does not establish detection support on Windows 10/11 desktop configurations. Check the actual workflow result for subsequent changes; local success is not a CI pass.
 
 A second workflow, the library audit, compares `Cargo.lock` with the [RustSec list](https://rustsec.org/) of known flaws. It runs once a week and for each pull request that changes the file. If it fails, update the library that it names: `cargo update -p NAME --precise VERSION`. It knows only what was reported there. SQLite is C code inside `libsqlite3-sys`, so look at [its own list](https://www.sqlite.org/cves.html) before a release. GitHub stops the weekly run after 60 days without activity in the repository; the Actions page starts it again.
 
@@ -84,7 +84,7 @@ Both workflows name the exact commit of each action that they use, because someo
 `./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
 program, both guides and all licenses, and starts the program from an unpacked copy. CI does
 the same with Visual C++ and keeps the zip with the run. Hand out the zip of a run of `main`
-only: a run for a pull request or another branch builds code that nobody has approved yet.
+only: a run for a pull request builds code that nobody has approved yet.
 
 ## Local tooling and the rustup crash observed during setup
 

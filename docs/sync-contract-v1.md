@@ -8,7 +8,7 @@ in `src/organizer.rs`, and carried by the encrypted connection in
 [M4 plan](m4-plan.md) | [Architecture](architecture-v1.md#11-synchronization-protocol)
 
 The agent sends a message, and the organizers answer with a reply. Both are JSON
-text. Nothing uses version 1 yet. Once something does, any change to a field or a
+text. The commands `join` and `organizer` use version 1, so any change to a field or a
 name needs a new version number.
 
 ## Message from the agent
@@ -123,7 +123,11 @@ unknown field, or names another version or session.
     take only these two until they decide to reinstate. An agent keeps to this by itself. A
     report that does not comes from a changed program or log: show that, go on with what
     the decisions say, and offer nothing but a reinstatement. It counts from the moment
-    they decide it, because an agent with a new log refuses it.
+    they decide it, because an agent with a new log refuses it. A `Suspended` or
+    `UnderReview` that comes with `log_failed: true` lasts in the same way, although no
+    change carries it. One with a revision below that of their last reinstatement is late,
+    and settled. An honest agent forgets it when it starts again, and can have a new grant
+    before a late one arrives, so that alone is no sign of a changed program or log.
 
 An agent also refuses a decision that does not fit the status, such as a grant
 when the last change is not a passed preflight. It does not report the refusal, so

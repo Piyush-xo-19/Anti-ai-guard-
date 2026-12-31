@@ -47,8 +47,9 @@ in `src/organizer.rs`.
 | A message says nothing new, as most do | Nothing is written to the disk. When a laptop was last heard from is only kept in memory |
 | A revision arrives again with other content | Both are kept, and the session is marked altered |
 | A laptop says that it is verified without the organizers' grant, also after a grant that was dropped before the laptop took it, or no longer suspended or under review without their reinstatement | Not believed. It counts as not verified, or as still suspended or under review, and the session is marked altered. Only a reinstatement is offered, and it counts without the laptop, whose log may be a new one |
+| A laptop is suspended or under review and could not save that, and then starts again without it | It counts as still suspended or under review until a reinstatement. The session is not marked altered for that |
 | A revision is skipped, or the laptop says that changes are stored which are not | The session is marked as having a gap |
-| The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered |
+| The laptop's revision stays below the stored one for 10 seconds, or was below it when the organizer's program was started again | The session is marked as a lost log, the older status is not taken, and no decision is offered. The page says how to go on: with the old log file, or with a new enrollment |
 | No message for 30 seconds, or none since the organizer's program was started | The status is no longer current |
 | A verified laptop reports again after a silence of 30 seconds or more | The time is added to its earlier silences and kept. What came before a restart of the organizer's program is not counted, and neither is the silence of a laptop that only says it is verified |
 | A change is an alert | It is open until the laptop takes a decision that was made after the change arrived. An older one does not count, whatever the revisions say. Stopping, starting again or a new check does not answer it, and neither does a decision that was dropped |
@@ -103,6 +104,7 @@ must exist. The code is in `src/screen.rs`.
 | An alert is still open, but the status no longer shows it, for example because the participant stopped | Needs attention too, and is listed next, with a sentence that says so. Someone who left stays there: a laptop that no longer runs the program takes no decision |
 | A laptop was silent while it was verified, and is back | Listed after those, with the total time |
 | A decision that the laptop would accept | Offered as a button. A queued one is shown until the laptop takes it. Every decision so far stays in view with its time |
+| Someone presses a button | A page asks whether this is the right participant. The decision is made only when they press again there, because the list can move just before a click |
 | A decision from a page that is out of date | Not taken, and the page says so |
 | The same change several times in a row, for example because one app is many processes | One line with the first and the last time and the number |
 | A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
@@ -149,6 +151,7 @@ because installed tools are only information.
 | Situation | Result |
 | --- | --- |
 | The check passed | Recorded with the installed tools that it found, and sent once the first scan of the watch is accepted, so that no grant reaches a laptop that is not watched yet. The participant is told to wait for an organizer |
+| Ctrl+C during the check | Neither a pass nor a failure is recorded, only that the participant stopped. A tool that the check saw before that is still reported |
 | The watch reports something | Recorded, told to the participant if it is an alert, and sent at once |
 | A detail of a running tool cannot be read, for example because it runs from a USB stick | The tool is reported like any other, and the watch goes on |
 | A message to the organizers hangs | What the watch finds is still saved and told at once. The organizers get it with the next message that gets through |
@@ -157,7 +160,7 @@ because installed tools are only information.
 | An organizer's decision arrives | Applied if it still fits, and the participant is told |
 | The participant's window takes no output, for example while they select text in it | The watch and the reports go on. The lines follow later |
 | A long record is unsent, for example after the network was down | The messages follow each other at once until all of it has arrived |
-| The run ends | The rest is sent the same way. After three messages that achieve nothing, the participant is told to show the laptop. A save that fails with the last reply is sent as well. If a save fails during the run, `join` ends with exit code 3 |
+| The run ends | The rest is sent the same way. After three messages that achieve nothing, with pauses of 2.5 and 5 seconds between them, the participant is told to show the laptop. A save that fails with the last reply is sent as well. If a save fails during the run, `join` ends with exit code 3 |
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
