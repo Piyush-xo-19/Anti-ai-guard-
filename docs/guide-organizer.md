@@ -96,7 +96,8 @@ So you still need people in the room.
 - "The laptop could not save a change": what it found then can be missing from the table. Go
   and look, for example for a full disk. No decision is possible until the participant has
   pressed Ctrl+C and typed the same command again. If their window then says "The session
-  record cannot be saved." once more, enroll them again, as described below.
+  record cannot be saved." once more, enroll them again, as described below. Otherwise one
+  restart was enough: this sentence stays on the page, so go by the status and the buttons.
 - "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
   the command was typed in another folder. No decision is possible until the participant
   types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop.
