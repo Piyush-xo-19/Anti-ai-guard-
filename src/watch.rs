@@ -55,11 +55,11 @@ pub fn running_tools(scan: &ScanResult) -> Vec<Signal> {
 /// nothing else is installed. A check that was stopped gives only the running tools it saw.
 pub fn preflight(scan: &ScanResult) -> Vec<Signal> {
     let mut signals = running_tools(scan);
+    // A check that the participant stopped is neither a pass nor a failure.
+    if scan.diagnostic.snapshot.execution == ScanExecution::Cancelled {
+        return signals;
+    }
     if !scan.processes_complete {
-        // A check that the participant stopped is neither a pass nor a failure.
-        if scan.diagnostic.snapshot.execution == ScanExecution::Cancelled {
-            return signals;
-        }
         signals.push(Signal::MonitoringUnavailable);
     }
     if signals.is_empty() {
