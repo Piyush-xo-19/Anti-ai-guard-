@@ -11,9 +11,9 @@ and then M3. Existing acceptance, privacy and review gates still apply.
 
 M2 has bounded installation inventory, process snapshots,
 diagnostic reports, four exact native pins and controlled npm-launcher labs.
-M3 takes its events from the [source of M5.4](m5-plan.md#m54-rules), which has not run on a
-Windows 11 desktop. Windows 10 is best-effort since 2026-12-19 and
-not an acceptance gate; Windows Server CI
+M3 takes its events from the [source of M5.4](m5-plan.md#m54-rules). It needs administrator
+rights and has not run with them on a Windows 11 desktop. Windows 10 is best-effort since
+2026-12-19 and not an acceptance gate; Windows Server CI
 does not replace desktop evidence. A successful partial trial closes only that
 subcase, not its parent acceptance row or every installation variant.
 

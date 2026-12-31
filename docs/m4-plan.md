@@ -182,7 +182,7 @@ Limits:
   tools, so a tool that starts and closes between two scans is missed.
 - The scan knows tools by the [names of their programs](process-snapshots.md#known-program-names).
   A renamed program, or one that is not on that list, is missed.
-- One run of `join` lasts 8 hours unless it is told otherwise, at most 24, and the
+- The watch of `join` lasts 8 hours unless it is told otherwise, at most 24, and the
   verification ends with it.
 - Nothing is watched before the monitor starts. The participant's watch of M5 starts
   right after the check, so what runs only in the moment between them is not seen. The
