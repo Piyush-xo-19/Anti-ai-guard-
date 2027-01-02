@@ -630,8 +630,18 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
     assert_eq!(laptop.session().status(), SessionStatus::NotVerified);
     assert!(marked(&mut organizer));
     // The grant settled the tool, so only what came after it is told.
-    let told = news(&organizer, NOW, &mut vec![]).unwrap();
-    assert_eq!(told, [format!("{ID}: Participant stopped")]);
+    let (mut told, stopped) = (vec![], [format!("{ID}: Participant stopped")]);
+    assert_eq!(news(&organizer, NOW, &mut told).unwrap(), stopped);
+    // Verified and stopped again before the terminal asks the next time.
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    laptop.observe(passed).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    let seen = organizer.sessions(NOW).unwrap()[0].stored;
+    decide(&mut organizer, seen, "GrantVerification");
+    exchange(&mut organizer, &mut laptop);
+    laptop.observe(Signal::ParticipantStopped).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    assert_eq!(news(&organizer, NOW, &mut told).unwrap(), stopped);
 }
 
 #[test]
@@ -712,18 +722,20 @@ fn a_long_history_shows_its_newest_rows_every_alert_and_one_row_for_equal_change
     assert!(page.find(&app).unwrap() < page.find(&oldest).unwrap());
     assert!(page.find(&oldest).unwrap() < page.find(&alert).unwrap());
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
-    // The summary has the other rows too, and the day.
+    // The summary has the other rows too, and the day. In 1970 the clocks of this time zone
+    // could stand differently than today.
     let page = summary(&organizer).unwrap();
     assert_eq!(page.matches("tool-").count(), 23);
+    let clock = rusqlite::Connection::open_in_memory().unwrap();
+    let moment = |second: i64| -> String {
+        let text = "SELECT datetime(?1, 'unixepoch', 'localtime')";
+        clock.query_row(text, [second], |row| row.get(0)).unwrap()
+    };
     let app = format!(
-        "<td>1970-01-01 {} to 1970-01-01 {}</td><td>Action required</td>\
+        "<td>{} to {}</td><td>Action required</td>\
          <td>Ambiguous execution (3 processes)</td><td>tool-23</td></tr>",
-        time(23),
-        time(25)
-    );
-    let app = app.replace(
-        "1970-01-01",
-        if zone < 0 { "1969-12-31" } else { "1970-01-01" },
+        moment(23),
+        moment(25)
     );
     assert!(page.contains(&app), "{page}");
 }

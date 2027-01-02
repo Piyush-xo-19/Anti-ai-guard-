@@ -353,37 +353,39 @@ fn troubles(session: &SessionView) -> impl Iterator<Item = &'static str> {
 pub fn news(
     organizer: &Organizer,
     now_ms: u64,
-    told: &mut Vec<String>,
+    told: &mut Vec<(String, i64)>,
 ) -> Result<Vec<String>, OrganizerError> {
     let before = std::mem::replace(told, reasons(organizer, now_ms)?);
-    let new = told.iter().filter(|line| !before.contains(line));
-    Ok(new.cloned().collect())
+    let new = told.iter().filter(|reason| !before.contains(reason));
+    Ok(new.map(|(line, _)| line.clone()).collect())
 }
 
-/// Every reason to look at a laptop now, for the same laptops as on the page.
-fn reasons(organizer: &Organizer, now_ms: u64) -> Result<Vec<String>, OrganizerError> {
+/// Every reason to look at a laptop now, for the same laptops as on the page. The number tells
+/// an alert from an earlier one with the same words, which a decision has settled.
+fn reasons(organizer: &Organizer, now_ms: u64) -> Result<Vec<(String, i64)>, OrganizerError> {
     let mut lines = Vec::new();
     for session in organizer.sessions(now_ms)? {
         let mut why = Vec::new();
         if is_flagged(&session) || session.unanswered {
-            for (cause, tool) in organizer.open_alerts(&session.id)? {
+            for (cause, tool, place) in organizer.open_alerts(&session.id)? {
                 let tool = tool.unwrap_or_default();
                 // A laptop can claim any text, and a terminal obeys control characters.
                 let tool = tool.chars().filter(char::is_ascii_graphic).take(60);
                 let what = words(&cause) + ", " + &tool.collect::<String>();
-                why.push(what.trim_end_matches(", ").to_owned());
+                why.push((what.trim_end_matches(", ").to_owned(), place));
             }
             if why.is_empty() {
                 // The change behind the status is still on its way, or it was not saved.
-                why.push(status_words(&session));
+                why.push((status_words(&session), 0));
             }
         }
-        why.extend(troubles(&session).map(str::to_owned));
+        why.extend(troubles(&session).map(|trouble| (trouble.to_owned(), 0)));
         let place = match session.seat {
             Some(seat) => format!("Seat {seat} ({})", session.id),
             None => session.id,
         };
-        lines.extend(why.iter().map(|why| format!("{place}: {why}")));
+        let line = |(why, number)| (format!("{place}: {why}"), number);
+        lines.extend(why.into_iter().map(line));
     }
     Ok(lines)
 }

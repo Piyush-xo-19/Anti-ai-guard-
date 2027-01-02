@@ -90,7 +90,7 @@ only: a run for a pull request builds code that nobody has approved yet.
 
 ## Release a version
 
-Nothing is public before the last step.
+Everyone can see the tag of step 3. The package and its text stay private until the last step.
 
 1. Look at the tools again, because they change every week: the
    [known names](process-snapshots.md#known-program-names) and the
