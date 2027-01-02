@@ -56,13 +56,19 @@ So you still need people in the room.
 
 2. Open the printed address in a browser on this computer. Do not show the address to
    anyone: whoever has it can decide here.
-3. A participant who is ready appears as "Not verified" with "Preflight passed". Look at
-   their table: a red line is an earlier alert. If all is well, press "Grant
-   verification". Each button asks once more: compare the seat, then press again. The page
-   shows the seat of the join file that a laptop uses. To see whether it is really there,
-   compare the ID beside the seat with the first line of the participant's window.
-4. Keep the page in view. Those who need someone are at the top, with a red border.
-   Laptops that were silent for a while come next.
+3. A participant who is ready appears under "Not verified" with "Preflight passed" and a
+   button. If the line says "There was an alert before.", click the seat to see what it was.
+   If all is well, press "Grant verification". Each button asks once more: compare the seat,
+   then press again. The next participant is then on top. The page shows the seat of the join
+   file that a laptop uses. To see whether it is really there, compare the ID beside the seat
+   with the first line of the participant's window.
+4. Keep the page in view. Those who need someone are at the top, with a red border. Everyone
+   else takes one line, and a click on the seat shows everything about that laptop. Among
+   the verified ones, laptops that were silent for a while come first.
+
+   The page reloads every five seconds. With a keyboard or a screen reader, press "Stop
+   reloading" first, because each reload starts at the top again. New alerts then appear only
+   in the terminal, until you load the page again.
 5. Turn the sound of this computer on. When a laptop starts to need someone, the terminal
    rings once and says the seat and why, such as "Seat 12 (laptop-...): Ambiguous execution,
    ollama". The name of the browser tab then starts with the number of such laptops. Try the
@@ -70,7 +76,10 @@ So you still need people in the room.
 
 ## What you see, and what to do
 
-- "Verified (reporting)": all is well.
+- Under "Verified", without a red sentence: all is well.
+- "No message yet": nobody has used the join file of this seat.
+- "No message yet since this program was started again": wait half a minute. Laptops that are
+  still there report within seconds.
 - "Verified (silent)": no message for 30 seconds. The laptop sleeps, has no network, or
   the program was stopped. Go and look. If all laptops turn silent at once, look at your own
   computer and the network first. Several computers together can also block it on purpose.

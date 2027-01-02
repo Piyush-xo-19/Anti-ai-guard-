@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M7.1 and M7.2 are implemented. The other chunks are not built yet.
+State: accepted 2027-01-01. M7.1 to M7.3 are implemented. The other chunks are not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -21,7 +21,7 @@ program changed after them, they would have to be run again.
 | --- | --- | --- | --- |
 | [M7.1](#m71-seats) Seats | One command for each participant. The organizers write down who has which ID and look it up when an alert comes | **Implemented.** One command makes the join files of a room. The page shows the seat | If a step fails, nothing stays behind, not even a new database. A seat is a number, so that no name gets in |
 | [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | **Implemented.** A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
-| [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
+| [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | **Implemented.** A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
 | [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
 | [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
 | [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
@@ -105,14 +105,18 @@ alert comes once for each tool, so messages do not pile up.
 
 | Group, from the top | Shown as |
 | --- | --- |
-| Needs someone | A whole section, as today: the reason, the history, the buttons |
-| Waits for verification | One line for each laptop: seat, result of the check, button |
-| Verified and reporting | One line: seat and since when |
-| Never heard from | The seats only, in one line |
+| Needs someone | A whole section: the reason, the buttons, the history. New alerts come first, then those under review, then someone who left with an open alert |
+| Not verified | One line for each laptop: seat, newest change, button. Those who can be verified now come first. Once that is decided, the line goes to the end, so the next one is on top |
+| Verified | One line: seat and since when. Laptops that were silent for a while come first |
+| No message yet | The seats only, in one line |
 
-- A link in each line opens the whole section of that laptop: `/?key=...&laptop=ID`.
+- A line also has the warnings of its laptop, and says if there was an alert before. The seat
+  is a link to everything about that laptop: `/?key=...&laptop=ID`.
+- **Stop reloading.** A reload every five seconds puts someone with a keyboard or a screen
+  reader back to the top. With this link the page stands still, also through a decision.
+  New alerts then show only in the terminal, so the page says in red that it stands still.
 - The page stays without scripts and loads nothing from elsewhere.
-- A test with 100 laptops, of which each has a long history, measures the answer.
+- A test with 100 laptops, each with 1,000 changes, measures the answer.
 
 ### M7.4: start with a double-click
 

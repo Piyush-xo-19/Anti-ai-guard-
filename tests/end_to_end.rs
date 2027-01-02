@@ -86,7 +86,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = event.page(&["<td>"]);
-    assert!(arrived.contains("<h2>Seat 12 <small>laptop-"));
+    assert!(arrived.contains("Seat 12 <small>laptop-"));
     let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
         for line in participant.seen.borrow().iter() {

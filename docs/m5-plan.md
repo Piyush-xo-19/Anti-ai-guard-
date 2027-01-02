@@ -111,6 +111,9 @@ must exist. The code is in `src/screen.rs`.
 | A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
+Since [M7.3](m7-plan.md#m73-a-page-for-a-full-room), only those who need someone are shown in
+full. Everyone else takes one line, with a link to the rest.
+
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
 at most 16 connections at once. A request has 5 seconds to arrive.
 The key changes each time the organizer command starts; anyone who can read this

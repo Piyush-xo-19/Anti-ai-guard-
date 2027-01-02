@@ -26,6 +26,13 @@ fn get_at(organizer: &mut Organizer, path: &str, now: u64) -> String {
     respond(organizer, &request, KEY, 8470, now)
 }
 
+/// Follows the link that starts with this name.
+fn follow(organizer: &mut Organizer, page: &str, name: &str) -> String {
+    let end = page.find(&format!("\">{name}")).expect(name);
+    let start = page[..end].rfind("<a href=\"").unwrap() + 9;
+    get(organizer, &page[start..end].replace("&amp;", "&"))
+}
+
 /// Presses a button and says yes on the page that asks.
 fn post(organizer: &mut Organizer, body: &str) -> String {
     press(organizer, &format!("{body}&sure=yes"))
@@ -155,10 +162,10 @@ fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
     ] {
         let page = get_at(&mut organizer, &format!("/?key={KEY}"), now);
         assert_eq!(news(&organizer, now, &mut told).unwrap().len(), lines);
-        assert!(
-            page.contains(attention) && page.contains("(silent)"),
-            "{page}"
-        );
+        assert!(page.contains(attention), "{page}");
+        // Nor does it look as if it were reporting.
+        let early = "No message yet since this program was started again.";
+        assert_eq!(page.contains(early), lines == 0, "{page}");
         assert_eq!(page.contains(silent), lines == 1, "{page}");
     }
 }
@@ -205,14 +212,20 @@ fn a_participant_is_found_by_their_seat() {
     organizer.seat("again", 7).unwrap();
     let front = "<h2>Seat 7 <small>example &lt;session&gt;</small></h2>";
     let page = get(&mut organizer, &format!("/?key={KEY}"));
-    let headings = [
-        front,
-        "<h2>Seat 7 <small>again</small></h2>",
-        "<h2>Seat 101 <small>back</small></h2>",
-        "<h2>without</h2>",
+    let names = [
+        "Seat 7 <small>example &lt;session&gt;</small>",
+        "Seat 7 <small>again</small>",
+        "Seat 101 <small>back</small>",
+        "without",
     ];
-    let places = headings.map(|heading| page.find(heading).expect(heading));
+    let places = names.map(|name| page.find(&format!("\">{name}</a>")).expect(name));
     assert!(places.is_sorted(), "{places:?}");
+    assert!(page.contains("<h2>No message yet: 4</h2>") && !page.contains("<section"));
+    // Each name leads to that participant alone, whatever letters it has.
+    let own = follow(&mut organizer, &page, names[0]);
+    assert!(own.contains(front) && !own.contains("again"), "{own}");
+    let nobody = get(&mut organizer, &format!("/?key={KEY}&laptop=nobody"));
+    assert!(nobody.starts_with("HTTP/1.1 404"), "{nobody}");
     // The question before a decision names the seat too.
     let grant = |session| format!("key={KEY}&seen=0&decision=GrantVerification&session={session}");
     let question = press(&mut organizer, &grant("example+%3Csession%3E"));
@@ -236,7 +249,9 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("Installed: codex-cli"));
     assert!(page.contains("value=\"GrantVerification\">Grant verification</button>"));
-    assert!(!page.contains("value=\"Reinstate\"") && !page.contains("Decided so far"));
+    assert!(!page.contains("value=\"Reinstate\""));
+    let name = "example &lt;session&gt;";
+    assert!(!follow(&mut organizer, &page, name).contains("Decided so far"));
     let decision =
         format!("key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification");
     // The first press only asks, and names the participant.
@@ -265,12 +280,162 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(sent.contains("&note=stale"), "{sent}");
     let page = get(&mut organizer, &format!("/?key={KEY}&note=stale"));
     assert!(page.contains("no longer fitted"));
-    // The decision that was made stays in view, with its time.
+    // The next reload is of the plain address, so the note goes away.
+    assert!(page.contains(&format!("content=\"5;url=/?key={KEY}\">")));
+    // The decision that was made can be read later, with its time.
+    let own = follow(&mut organizer, &page, name);
     let second = organizer.decisions(ID).unwrap()[0].at_ms / 1000 % 60;
     let made = format!(":{second:02} Grant verification. The table shows");
-    assert!(page.contains(&made), "{page}");
-    // The next reload is of the plain address, so the note goes away.
-    assert!(page.contains(&format!("content=\"5;url=?key={KEY}\">")));
+    assert!(own.contains(&made), "{own}");
+}
+
+/// In a full room, the page shows who needs someone, and not everything about everyone.
+#[test]
+fn whoever_is_fine_takes_one_line_below_those_who_need_someone() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    // By seat: waits for the participant, never heard from, verified, can be verified, flagged.
+    let mut laptops = ["one", "two", "three", "four", "five"].map(|id| {
+        organizer.enroll(id).unwrap();
+        let log = path.with_file_name(format!("{id}.db"));
+        (id, AuditedSession::create(&log, id).unwrap())
+    });
+    for (seat, (id, _)) in (1..).zip(&laptops) {
+        organizer.seat(id, seat).unwrap();
+    }
+    let passed = Signal::PreflightPassed {
+        installed: vec!["codex-cli".into()],
+    };
+    let found = Signal::AmbiguousExecution {
+        tool_id: "ollama".into(),
+        rule_id: "example.rule".into(),
+        instance: ProcessInstance {
+            boot_id: None,
+            pid: 7,
+            start_time: None,
+        },
+    };
+    let mut report = |organizer: &mut Organizer, place: usize, signal: Option<Signal>| {
+        let (id, laptop) = &mut laptops[place];
+        if let Some(signal) = signal {
+            laptop.observe(signal).unwrap();
+        }
+        let reply = organizer.receive(id, &message(laptop), NOW).unwrap();
+        receive(laptop, &reply).unwrap();
+    };
+    report(&mut organizer, 0, Some(Signal::MonitoringEnded));
+    report(&mut organizer, 3, Some(passed.clone()));
+    report(&mut organizer, 2, Some(passed));
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide("three", 1, grant, NOW).unwrap();
+    report(&mut organizer, 2, None);
+    report(&mut organizer, 2, None);
+    report(&mut organizer, 4, Some(found.clone()));
+
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    let order = [
+        "<section class=\"attention\"><h2>Seat 5 ",
+        "<h2>Not verified: 2</h2>",
+        "\">Seat 4 ",
+        "\">Seat 1 ",
+        "<h2>Verified: 1</h2>",
+        "\">Seat 3 ",
+        "<h2>No message yet: 1</h2>",
+        "\">Seat 2 ",
+    ];
+    let places = order.map(|text| page.find(text).expect(text));
+    assert!(places.is_sorted(), "{places:?} in {page}");
+    assert_eq!(page.matches("<section").count(), 1);
+    // The line has what somebody needs for the decision.
+    let line = &page[places[2]..places[3]];
+    assert!(line.contains("<td>Preflight passed</td><td>Installed: codex-cli</td>"));
+    assert!(line.contains("value=\"GrantVerification\""), "{line}");
+    let line = &page[places[3]..places[4]];
+    assert!(line.contains("<td>Monitoring ended</td>") && !line.contains("<button"));
+    // Everything else is on the page of that participant. Others still show in its title.
+    let own = follow(&mut organizer, &page, "Seat 3 ");
+    assert!(own.contains("<section><h2>Seat 3 ") && own.contains("Decided so far"));
+    assert!(own.contains("<title>(1) ") && !own.contains("Seat 4 "));
+    assert!(follow(&mut organizer, &own, "All participants").contains("Seat 4 "));
+
+    // Once it is decided, the next one is on top. An alert that is settled is still told.
+    organizer.decide("four", 1, grant, NOW).unwrap();
+    for decision in [OrganizerDecision::OpenReview, OrganizerDecision::Reinstate] {
+        let seen = organizer.sessions(NOW).unwrap()[4].stored;
+        organizer.decide("five", seen, decision, NOW).unwrap();
+        report(&mut organizer, 4, None);
+        report(&mut organizer, 4, None);
+    }
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    report(&mut organizer, 4, Some(passed));
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    let places = ["Seat 5 ", "Seat 1 ", "Seat 4 "].map(|seat| page.find(seat).unwrap());
+    assert!(places.is_sorted(), "{places:?} in {page}");
+    assert!(page[places[0]..places[1]].contains("There was an alert before."));
+    assert!(page[places[2]..].contains("Sent until the laptop takes it: Grant verification."));
+    assert_eq!(page.matches("There was an alert before.").count(), 1);
+
+    // Someone who left with an open alert does not hide the one where a tool runs now.
+    report(&mut organizer, 0, Some(found.clone()));
+    report(&mut organizer, 0, Some(Signal::ParticipantStopped));
+    report(&mut organizer, 4, Some(found.clone()));
+    let in_order = |organizer: &mut Organizer| {
+        let page = get(organizer, &format!("/?key={KEY}"));
+        let places = ["<h2>Seat 5 ", "<h2>Seat 1 "].map(|seat| page.find(seat).expect(seat));
+        assert!(places.is_sorted(), "{page}");
+    };
+    in_order(&mut organizer);
+    // Nor does someone who is under review already.
+    report(&mut organizer, 0, Some(found));
+    let seen = organizer.sessions(NOW).unwrap()[0].stored;
+    organizer
+        .decide("one", seen, OrganizerDecision::OpenReview, NOW)
+        .unwrap();
+    report(&mut organizer, 0, None);
+    report(&mut organizer, 0, None);
+    in_order(&mut organizer);
+}
+
+/// A reload puts someone with a keyboard or a screen reader back to the top of the page.
+#[test]
+fn the_page_can_stand_still() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    laptop.observe(passed).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("http-equiv") && !page.contains("name=\"still\""));
+    let page = follow(&mut organizer, &page, "Stop reloading");
+    assert!(page.contains("does not reload by itself"));
+    let own = follow(&mut organizer, &page, "example &lt;session&gt;");
+    let all = follow(&mut organizer, &own, "All participants");
+    // It stays so on every way through the screen.
+    for page in [&page, &own, &all] {
+        assert!(!page.contains("http-equiv"), "{page}");
+        assert!(page.contains("name=\"still\" value=\"yes\""), "{page}");
+    }
+    let body = format!(
+        "key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification&still=yes"
+    );
+    let asked = press(&mut organizer, &body);
+    assert!(asked.contains("name=\"still\" value=\"yes\""));
+    let back = format!("<a href=\"/?key={KEY}&amp;still=yes\">Back");
+    assert!(asked.contains(&back), "{asked}");
+    for note in ["", "&note=stale"] {
+        let sent = post(&mut organizer, &body);
+        let next = format!("Location: /?key={KEY}&still=yes{note}\r\n");
+        assert!(sent.contains(&next), "{sent}");
+        // Once the laptop has taken the decision, the same button no longer fits.
+        exchange(&mut organizer, &mut laptop);
+        exchange(&mut organizer, &mut laptop);
+    }
+    // The page of one participant reloads as that page.
+    let own = follow(&mut organizer, &own, "Reload every 5 seconds");
+    let same = format!("content=\"5;url=/?key={KEY}&amp;laptop=example%20%3csession%3e\">");
+    assert!(own.contains(&same), "{own}");
 }
 
 #[test]
@@ -371,12 +536,20 @@ fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
     assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;") && !page.contains("<script"));
     assert!(page.contains("value=\"OpenReview\">Open a review</button>"));
     // A hand-written message cannot add markup either.
-    let message = json!({"version": 1, "session_id": "quiet", "catalog_version": "<b>",
+    let written = json!({"version": 1, "session_id": "quiet", "catalog_version": "<b>",
         "revision": 0, "log_failed": false, "status": "NotVerified", "changes": []});
     organizer
-        .receive("quiet", &message.to_string(), NOW)
+        .receive("quiet", &written.to_string(), NOW)
         .unwrap();
     assert!(!get(&mut organizer, &format!("/?key={KEY}")).contains("<b>"));
+    let mut quiet = AuditedSession::create(&path.with_file_name("quiet.db"), "quiet").unwrap();
+    let installed = vec!["<i>".into()];
+    quiet
+        .observe(Signal::PreflightPassed { installed })
+        .unwrap();
+    organizer.receive("quiet", &message(&quiet), NOW).unwrap();
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    assert!(page.contains("<td>Installed: &lt;i&gt;</td>"), "{page}");
 }
 
 #[test]
@@ -441,17 +614,27 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
 fn a_laptop_that_was_away_says_so_and_comes_before_the_others() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
-    organizer.enroll("other").unwrap();
-    organizer.enroll(ID).unwrap();
-    let mut laptop = AuditedSession::create(&path, ID).unwrap();
-    let passed = Signal::PreflightPassed { installed: vec![] };
-    laptop.observe(passed).unwrap();
     let start = NOW - 345_000;
-    exchange_at(&mut organizer, &mut laptop, start);
-    let grant = OrganizerDecision::GrantVerification;
-    organizer.decide(ID, 1, grant, start).unwrap();
-    exchange_at(&mut organizer, &mut laptop, start);
-    exchange_at(&mut organizer, &mut laptop, start);
+    // Without the silence, the first one would come first.
+    let verified = |organizer: &mut Organizer, id, now| {
+        organizer.enroll(id).unwrap();
+        let log = path.with_file_name(format!("{}.db", organizer.sessions(now).unwrap().len()));
+        let mut laptop = AuditedSession::create(&log, id).unwrap();
+        let passed = Signal::PreflightPassed { installed: vec![] };
+        laptop.observe(passed).unwrap();
+        let mut send = |organizer: &mut Organizer| {
+            let reply = organizer.receive(id, &message(&laptop), now).unwrap();
+            receive(&mut laptop, &reply).unwrap();
+        };
+        send(organizer);
+        let grant = OrganizerDecision::GrantVerification;
+        organizer.decide(id, 1, grant, now).unwrap();
+        send(organizer);
+        send(organizer);
+        laptop
+    };
+    verified(&mut organizer, "other", NOW);
+    let mut laptop = verified(&mut organizer, ID, start);
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("Needing attention: 1") && !page.contains("was silent"));
     for (back, silence) in [(start + 45_000, "45 seconds"), (NOW, "5 minutes")] {
