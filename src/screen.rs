@@ -365,18 +365,17 @@ fn reasons(organizer: &Organizer, now_ms: u64) -> Result<Vec<String>, OrganizerE
     for session in organizer.sessions(now_ms)? {
         let mut why = Vec::new();
         if is_flagged(&session) || session.unanswered {
-            let newest = organizer.newest_changes(&session.id, 1)?;
-            why.push(match newest.iter().find(|change| change.alert) {
-                Some(alert) => {
-                    let tool = alert.tool_id.as_deref().unwrap_or_default();
-                    // A laptop can claim any text, and a terminal obeys control characters.
-                    let tool = tool.chars().filter(char::is_ascii_graphic).take(60);
-                    let what = words(&alert.cause) + ", " + &tool.collect::<String>();
-                    what.trim_end_matches(", ").to_owned()
-                }
+            for (cause, tool) in organizer.open_alerts(&session.id)? {
+                let tool = tool.unwrap_or_default();
+                // A laptop can claim any text, and a terminal obeys control characters.
+                let tool = tool.chars().filter(char::is_ascii_graphic).take(60);
+                let what = words(&cause) + ", " + &tool.collect::<String>();
+                why.push(what.trim_end_matches(", ").to_owned());
+            }
+            if why.is_empty() {
                 // The change behind the status is still on its way, or it was not saved.
-                None => status_words(&session),
-            });
+                why.push(status_words(&session));
+            }
         }
         why.extend(troubles(&session).map(str::to_owned));
         let place = match session.seat {
