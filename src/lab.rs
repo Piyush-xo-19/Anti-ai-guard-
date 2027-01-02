@@ -237,11 +237,12 @@ fn contains_text(value: &serde_json::Value, private: &str) -> bool {
 }
 fn verify_entry(row: &serde_json::Value) {
     let path = root(row).join(row["entrypoint"].as_str().unwrap());
-    let mut image = crate::inventory::open_image(&path).expect("guarded launcher unavailable");
-    let size = image.file.metadata().unwrap().len();
+    let (mut file, _guards) =
+        crate::inventory::open_image(&path).expect("guarded launcher unavailable");
+    let size = file.metadata().unwrap().len();
     assert!(size <= 512 * 1024 * 1024);
     let mut bytes = Vec::new();
-    image.file.read_to_end(&mut bytes).unwrap();
+    file.read_to_end(&mut bytes).unwrap();
     assert_eq!(hex(digest(&SHA256, &bytes).as_ref()), row["entry_sha256"]);
 }
 fn isolated(command: &mut Command) {

@@ -57,10 +57,10 @@ pub(super) fn valid_root(path: &Path) -> bool {
     path.is_absolute()
 }
 
-pub(super) struct WindowsFs;
+pub(super) struct NativeFs;
 
 #[cfg(not(windows))]
-impl InventoryFs for WindowsFs {
+impl InventoryFs for NativeFs {
     fn open_root(&mut self, _: &Path) -> Result<Box<dyn RootReader>, GapReason> {
         Err(GapReason::Unsupported)
     }
@@ -145,17 +145,15 @@ pub(super) mod native {
         Ok(Some(file))
     }
 
-    pub(crate) struct GuardedImage {
-        pub file: File,
-        _guards: Vec<File>,
-    }
-    pub(crate) fn open_image(path: &Path) -> Result<GuardedImage, GapReason> {
+    /// Opens a program's file, and the folders above it. Nobody can replace it while these
+    /// are open.
+    pub(crate) fn open_image(path: &Path) -> Result<(File, Vec<File>), GapReason> {
         if !valid_root(path) {
             return Err(GapReason::InvalidScope);
         }
-        let _guards = guard(path.parent().ok_or(GapReason::InvalidScope)?)?;
+        let guards = guard(path.parent().ok_or(GapReason::InvalidScope)?)?;
         let file = open_with_execute(path, false, true, true)?.ok_or(GapReason::MissingRoot)?;
-        Ok(GuardedImage { file, _guards })
+        Ok((file, guards))
     }
     /// Opens a folder of a fixed local drive and every folder above it, from the drive
     /// down. None of them can be replaced while these handles are held.
@@ -178,7 +176,7 @@ pub(super) mod native {
         }
         Ok(guards)
     }
-    impl InventoryFs for WindowsFs {
+    impl InventoryFs for NativeFs {
         fn open_root(&mut self, path: &Path) -> Result<Box<dyn RootReader>, GapReason> {
             if !valid_root(path) {
                 return Err(GapReason::InvalidScope);

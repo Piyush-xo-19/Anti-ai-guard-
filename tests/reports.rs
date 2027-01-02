@@ -353,7 +353,7 @@ fn reported_boot_availability_agrees_with_normalized_identity() {
 #[test]
 fn public_artifact_references_are_allowlisted_not_arbitrary_upstream_strings() {
     let catalog: serde_json::Value =
-        serde_json::from_str(include_str!("../catalog/windows-artifacts.json")).unwrap();
+        serde_json::from_str(include_str!("../catalog/artifacts.json")).unwrap();
     let pin = &catalog["artifacts"][0];
     let mut result = published_synthetic::fixture();
     let identity = &mut result.diagnostic.snapshot.observations[1].identity;

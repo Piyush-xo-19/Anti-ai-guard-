@@ -1,6 +1,6 @@
 //! Bounded native selectors for the programs of every account, with a reviewed artifact
-//! identity pilot for Windows. Never reads command lines, environment, memory, modules or
-//! terminal contents; never controls processes.
+//! identity pilot. Never reads command lines, environment, memory, modules or terminal
+//! contents; never controls processes.
 #[cfg(any(target_os = "linux", all(windows, test)))]
 #[cfg_attr(windows, allow(dead_code))]
 mod linux;
@@ -100,15 +100,14 @@ struct Context {
     checkpoint: u64,
     boot_id: Option<String>,
 }
-// Artifact enrichment is currently implemented only by the Windows adapter.
-#[cfg_attr(not(windows), allow(dead_code))]
-struct EnrichmentBudget<'a> {
-    cancelled: &'a AtomicBool,
-    deadline: Instant,
-    selected_tool_id: &'static str,
-    expected_basename: &'a OsStr,
-    checkpoint: u64,
-    remaining_artifact_bytes: &'a mut u64,
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub(crate) struct EnrichmentBudget<'a> {
+    pub cancelled: &'a AtomicBool,
+    pub deadline: Instant,
+    pub selected_tool_id: &'static str,
+    pub expected_basename: &'a OsStr,
+    pub checkpoint: u64,
+    pub remaining_artifact_bytes: &'a mut u64,
 }
 impl EnrichmentBudget<'_> {
     // A reused PID can point to a different executable by the time it is
@@ -257,10 +256,10 @@ pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
 }
 /// Answers from `seen`, or asks `read` and remembers what it recognized. Everything else,
 /// such as a file that could not be read, is asked again at the next scan.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn remembered<T: Clone>(
-    seen: &Mutex<BTreeMap<(u32, u64), T>>,
-    process: (u32, u64),
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn remembered<K: Ord, T: Clone>(
+    seen: &Mutex<BTreeMap<K, T>>,
+    process: K,
     read: impl FnOnce() -> Result<Option<T>, GapReason>,
 ) -> Result<Option<T>, GapReason> {
     let known = seen

@@ -408,12 +408,12 @@ fn copy(padded: bool, tool: &str, name: &str) -> (PathBuf, PathBuf) {
     fs::copy(std::env::current_exe().unwrap(), &binary).unwrap();
     if padded {
         let catalog: serde_json::Value =
-            serde_json::from_str(include_str!("../catalog/windows-artifacts.json")).unwrap();
+            serde_json::from_str(include_str!("../catalog/artifacts.json")).unwrap();
         let length = catalog["artifacts"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|p| p["tool_id"] == tool)
+            .find(|p| p["tool_id"] == tool && p["os"] == "windows")
             .unwrap()["bytes"]
             .as_u64()
             .unwrap();

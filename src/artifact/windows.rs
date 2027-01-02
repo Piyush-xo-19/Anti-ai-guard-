@@ -1,14 +1,7 @@
-//! Native read-only SHA-256 and a positive/negative image-file binding check.
-use crate::{catalog, inventory, model::*};
-use ring::digest::{Context, SHA256};
-use std::{
-    ffi::c_void,
-    io::Read,
-    os::windows::io::AsRawHandle,
-    path::Path,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
-};
+//! A positive/negative check that a program runs the very file that was read.
+use super::matching;
+use crate::{catalog, inventory, model::*, processes::EnrichmentBudget};
+use std::{ffi::c_void, fs::File, os::windows::io::AsRawHandle, path::Path};
 type Handle = *mut c_void;
 type Query = unsafe extern "system" fn(Handle, u32, *mut c_void, u32, *mut u32) -> i32;
 #[link(name = "kernel32")]
@@ -17,11 +10,6 @@ unsafe extern "system" {
     fn GetProcAddress(module: Handle, name: *const u8) -> *mut c_void;
     fn GetCurrentProcess() -> Handle;
     fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
-}
-/// A finished fingerprint as the catalog writes it.
-fn hex(hash: Context) -> String {
-    let digest = hash.finish();
-    digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 fn query() -> Result<Query, GapReason> {
     let name: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
@@ -36,8 +24,8 @@ fn query() -> Result<Query, GapReason> {
     }
     Ok(unsafe { std::mem::transmute::<*mut c_void, Query>(address) })
 }
-fn mapped(query: Query, process: Handle, file: Handle) -> Result<bool, GapReason> {
-    let mut file = file;
+fn mapped(process: Handle, mut file: Handle) -> Result<bool, GapReason> {
+    let query = query()?;
     let mut returned = 0;
     // Class 44 is a native compatibility capability, not a documented Win32
     // identity guarantee. It consumes the opened file handle as input. Only
@@ -58,187 +46,31 @@ fn mapped(query: Query, process: Handle, file: Handle) -> Result<bool, GapReason
         _ => Err(GapReason::ArtifactIdentityUnavailable),
     }
 }
-/// Locked install locations such as the WindowsApps folder deny this token. Treat
-/// that like an unpinned artifact: the process stays a review candidate and the
-/// snapshot's coverage is unaffected. Every other failure stays a gap.
-fn unless_denied<T>(opened: Result<T, GapReason>) -> Result<Option<T>, GapReason> {
-    match opened {
-        Ok(value) => Ok(Some(value)),
-        Err(GapReason::AccessDenied) => Ok(None),
-        Err(reason) => Err(reason),
-    }
-}
+/// Which version of the catalog a program is. `path` is where Windows says that its file is.
 pub(crate) fn inspect(
     process: Handle,
     path: &Path,
-    selected_tool_id: &str,
-    cancelled: &AtomicBool,
-    deadline: Instant,
-    remaining: &mut u64,
+    budget: &mut EnrichmentBudget<'_>,
 ) -> Result<Option<IdentityAssessment>, GapReason> {
-    let stop = || {
-        if cancelled.load(Ordering::Relaxed) {
-            Err(GapReason::Cancelled)
-        } else if Instant::now() >= deadline {
-            Err(GapReason::BudgetExceeded)
-        } else {
-            Ok(())
-        }
-    };
-    stop()?;
-    let catalog = catalog::get()?;
-    let eligible = |pin: &&catalog::Pin| catalog::selector_matches(selected_tool_id, &pin.tool_id);
-    if !catalog.artifacts.iter().filter(eligible).any(|_| true) {
-        return Ok(None);
-    }
-    if !cfg!(target_arch = "x86_64") {
-        return Ok(None);
-    }
-    let Some(mut image) = unless_denied(inventory::open_image(path))? else {
-        return Ok(None);
-    };
-    let bytes = image
-        .file
-        .metadata()
-        .map_err(|_| GapReason::CollectorFailed)?
-        .len();
-    // Avoid reading any content when no reviewed pin has this exact size.
-    if !catalog
-        .artifacts
-        .iter()
-        .filter(eligible)
-        .any(|p| p.bytes == bytes)
-    {
-        return Ok(None);
-    }
-    if bytes > *remaining {
-        return Err(GapReason::BudgetExceeded);
-    }
-    let query = query()?;
-    let file = image.file.as_raw_handle();
     // A native class that succeeds for both target and this unrelated scanner
     // is not an identity test. Require the negative control as well as positive.
-    if !mapped(query, process, file)? || mapped(query, unsafe { GetCurrentProcess() }, file)? {
-        return Err(GapReason::ArtifactIdentityUnavailable);
-    }
-    let mut hash = Context::new(&SHA256);
-    let mut buffer = [0u8; 65536];
-    let mut read = 0u64;
-    loop {
-        stop()?;
-        let length = image
-            .file
-            .read(&mut buffer)
-            .map_err(|_| GapReason::CollectorFailed)?;
-        if length == 0 {
-            break;
-        }
-        *remaining = remaining
-            .checked_sub(length as u64)
-            .ok_or(GapReason::BudgetExceeded)?;
-        read = read
-            .checked_add(length as u64)
-            .ok_or(GapReason::BudgetExceeded)?;
-        if read > bytes {
-            return Err(GapReason::InvalidMetadata);
-        }
-        hash.update(&buffer[..length]);
-    }
-    stop()?;
-    if read != bytes
-        || !mapped(query, process, file)?
-        || unsafe { WaitForSingleObject(process, 0) } != 258
-    {
-        return Err(GapReason::ProcessIdentityChanged);
-    }
-    let digest = hex(hash);
-    Ok(catalog
-        .artifacts
-        .iter()
-        .filter(eligible)
-        .find(|p| p.bytes == bytes && p.sha256 == digest)
-        .map(|p| catalog::assessment(p, catalog)))
+    let runs = |file: &File| {
+        let file = file.as_raw_handle();
+        // SAFETY: the caller keeps the process open.
+        let (own, state) = unsafe { (GetCurrentProcess(), WaitForSingleObject(process, 0)) };
+        const STILL_RUNS: u32 = 258;
+        Ok(mapped(process, file)? && !mapped(own, file)? && state == STILL_RUNS)
+    };
+    matching(
+        catalog::get()?,
+        budget,
+        || inventory::open_image(path),
+        runs,
+    )
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn cancellation_and_expired_deadline_precede_any_artifact_io() {
-        let mut remaining = 1024;
-        let path = Path::new("not-an-approved-or-existing-path");
-        assert_eq!(
-            inspect(
-                std::ptr::null_mut(),
-                path,
-                "codex-cli",
-                &AtomicBool::new(true),
-                Instant::now() + std::time::Duration::from_secs(1),
-                &mut remaining
-            )
-            .unwrap_err(),
-            GapReason::Cancelled
-        );
-        assert_eq!(
-            inspect(
-                std::ptr::null_mut(),
-                path,
-                "codex-cli",
-                &AtomicBool::new(false),
-                Instant::now(),
-                &mut remaining
-            )
-            .unwrap_err(),
-            GapReason::BudgetExceeded
-        );
-        assert_eq!(remaining, 1024);
-    }
-    #[test]
-    fn a_denied_image_location_is_an_unconfirmed_candidate_not_a_gap() {
-        assert_eq!(unless_denied::<()>(Err(GapReason::AccessDenied)), Ok(None));
-        assert_eq!(unless_denied(Ok(7)), Ok(Some(7)));
-        for reason in [
-            GapReason::SharingConflict,
-            GapReason::ScopeBoundary,
-            GapReason::MissingRoot,
-            GapReason::CollectorFailed,
-        ] {
-            assert_eq!(unless_denied::<()>(Err(reason)), Err(reason));
-        }
-    }
-    #[test]
-    fn an_unpinned_selector_never_opens_its_image_path() {
-        let mut remaining = 1024;
-        assert!(inspect(
-            std::ptr::null_mut(),
-            Path::new("not-an-approved-or-existing-path"),
-            "fixture-unpinned-tool",
-            &AtomicBool::new(false),
-            Instant::now() + std::time::Duration::from_secs(1),
-            &mut remaining
-        )
-        .unwrap()
-        .is_none());
-        assert_eq!(remaining, 1024);
-    }
-    #[test]
-    fn a_fingerprint_matches_the_standard_vectors_in_any_pieces() {
-        for (input, expected) in [
-            (
-                b"".as_slice(),
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            ),
-            (
-                b"abc".as_slice(),
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            ),
-        ] {
-            let mut hash = Context::new(&SHA256);
-            for byte in input {
-                hash.update(&[*byte]);
-            }
-            assert_eq!(hex(hash), expected);
-        }
-    }
     #[test]
     fn native_binding_rejects_an_identical_file_copy() {
         use std::os::windows::fs::OpenOptionsExt;
@@ -256,20 +88,19 @@ mod tests {
         };
         let original = open(&current);
         let duplicate = open(&copy);
-        let q = query().unwrap();
         let process = unsafe { GetCurrentProcess() };
-        assert!(mapped(q, process, original.as_raw_handle()).unwrap());
-        assert!(!mapped(q, process, duplicate.as_raw_handle()).unwrap());
+        assert!(mapped(process, original.as_raw_handle()).unwrap());
+        assert!(!mapped(process, duplicate.as_raw_handle()).unwrap());
         drop(duplicate);
         std::fs::remove_file(copy).unwrap();
     }
 }
 
-#[cfg(windows)]
 #[test]
 #[ignore = "explicit opt-in pinned official Windows artifact lab; never a default fixture"]
 fn pinned_native_lab() {
-    use std::os::windows::ffi::OsStrExt;
+    use ring::digest::{Context, SHA256};
+    use std::{io::Read, os::windows::ffi::OsStrExt, sync::atomic::AtomicBool};
     assert_eq!(
         std::env::var("GUARD_PINNED_LAB_CONSENT").as_deref(),
         Ok("yes"),
@@ -287,20 +118,20 @@ fn pinned_native_lab() {
         .expect("unknown lab rule; refusing launch");
     let mut artifact = inventory::open_image(&path).expect("guarded lab artifact unavailable");
     assert_eq!(
-        artifact.file.metadata().unwrap().len(),
+        artifact.0.metadata().unwrap().len(),
         pin.bytes,
         "lab artifact size mismatch"
     );
     let mut hash = Context::new(&SHA256);
     let mut buffer = [0; 65536];
     loop {
-        let n = artifact.file.read(&mut buffer).unwrap();
+        let n = artifact.0.read(&mut buffer).unwrap();
         if n == 0 {
             break;
         }
         hash.update(&buffer[..n]);
     }
-    let digest = hex(hash);
+    let digest = super::hex(hash);
     assert!(
         digest == pin.sha256,
         "lab artifact digest mismatch; refusing launch"

@@ -149,6 +149,40 @@ fn programs_of_another_account_and_in_a_container_are_found() {
     }
 }
 
+/// To tell its version, the file of a tool is read, but at most 1 GiB in one scan.
+#[test]
+fn a_tool_is_also_found_if_its_file_is_too_much_to_read() {
+    let Some(folder) = Folder::new(&["codex"]) else {
+        return;
+    };
+    // As large as the known version, but another program.
+    let catalog: Value = serde_json::from_str(include_str!("../catalog/artifacts.json")).unwrap();
+    let mut pins = catalog["artifacts"].as_array().unwrap().iter();
+    let pin = pins.find(|pin| pin["os"] == "linux" && pin["tool_id"] == "codex-cli");
+    let size = pin.unwrap()["bytes"].as_u64().unwrap();
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(folder.path.join("codex"));
+    file.unwrap().set_len(size).unwrap();
+    for (programs, state, gaps) in [
+        (1, "Inspected", json!([])),
+        (4, "Partial", json!(["BudgetExceeded"])),
+    ] {
+        let _running: Vec<_> = (0..programs).map(|_| folder.start("./codex")).collect();
+        let report = folder.report("sudo", "processes");
+        let collector = &report["collectors"][0];
+        assert_eq!(collector["state"], state, "{report}");
+        assert_eq!(collector["gaps"], gaps, "{report}");
+        let findings = report["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), programs, "{report}");
+        for finding in findings {
+            assert_eq!(finding["tool_id"], "codex-cli");
+            assert_eq!(finding["action"], "RequestReview");
+            assert_eq!(finding.get("artifact_rule_id"), None);
+        }
+    }
+}
+
 #[test]
 fn where_programs_are_hidden_it_does_not_say_that_it_saw_all() {
     let Some(folder) = Folder::new(&[]) else {
@@ -370,6 +404,13 @@ fn one_command_in_a_terminal_asks_and_then_monitors_until_the_terminal_closes() 
     let Some(tools) = Folder::new(&["ollama"]) else {
         return;
     };
+    // `sudo` has a PATH of its own, but this one counts.
+    fs::write(tools.path.join("codex"), "").unwrap();
+    let folders = format!(
+        "{}:{}",
+        tools.path.display(),
+        std::env::var("PATH").unwrap()
+    );
     let event = Event::new();
     let file = PathBuf::from(event.file(JOIN_FILE));
     let folder = file.parent().unwrap();
@@ -403,6 +444,7 @@ fn one_command_in_a_terminal_asks_and_then_monitors_until_the_terminal_closes() 
     let open = || {
         let mut terminal = Command::new("script");
         let terminal = terminal.args(["-qfc", command, "/dev/null"]);
+        let terminal = terminal.env("PATH", &folders);
         let terminal = terminal.current_dir(folder).stdin(Stdio::piped());
         let mut terminal = Running::spawn(terminal, 0);
         let mut keys = terminal.child.stdin.take().unwrap();
@@ -413,7 +455,7 @@ fn one_command_in_a_terminal_asks_and_then_monitors_until_the_terminal_closes() 
         (terminal, keys)
     };
     let (terminal, _keys) = open();
-    event.page(&["Seat 12 ", "Preflight passed"]);
+    event.page(&["Seat 12 ", "Preflight passed", "Installed: ", "codex-cli"]);
     // Someone closes the terminal. The program still tells the organizers, and ends by itself.
     drop(terminal);
     event.page(&["Participant stopped"]);
@@ -496,9 +538,11 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
 
     // The session has both of them in it, and its own two files.
     let join = format!(
-        "{watched} ./guard join --consent --duration-secs 2 --file '{}' --log '{}'",
+        "{watched} ./guard join --consent --duration-secs 2 --file '{}' --log '{}' \
+            --bin-root '{}'",
         file.display(),
-        log.display()
+        log.display(),
+        folder.path.display()
     );
     let output = folder.shell(&join).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
@@ -506,7 +550,9 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
     event.page(&["claude-code", "Monitoring ended"]);
     let mut opened = opened();
     opened.retain(|path| !log.starts_with(path) && !path.starts_with(log.to_str().unwrap()));
-    assert!(opened.remove(file.to_str().unwrap()), "{opened:?}");
+    for named in [&file, &folder.path] {
+        assert!(opened.remove(named.to_str().unwrap()), "{opened:?}");
+    }
     opened.append(&mut before);
     assert_eq!(opened, listed);
 

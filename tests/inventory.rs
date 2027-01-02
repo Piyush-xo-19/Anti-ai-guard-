@@ -100,7 +100,7 @@ fn inventory_reads_exact_package_metadata_and_preserves_generation() {
     ] {
         fixture.write(relative, format!("{{\"name\":\"{package}\",\"version\":\"1.2.3\",\"scripts\":{{\"postinstall\":\"must-not-run\"}}}}").as_bytes());
     }
-    let result = fixture.collect(RootKind::WindowsNpmPrefix);
+    let result = fixture.collect(RootKind::NpmPrefix);
     assert_eq!(result.execution, ScanExecution::Finished);
     assert_eq!(result.findings.len(), 4);
     let ids: Vec<_> = result
@@ -129,7 +129,7 @@ fn no_recursive_discovery_or_tool_execution_occurs() {
     fixture.write("nested/claude.exe", b"not-an-executable");
     fixture.write("personal.txt", b"claude codex opencode fake-private-token");
     fixture.write("node_modules/unrelated/package.json", b"malformed-not-json");
-    let result = fixture.collect(RootKind::WindowsNpmPrefix);
+    let result = fixture.collect(RootKind::NpmPrefix);
     assert_eq!(result.findings.len(), 1);
     assert_eq!(result.findings[0].selector, "codex.cmd");
     assert_eq!(result.bytes_read, 0);
@@ -197,7 +197,7 @@ fn invalid_or_oversized_manifests_report_partial_without_echoing_contents() {
         "node_modules/@anthropic-ai/claude-code/package.json",
         &vec![b'x'; 65537],
     );
-    let result = fixture.collect(RootKind::WindowsNpmPrefix);
+    let result = fixture.collect(RootKind::NpmPrefix);
     assert!(result.findings.is_empty());
     assert!(result.coverage[0]
         .gaps
@@ -288,7 +288,7 @@ fn junction_roots_and_intermediate_package_junctions_are_never_followed() {
     assert!(result.findings.is_empty());
     assert_eq!(result.coverage[0].gaps, vec![GapReason::ScopeBoundary]);
     junction(&fixture.path.join("node_modules"), &outside.path);
-    let result = fixture.collect(RootKind::WindowsNpmPrefix);
+    let result = fixture.collect(RootKind::NpmPrefix);
     assert!(result.findings.is_empty());
     assert!(result.coverage[0].gaps.contains(&GapReason::ScopeBoundary));
     // Remove test junction entries explicitly before RAII fixture cleanup.

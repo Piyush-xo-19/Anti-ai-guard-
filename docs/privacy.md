@@ -62,9 +62,9 @@ All of this happens on Windows and on Linux.
 - The same test compares the source with the lists below, so that a new function of the
   system is noticed and reviewed. It also fails if a file of the source other than
   `start.rs` can start a program. What that one starts is described below.
-- `tests/end_to_end.rs` runs the whole product, finds an installed tool (on Windows) and a
-  running program in folders with a marked name, the program also with a marked option, and
-  then searches everything that was stored and shown for the marks, the user name and the
+- `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
+  program in folders with a marked name, the program also with a marked option, and then
+  searches everything that was stored and shown for the marks, the user name and the
   computer name. It also checks that the program that was found still runs, and that
   nothing goes on listening.
 - On Linux, `tests/linux.rs` watches the program with `strace`, and compares the files that
@@ -100,20 +100,25 @@ because Windows gives administrator rights only to a new start.
 
 Before the yes, it reads only the names of the files in its own folder. After it, it opens
 the join file there, writes the session log beside it, and opens the files of this list. N
-is the number of a running program. Installed AI tools and the files of programs
-[follow](m8-plan.md#m84-installed-tools-and-exact-versions).
+is the number of a running program.
 
 | File | Why |
 | --- | --- |
 | `/proc/self/exe` | Where its own folder is |
 | `/dev/urandom` | The library for the log asks for a random number |
 | `/proc` | Which programs run |
-| `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. The file itself is not opened. Everything about other programs is dropped at once |
+| `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. Everything about other programs is dropped at once. Of a program with the name of Codex, Claude Code or OpenCode also the program file itself, to tell a known version from another program with that name |
 | `/proc/N/stat` | Of a program with the name of a known AI tool: when it started. Of the first program of the computer: whether Linux hides the programs of other accounts |
 | `/proc/self/ns/pid`, `/proc/sys/kernel/osrelease` | Whether it runs in a container or in WSL, where it cannot see every program |
 | `/proc/sys/kernel/random/boot_id` | Linux' own number for its last start |
 | `/etc/os-release` | The version of Ubuntu |
 | `/proc/self/maps` | The C library looks where the program's own memory is |
+
+To list installed AI tools, it looks into the folders in which the terminal looks for
+programs (PATH), and into those that you name with `--bin-root` or `--npm-prefix`: whether
+Codex, Claude Code or OpenCode is there, and the name and version in its package
+description. It does not follow links, and it does not look at other files. This is
+information, not an alert.
 
 It also listens to the messages that the kernel sends about all programs. It uses the
 number of a program, the time, whether it started or ended, and a new name that it gave
@@ -129,4 +134,5 @@ it starts no program.
 | --- | --- |
 | The messages of the kernel, and when they came | `socket`, `setsockopt`, `bind`, `clock_gettime` |
 | Whether it has administrator rights | `geteuid` |
+| Opening those folders without following a link (`openat2`) | `syscall` |
 | Ctrl+C, a request to end, and a terminal that was closed | `sigaction`, `sigemptyset` |

@@ -1,0 +1,110 @@
+{
+  "schema_version": 2,
+  "catalog_version": "artifact-pins-2027-01-02-v4",
+  "artifacts": [
+    {
+      "tool_id": "codex-cli",
+      "tool_version": "0.166.0",
+      "rule_id": "codex-win-x64-0.166.0-sha256-v1",
+      "rule_version": "1",
+      "os": "windows",
+      "architecture": "x64",
+      "bytes": 371735856,
+      "sha256": "9d563ee4e0441ff9d59d612013e0460ddf8e5709735c2d9f6b98b7ef8ca4eb42",
+      "acquisition_url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-x86_64-pc-windows-msvc.exe",
+      "release_url": "https://github.com/openai/codex/releases/tag/rust-v0.166.0",
+      "approval": "session-evidence"
+    },
+    {
+      "tool_id": "claude-code",
+      "tool_version": "2.1.316",
+      "rule_id": "claude-win-x64-2.1.316-sha256-v1",
+      "rule_version": "1",
+      "os": "windows",
+      "architecture": "x64",
+      "bytes": 335469216,
+      "sha256": "e896a9d8da519353a49bf69ca4a695ba7e09067752687c675b3969041e632d52",
+      "acquisition_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/win32-x64/claude.exe",
+      "release_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/manifest.json",
+      "approval": "session-evidence"
+    },
+    {
+      "tool_id": "opencode-v1",
+      "tool_version": "1.19.5",
+      "rule_id": "opencode-v1-win-x64-1.19.5-sha256-v1",
+      "rule_version": "1",
+      "os": "windows",
+      "architecture": "x64",
+      "bytes": 211564424,
+      "sha256": "d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa",
+      "acquisition_url": "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-windows-x64.zip",
+      "release_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5",
+      "approval": "session-evidence"
+    },
+    {
+      "tool_id": "opencode-v2",
+      "tool_version": "2.2.5",
+      "rule_id": "opencode-v2-win-x64-2.2.5-sha256-v1",
+      "rule_version": "1",
+      "os": "windows",
+      "architecture": "x64",
+      "bytes": 259169160,
+      "sha256": "0c346fdaf519d2f23a31d3b6cb9d65e369a72d77cac6f027b5e0a06376ec3a43",
+      "acquisition_url": "https://opencode.ai/files/bin/2.2.5/opencode-windows-x64.zip",
+      "release_url": "https://opencode.ai/v2/docs/",
+      "approval": "session-evidence"
+    },
+    {
+      "tool_id": "codex-cli",
+      "tool_version": "0.166.0",
+      "rule_id": "codex-linux-x64-0.166.0-sha256-v1",
+      "rule_version": "1",
+      "os": "linux",
+      "architecture": "x64",
+      "bytes": 319346888,
+      "sha256": "b8a11fedf24b2dfb59a70c9e52b030f9a508dcd49cd2dd0d41956f4c785156b8",
+      "acquisition_url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-x86_64-unknown-linux-musl.tar.gz",
+      "release_url": "https://github.com/openai/codex/releases/tag/rust-v0.166.0",
+      "approval": "diagnostic-closure"
+    },
+    {
+      "tool_id": "claude-code",
+      "tool_version": "2.1.316",
+      "rule_id": "claude-linux-x64-2.1.316-sha256-v1",
+      "rule_version": "1",
+      "os": "linux",
+      "architecture": "x64",
+      "bytes": 328262000,
+      "sha256": "fd13c70000fec3f2116dfbcbb6121210b4a29328bf0e46210a59dd594a67d824",
+      "acquisition_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/linux-x64/claude",
+      "release_url": "https://downloads.claude.ai/claude-code-releases/2.1.316/manifest.json",
+      "approval": "diagnostic-closure"
+    },
+    {
+      "tool_id": "opencode-v1",
+      "tool_version": "1.19.5",
+      "rule_id": "opencode-v1-linux-x64-1.19.5-sha256-v1",
+      "rule_version": "1",
+      "os": "linux",
+      "architecture": "x64",
+      "bytes": 214386864,
+      "sha256": "7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c",
+      "acquisition_url": "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-linux-x64.tar.gz",
+      "release_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5",
+      "approval": "diagnostic-closure"
+    },
+    {
+      "tool_id": "opencode-v2",
+      "tool_version": "2.2.5",
+      "rule_id": "opencode-v2-linux-x64-2.2.5-sha256-v1",
+      "rule_version": "1",
+      "os": "linux",
+      "architecture": "x64",
+      "bytes": 252713136,
+      "sha256": "8d060e1d2fbb9bb44cf09ae6ed1f3f6a7cff070b5227e2f90970132b23a92050",
+      "acquisition_url": "https://opencode.ai/files/bin/2.2.5/opencode-linux-x64.tar.gz",
+      "release_url": "https://opencode.ai/v2/docs/",
+      "approval": "diagnostic-closure"
+    }
+  ]
+}

@@ -112,12 +112,18 @@ fn cli_duplicates_are_deduplicated_before_unique_scope_limit() {
 /// Installed tools are only information for the organizers, so no PATH keeps anyone out.
 #[test]
 fn joining_searches_the_folders_of_path_that_it_can() {
-    use anti_ai_guard::inventory::{InventoryRoot, RootKind::WindowsNpmPrefix};
+    use anti_ai_guard::inventory::{InventoryRoot, RootKind};
+    // What a folder of PATH is, and the flag for it.
+    let (flag, kind) = if cfg!(windows) {
+        ("--npm-prefix", RootKind::NpmPrefix)
+    } else {
+        ("--bin-root", RootKind::BinDirectory)
+    };
     let odd = [root(40), root(0), "not-absolute".into(), String::new()];
     let folders = (1..=40).map(root).chain(odd);
     let path = std::env::join_paths(folders).unwrap();
     // A flag given again and again takes the room of one folder.
-    let given = || options((0..32).map(|_| (root(0), "--npm-prefix")));
+    let given = || options((0..32).map(|_| (root(0), flag)));
     let mut joining = given();
     joining.include_path = true;
     let usable = joining.with_usable_path(Some(&path));
@@ -125,7 +131,7 @@ fn joining_searches_the_folders_of_path_that_it_can() {
     let expected = [0].into_iter().chain((10..=40).rev());
     let expected = expected.map(|index| InventoryRoot {
         path: root(index).into(),
-        kind: WindowsNpmPrefix,
+        kind,
     });
     assert_eq!(usable.roots, expected.collect::<Vec<_>>());
     assert!(request(usable).is_ok());

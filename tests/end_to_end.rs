@@ -146,7 +146,12 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     // A tool that is installed but does not run, and an entry that cannot be searched.
     let tools = event.file(&format!("{PRIVATE}-tools"));
     std::fs::create_dir(&tools).unwrap();
-    std::fs::write(Path::new(&tools).join("claude.cmd"), "").unwrap();
+    let command = if cfg!(windows) {
+        "claude.cmd"
+    } else {
+        "claude"
+    };
+    std::fs::write(Path::new(&tools).join(command), "").unwrap();
     event.path = std::env::join_paths([OsStr::new("not-absolute"), &tools]).unwrap();
     let participant = event.join();
     participant.wait_for("Session laptop-");
@@ -173,14 +178,8 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     }
     search(&arrived, &participant);
     participant.wait_for("The check passed.");
-    assert!(arrived.contains("Preflight passed"));
-    // The installed tools on Linux follow: docs/m8-plan.md#m84-installed-tools-and-exact-versions.
-    let installed = if cfg!(windows) {
-        "Installed: claude-code"
-    } else {
-        "Preflight passed"
-    };
-    assert!(arrived.contains(installed));
+    let installed = "Installed: claude-code";
+    assert!(arrived.contains("Preflight passed") && arrived.contains(installed));
     event.decide("GrantVerification");
     participant.wait_for("An organizer verified your session.");
     assert!(monitored());

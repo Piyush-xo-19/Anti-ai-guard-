@@ -1,6 +1,13 @@
 //! Consented, bounded installation indicators. No execution or strong identity
 //! claims, recursive discovery, discovered-tool launches or writes.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(target_os = "linux"))]
 mod windows;
+#[cfg(target_os = "linux")]
+use linux as native;
+#[cfg(not(target_os = "linux"))]
+use windows as native;
 #[cfg(windows)]
 pub(crate) use windows::native::open_image;
 
@@ -12,8 +19,18 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootKind {
     BinDirectory,
-    WindowsNpmPrefix,
+    /// Where `npm install --global` puts packages. On Windows their commands are in the same
+    /// folder, elsewhere in its `bin`.
+    NpmPrefix,
 }
+
+/// What a folder of PATH is. npm puts its prefix there on Windows, and the `bin` in it
+/// elsewhere.
+pub(crate) const PATH_KIND: RootKind = if cfg!(windows) {
+    RootKind::NpmPrefix
+} else {
+    RootKind::BinDirectory
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InventoryRoot {
@@ -57,13 +74,16 @@ pub struct InventoryRequest {
 }
 
 pub(crate) fn valid_root(path: &Path) -> bool {
-    windows::valid_root(path)
+    native::valid_root(path)
 }
 
 /// Different folders in one request, counted for each kind.
 pub(crate) const MAX_ROOTS: usize = 32;
 
 pub(crate) fn same_location(a: &Path, b: &Path) -> bool {
+    if !cfg!(windows) {
+        return a == b;
+    }
     a.components().count() == b.components().count()
         && a.components()
             .zip(b.components())
@@ -94,7 +114,7 @@ impl InventoryRequest {
         if !consent {
             return Err(RequestError::ConsentRequired);
         }
-        if roots.is_empty() || roots.iter().any(|r| !windows::valid_root(&r.path)) {
+        if roots.is_empty() || roots.iter().any(|r| !valid_root(&r.path)) {
             return Err(RequestError::InvalidScope);
         }
         if limits.max_probes > 512
@@ -151,90 +171,62 @@ struct Selector {
     package: Option<&'static str>,
 }
 
+/// The command of a tool, in a folder for commands.
+const fn command(relative: &'static str, tool: &'static str) -> Selector {
+    Selector {
+        relative,
+        tool,
+        package: None,
+    }
+}
+#[cfg(windows)]
 const BIN_SELECTORS: &[Selector] = &[
-    Selector {
-        relative: "codex-x86_64-pc-windows-msvc.exe",
-        tool: "codex-cli",
-        package: None,
-    },
-    Selector {
-        relative: "codex-aarch64-pc-windows-msvc.exe",
-        tool: "codex-cli",
-        package: None,
-    },
-    Selector {
-        relative: "codex.exe",
-        tool: "codex-cli",
-        package: None,
-    },
-    Selector {
-        relative: "codex.cmd",
-        tool: "codex-cli",
-        package: None,
-    },
-    Selector {
-        relative: "codex.ps1",
-        tool: "codex-cli",
-        package: None,
-    },
-    Selector {
-        relative: "claude.exe",
-        tool: "claude-code",
-        package: None,
-    },
-    Selector {
-        relative: "claude.cmd",
-        tool: "claude-code",
-        package: None,
-    },
-    Selector {
-        relative: "claude.ps1",
-        tool: "claude-code",
-        package: None,
-    },
-    Selector {
-        relative: "opencode.exe",
-        tool: "opencode-unknown-generation",
-        package: None,
-    },
-    Selector {
-        relative: "opencode.cmd",
-        tool: "opencode-unknown-generation",
-        package: None,
-    },
-    Selector {
-        relative: "opencode.ps1",
-        tool: "opencode-unknown-generation",
-        package: None,
-    },
+    command("codex-x86_64-pc-windows-msvc.exe", "codex-cli"),
+    command("codex-aarch64-pc-windows-msvc.exe", "codex-cli"),
+    command("codex.exe", "codex-cli"),
+    command("codex.cmd", "codex-cli"),
+    command("codex.ps1", "codex-cli"),
+    command("claude.exe", "claude-code"),
+    command("claude.cmd", "claude-code"),
+    command("claude.ps1", "claude-code"),
+    command("opencode.exe", "opencode-unknown-generation"),
+    command("opencode.cmd", "opencode-unknown-generation"),
+    command("opencode.ps1", "opencode-unknown-generation"),
 ];
+#[cfg(not(windows))]
+const BIN_SELECTORS: &[Selector] = &[
+    command("codex-x86_64-unknown-linux-musl", "codex-cli"),
+    command("codex-aarch64-unknown-linux-musl", "codex-cli"),
+    command("codex", "codex-cli"),
+    command("claude", "claude-code"),
+    command("opencode", "opencode-unknown-generation"),
+];
+/// A package that npm installed, in the folder that npm uses for it.
+/// https://docs.npmjs.com/cli/configuring-npm/folders
+macro_rules! package {
+    ($name:literal, $tool:literal) => {
+        Selector {
+            #[cfg(windows)]
+            relative: concat!("node_modules/", $name, "/package.json"),
+            #[cfg(not(windows))]
+            relative: concat!("lib/node_modules/", $name, "/package.json"),
+            tool: $tool,
+            package: Some($name),
+        }
+    };
+}
 const PACKAGE_SELECTORS: &[Selector] = &[
-    Selector {
-        relative: "node_modules/@openai/codex/package.json",
-        tool: "codex-cli",
-        package: Some("@openai/codex"),
-    },
-    Selector {
-        relative: "node_modules/@anthropic-ai/claude-code/package.json",
-        tool: "claude-code",
-        package: Some("@anthropic-ai/claude-code"),
-    },
-    Selector {
-        relative: "node_modules/opencode-ai/package.json",
-        tool: "opencode-v1",
-        package: Some("opencode-ai"),
-    },
-    Selector {
-        relative: "node_modules/@opencode/cli/package.json",
-        tool: "opencode-v2",
-        package: Some("@opencode/cli"),
-    },
+    package!("@openai/codex", "codex-cli"),
+    package!("@anthropic-ai/claude-code", "claude-code"),
+    package!("opencode-ai", "opencode-v1"),
+    package!("@opencode/cli", "opencode-v2"),
 ];
 
-// Successful probes are constructed only by the Windows backend or test doubles.
-#[cfg_attr(not(windows), allow(dead_code))]
+// Successful probes are constructed only by the backend of a system or by test doubles.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 enum Probe {
     Absent,
+    /// A file with a tool's name, or on Linux a link. Where the link leads is not known.
     Indicator,
     Manifest(Vec<u8>),
 }
@@ -338,7 +330,7 @@ fn collect_with(
         let selectors = BIN_SELECTORS.iter().chain(
             PACKAGE_SELECTORS
                 .iter()
-                .filter(|_| root.kind == RootKind::WindowsNpmPrefix),
+                .filter(|_| root.kind == RootKind::NpmPrefix),
         );
         for selector in selectors {
             if let Some(reason) = stop_reason(result.probes, result.bytes_read) {
@@ -440,10 +432,10 @@ fn collect_with(
     result
 }
 
-/// Windows only. Callers must inspect coverage even if there are no findings.
+/// Windows and Linux. Callers must inspect coverage even if there are no findings.
 /// No tool is launched and no file is created, modified or deleted.
 pub fn collect(request: &InventoryRequest, cancelled: &AtomicBool) -> InventoryResult {
-    collect_with(request, cancelled, &mut windows::WindowsFs)
+    collect_with(request, cancelled, &mut native::NativeFs)
 }
 
 #[cfg(test)]

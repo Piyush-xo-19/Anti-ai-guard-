@@ -1,6 +1,6 @@
 //! The programs of every account, from `/proc`. Of each one it reads what it is called
-//! (`comm`), which file it is (`exe`) and when it started (`stat`). Its command line,
-//! environment and memory are never opened.
+//! (`comm`), which file it is (`exe`) and when it started (`stat`). Of a tool that is in the
+//! catalog it also reads the file. Command lines, environments and memory are never opened.
 use super::*;
 use std::{fs, io};
 
@@ -45,15 +45,53 @@ impl Provider for NativeProvider {
         if started(pid)? != start || !names.iter().any(|name| name == budget.expected_basename) {
             return Err(GapReason::ProcessIdentityChanged);
         }
+        #[cfg(target_os = "linux")]
+        let version = crate::catalog::get().and_then(|catalog| version(catalog, pid, budget));
+        #[cfg(not(target_os = "linux"))]
+        let version = Ok(None);
+        let (identity, state, gaps) = match version {
+            Ok(identity) => (identity, ProcessState::AliveAtSnapshot, vec![]),
+            Err(GapReason::ProcessExited) => (None, ProcessState::ExitedDuringEnrichment, vec![]),
+            // Without the fingerprint, it stays a program with that name.
+            Err(reason) => (None, ProcessState::AliveAtSnapshot, vec![reason]),
+        };
         Ok(Metadata {
             start: Some(start),
             // Its folder is not kept.
             image: Some(budget.expected_basename.into()),
-            state: ProcessState::AliveAtSnapshot,
-            gaps: vec![],
-            identity: None,
+            state,
+            gaps,
+            identity,
         })
     }
+}
+
+/// Which version in the catalog a program is, if its file is exactly that one.
+#[cfg(target_os = "linux")]
+fn version(
+    catalog: &crate::catalog::Catalog,
+    pid: u32,
+    budget: &mut EnrichmentBudget<'_>,
+) -> Result<Option<IdentityAssessment>, GapReason> {
+    use crate::artifact::{matching, unless_denied};
+    use std::os::unix::fs::MetadataExt;
+    /// The tools that were recognized, by number, start and file. The same program can go on
+    /// as another one (`exec`), and then only the file is new.
+    type Program = (u32, u64, (u64, u64));
+    static SEEN: Mutex<BTreeMap<Program, IdentityAssessment>> = Mutex::new(BTreeMap::new());
+    // No path, but the very file that runs, even if an update has put another one in its place.
+    let path = format!("/proc/{pid}/exe");
+    let which = |file: io::Result<fs::Metadata>| {
+        let file = file.map_err(reason)?;
+        Ok((file.dev(), file.ino()))
+    };
+    let program = || Ok((pid, started(pid)?, which(fs::metadata(&path))?));
+    let Some(now) = unless_denied(program())? else {
+        return Ok(None);
+    };
+    let open = || Ok((fs::File::open(&path).map_err(reason)?, vec![]));
+    let runs = |file: &fs::File| Ok(program()? == (pid, now.1, which(file.metadata())?));
+    remembered(&SEEN, now, || matching(catalog, budget, open, runs))
 }
 
 /// Whether `/proc` has every program of the computer.
@@ -215,6 +253,63 @@ mod tests {
             io::stdout().write_all(b"READY\n").unwrap();
             let _ = io::stdin().read(&mut [0]);
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_is_a_known_version_by_the_very_file_that_runs() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::process::{Command, Stdio};
+        let file = std::env::temp_dir().join(format!("guard-version-{}", std::process::id()));
+        fs::copy("/bin/sh", &file).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        let mut child = Command::new(&file)
+            .args(["-c", "echo ready; read go; exec sleep 60"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        output.read_line(&mut String::new()).unwrap();
+        // An update puts another file in its place while it runs.
+        fs::remove_file(&file).unwrap();
+        fs::write(&file, "abc").unwrap();
+        let pid = child.id();
+        let look = |file: &[u8], mut room: u64| {
+            let mut budget = EnrichmentBudget {
+                cancelled: &AtomicBool::new(false),
+                deadline: Instant::now() + Duration::from_secs(20),
+                selected_tool_id: "codex-cli",
+                expected_basename: "codex".as_ref(),
+                checkpoint: 0,
+                remaining_artifact_bytes: &mut room,
+            };
+            let found = version(&crate::artifact::catalog_of(file), pid, &mut budget);
+            found.map(|found| found.map(|tool| tool.rule_match.unwrap().rule_id))
+        };
+        let all = bytes.len() as u64;
+        assert_eq!(look(b"abc", all), Ok(None));
+        let mut other = bytes.clone();
+        other[0] ^= 1;
+        assert_eq!(look(&other, all), Ok(None));
+        let rule = Some("codex-linux-x64-0.166.0-sha256-v1".into());
+        assert_eq!(look(&bytes, all), Ok(rule.clone()));
+        // It is the same program as before, so its file is not read again.
+        assert_eq!(look(&bytes, 0), Ok(rule));
+
+        // Another program takes its place, with the same number and start.
+        let image = || fs::read_link(format!("/proc/{pid}/exe")).unwrap();
+        let (before, start) = (image(), started(pid));
+        child.stdin.take().unwrap().write_all(b"\n").unwrap();
+        while image() == before {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(started(pid), start);
+        assert_eq!(look(&bytes, all), Ok(None));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(look(&bytes, all), Err(GapReason::ProcessExited));
+        fs::remove_file(file).unwrap();
     }
 
     /// A tool is known by the name it was started with, which Linux cuts to 15 letters, and

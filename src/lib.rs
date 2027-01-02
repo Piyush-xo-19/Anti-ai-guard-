@@ -1,6 +1,6 @@
 //! Consented, bounded diagnostic preflight. No competition verification.
 pub mod alert;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod artifact;
 pub mod audit;
 #[cfg(any(windows, target_os = "linux", test))]
@@ -149,7 +149,7 @@ impl ScanOptions {
         let included = std::mem::take(&mut self.include_path);
         let folders = path.filter(|_| included).map(std::env::split_paths);
         let folders: Vec<_> = folders.into_iter().flatten().collect();
-        let kind = inventory::RootKind::WindowsNpmPrefix;
+        let kind = inventory::PATH_KIND;
         let listed = |roots: &[inventory::InventoryRoot], kind, path: &std::path::Path| {
             roots
                 .iter()
@@ -242,7 +242,7 @@ pub fn inventory_request(
             }
             roots.push(inventory::InventoryRoot {
                 path,
-                kind: inventory::RootKind::WindowsNpmPrefix,
+                kind: inventory::PATH_KIND,
             });
         }
         if roots.is_empty() {
@@ -360,7 +360,7 @@ fn root(
         kind: if option == "--bin-root" {
             inventory::RootKind::BinDirectory
         } else {
-            inventory::RootKind::WindowsNpmPrefix
+            inventory::RootKind::NpmPrefix
         },
     })
 }
