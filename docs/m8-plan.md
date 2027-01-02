@@ -140,6 +140,7 @@ flowchart TD
     known -->|"no"| drop["Dropped at once"]
     known -->|"yes"| signal["Signal, as on Windows"]
     source -->|"a known one ended"| ended["Ended"]
+    read -->|"gone, after a second or more"| lost
 ```
 
 - **Start.** Open the socket, ask for the messages, and wait two seconds for the kernel's
@@ -151,10 +152,12 @@ flowchart TD
 - **Loss.** `ENOBUFS` means that messages are gone. `poll` then answers with
   `QueueOverflow`, so that `runtime/session.rs` looks at everything again at once, as on
   Windows. `transport_loss` keeps the loss for the report.
-- **Too short to read.** The message has no name in it. If the program is gone when its name
-  is read, that start is only counted, and the report says how many there were. It is no
-  gap, because ordinary commands do this all the time, and nobody can use an AI tool that
-  quickly.
+- **Too short to read.** The message has no name in it, and an ordinary command is often gone
+  before its name is read. Nobody can use an AI tool that quickly. So such a start is no gap
+  if the program lived for less than a second, by the times that the kernel writes into the
+  messages for its start and its end. The report says how many there were. If it lived
+  longer, or if that is not known, this program was too slow. Then it counts as a lost
+  message, as on Windows.
 - **Which source.** `join` and `monitor` name `EtwSource` today. They get one name for "the
   live source of this system".
 - **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and, between them, two

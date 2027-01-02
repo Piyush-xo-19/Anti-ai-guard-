@@ -56,8 +56,8 @@ unless they told the participants otherwise.
   clipboard, other windows, the screen, or another program's memory or command line
   needs a Windows function or field that would be in it by name. None is.
 - The same test compares the source with the list below, so that a new Windows function
-  is noticed and reviewed. It also fails if the source starts a program anywhere but in
-  the one place described below.
+  is noticed and reviewed. It also fails if a file of the source other than `start.rs`
+  can start a program. What that one starts is described below.
 - `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
   program in folders with a marked name, the program also with a marked option, and then
   searches everything that was stored and shown for the marks, the user name and the

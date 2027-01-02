@@ -360,9 +360,10 @@ mod tests {
             let address = "127.0.0.1:8471".parse().unwrap();
             let join = Join::new(address, id.into(), String::new(), &[]);
             std::fs::write(&path, serde_json::to_string(&join).unwrap()).unwrap();
-            assert_eq!(Join::read(&path).is_ok(), fits, "{id}");
+            let read = Join::read(&path);
+            let _ = std::fs::remove_file(&path);
+            assert_eq!(read.is_ok(), fits, "{id}");
         }
-        let _ = std::fs::remove_file(path);
     }
 
     #[test]
