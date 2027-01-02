@@ -99,8 +99,8 @@ Limits:
 - The log shows when the agent started again, not exactly when it stopped. The
   gap can begin at any time after the previous change.
 
-The organizers delete their data [30 days after the event](m7-plan.md#decisions-in-this-plan).
-Participants delete the log with its folder when the organizers say so. Deleting a session's
+The organizers delete their data [30 days after the event](m7-plan.md#decisions-in-this-plan),
+unless they told the participants otherwise. Participants delete the log with its folder when the organizers say so. Deleting a session's
 record means deleting its file and the `-journal` file beside it. Nothing deletes them today.
 
 ## M4.3 rules

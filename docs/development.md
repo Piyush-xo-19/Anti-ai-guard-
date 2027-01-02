@@ -49,8 +49,11 @@ Toolchain installation and the first locked dependency fetch need network access
 | Arguments | Behavior | Exit status |
 | --- | --- | --- |
 | No arguments, one join file beside the program, on Windows | Ask for consent, then start `join` [with administrator rights](m7-plan.md#m74-start-with-a-double-click) in a new window | 0 once that window opens, or after a no; otherwise 2. With these rights already, that of `join` |
-| No arguments, several join files beside it, on Windows | Say on stderr what to do | 2 |
-| No arguments otherwise | Print help to stdout. In a window that closes with the program, say on stderr that the join file is missing | 0, or 2 without the file |
+| The same on Linux, with `sudo` | Ask for consent, then run `join` in the same terminal | 0 after a no, otherwise that of `join` |
+| The same on Linux, without `sudo` | Say on stderr how to start it with `sudo` | 2 |
+| No arguments, several join files beside it | Say on stderr what to do | 2 |
+| No arguments and no join file, in a window that closes with the program, or on Linux with `sudo` | Say on stderr that the join file is missing | 2 |
+| No arguments and no join file otherwise | Print help to stdout | 0 |
 | `--help` or `-h` | Print help to stdout, whatever is beside the program | 0 |
 | `--version` or `-V` | Print `anti-ai-guard 0.1.0-alpha.1` to stdout | 0 |
 | Unsupported option or bare `scan` without consent/scope | Print a generic usage error to stderr, without echoing the arguments | 2 |

@@ -90,7 +90,7 @@ another name is given.
 | `connection.rs` | Join files, and both ends of the encrypted connection |
 | `organizer.rs` | The event's file, and the rules for every message and decision |
 | `screen.rs` | Who needs someone, and why: the organizers' page and the lines in their terminal. On the page they come first and in full, and everyone else takes one line. It has no scripts, and only the organizers' own computer can open it. After the event, the same sections in the order of the seats become the page of `summary` |
-| `lab.rs` | Helpers for tests. Not part of the finished program |
+| `lab.rs`, `test_folder.rs` | Helpers for tests. Not part of the finished program |
 
 `tests/end_to_end.rs`, `tests/privacy.rs` and `tests/measurements.rs` run the finished
 program.

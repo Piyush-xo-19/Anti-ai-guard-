@@ -145,6 +145,8 @@ impl Reader {
                     self.send(ProcessEventKind::Stopped, None, pid, Some(created));
                 }
             }
+            // A copy that a tool makes of itself (fork) is no start of a program. The tool has
+            // been reported, and the next full look finds the copy.
             _ => {}
         }
     }
@@ -310,12 +312,13 @@ impl ProcEvents {
 impl EventSource for ProcEvents {
     fn start(&mut self) -> Result<(), SourceError> {
         self.stop()?;
+        // The count of the last start has been taken, also if this one fails.
+        self.too_short = Arc::default();
         processes::sees_all().map_err(|reason| match reason {
             GapReason::Unsupported => SourceError::Unsupported,
             _ => SourceError::AccessDenied,
         })?;
         let socket = listen()?;
-        self.too_short = Arc::default();
         let reader = Reader {
             send: self.inbox.open(),
             running: self.inbox.running.clone(),
@@ -462,6 +465,18 @@ mod tests {
             assert_eq!(reader.loss.get(), loss);
             assert_eq!(reader.unread.len(), usize::from(last == START));
         }
+    }
+
+    /// The monitor adds the count up after every start, also after one that failed.
+    #[test]
+    fn a_start_that_fails_counts_no_program_twice() {
+        let mut source = ProcEvents::new(true).unwrap();
+        source.too_short.store(7, Ordering::Relaxed);
+        assert_eq!(source.stop(), Ok(()));
+        assert_eq!(source.too_short(), 7);
+        // Without administrator rights it fails.
+        let _ = source.start();
+        assert_eq!(source.too_short(), 0);
     }
 
     /// Another socket takes the place of the kernel here.

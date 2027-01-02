@@ -98,9 +98,10 @@ because Windows gives administrator rights only to a new start.
 
 ## What it reads on Linux
 
-Before the yes, it reads only the names of the files in its own folder. After it, it opens
-the join file there, writes the session log beside it, and opens the files of this list. N
-is the number of a running program.
+Before the yes, it reads only the names of the files in its own folder, and two files about
+itself: `/proc/self/exe` and `/proc/self/maps`. After it, it opens the join file there, writes
+the session log beside it, and opens the other files of this list. Only then does it look at
+other programs. N is the number of a running one.
 
 | File | Why |
 | --- | --- |

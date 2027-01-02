@@ -104,15 +104,8 @@ fn open(at: Option<&File>, path: &Path, flags: libc::c_int) -> Result<Option<Fil
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_folder::Folder;
     use std::os::unix::fs::symlink;
-
-    /// An empty folder. None of its path is a link.
-    fn folder(name: &str) -> PathBuf {
-        let name = format!("guard-{name}-{}", std::process::id());
-        let path = std::env::temp_dir().canonicalize().unwrap().join(name);
-        std::fs::create_dir(&path).unwrap();
-        path
-    }
 
     /// Where npm describes a package, in a folder that is made for it.
     fn package(folder: &Path, name: &str) -> PathBuf {
@@ -138,10 +131,10 @@ mod tests {
 
     #[test]
     fn a_file_or_a_link_with_a_known_name_is_an_installed_tool() {
-        let folder = folder("installed");
+        let folder = &Folder::new("installed").0;
         std::fs::write(folder.join("Claude"), "").unwrap();
         std::fs::write(folder.join("codex2"), "").unwrap();
-        assert_eq!(look(&folder), (vec![], vec![]));
+        assert_eq!(look(folder), (vec![], vec![]));
         for (name, tool) in [
             ("codex-x86_64-unknown-linux-musl", "codex-cli"),
             ("codex-aarch64-unknown-linux-musl", "codex-cli"),
@@ -151,11 +144,11 @@ mod tests {
         ] {
             let file = folder.join(name);
             std::fs::write(&file, "").unwrap();
-            assert_eq!(look(&folder), (vec![tool.into()], vec![]), "{name}");
+            assert_eq!(look(folder), (vec![tool.into()], vec![]), "{name}");
             std::fs::remove_file(&file).unwrap();
             // As Claude Code does it. Where the link leads does not matter, and nobody looks.
             symlink("versions/2.1.34", &file).unwrap();
-            assert_eq!(look(&folder), (vec![tool.into()], vec![]), "{name}");
+            assert_eq!(look(folder), (vec![tool.into()], vec![]), "{name}");
             std::fs::remove_file(&file).unwrap();
         }
         for (name, tool) in [
@@ -164,23 +157,25 @@ mod tests {
             ("opencode-ai", "opencode-v1"),
             ("@opencode/cli", "opencode-v2"),
         ] {
-            let file = package(&folder, name);
+            let file = package(folder, name);
             let text = format!(r#"{{"name":"{name}","version":"1.2.3"}}"#);
             std::fs::write(&file, text).unwrap();
             let found = format!("{tool}1.2.3");
-            assert_eq!(look(&folder), (vec![found], vec![]), "{name}");
+            assert_eq!(look(folder), (vec![found], vec![]), "{name}");
             std::fs::remove_file(file).unwrap();
         }
-        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
     fn anything_else_is_a_gap_and_no_link_leads_to_another_folder() {
-        let folder = folder("gaps");
+        let folder = &Folder::new("gaps").0;
         let gap = |reason| (vec![], vec![reason]);
         assert_eq!(look(&folder.join("none")), gap(GapReason::MissingRoot));
+        if !crate::platform::with_sudo() {
+            assert_eq!(look(Path::new("/root")), gap(GapReason::AccessDenied));
+        }
         std::fs::create_dir(folder.join("opencode")).unwrap();
-        assert_eq!(look(&folder), gap(GapReason::InvalidMetadata));
+        assert_eq!(look(folder), gap(GapReason::InvalidMetadata));
         std::fs::remove_dir(folder.join("opencode")).unwrap();
 
         // The same tool, seen directly, and through a link at the end and on the way.
@@ -200,17 +195,16 @@ mod tests {
         );
 
         // The description of a package is a file of limited size, and no link or pipe.
-        let package = package(&folder, "@openai/codex");
+        let package = package(folder, "@openai/codex");
         symlink("other.json", &package).unwrap();
-        assert_eq!(look(&folder), gap(GapReason::ScopeBoundary));
+        assert_eq!(look(folder), gap(GapReason::ScopeBoundary));
         std::fs::remove_file(&package).unwrap();
         std::fs::write(&package, " ".repeat(64 * 1024 + 1)).unwrap();
-        assert_eq!(look(&folder), gap(GapReason::BudgetExceeded));
+        assert_eq!(look(folder), gap(GapReason::BudgetExceeded));
         std::fs::remove_file(&package).unwrap();
         let pipe = std::process::Command::new("mkfifo").arg(&package).status();
         assert!(pipe.unwrap().success());
-        assert_eq!(look(&folder), gap(GapReason::InvalidMetadata));
-        std::fs::remove_dir_all(folder).unwrap();
+        assert_eq!(look(folder), gap(GapReason::InvalidMetadata));
     }
 
     #[test]
