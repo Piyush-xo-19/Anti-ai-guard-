@@ -1,7 +1,7 @@
 # M8 plan: participants with Linux
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M8.1 to M8.3 are implemented. Linux does not count as supported before the run on a real laptop (M8.6).
+State: accepted 2027-01-01. M8.1 to M8.4 are implemented. Linux does not count as supported before the run on a real laptop (M8.6).
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
 
