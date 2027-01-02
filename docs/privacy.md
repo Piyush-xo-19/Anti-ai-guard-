@@ -109,6 +109,7 @@ other programs. N is the number of a running one.
 | `/dev/urandom` | The library for the log asks for a random number |
 | `/proc` | Which programs run |
 | `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. Everything about other programs is dropped at once. Of a program with the name of Codex, Claude Code or OpenCode also the program file itself, to tell a known version from another program with that name |
+| `/proc/N/task`, `/proc/N/task/N/exe` | Where the file of a program is whose first thread has ended, from its other threads. Parts of the kernel look the same, so it asks there too |
 | `/proc/N/stat` | Of a program with the name of a known AI tool: when it started. Of the first program of the computer: whether Linux hides the programs of other accounts |
 | `/proc/self/ns/pid`, `/proc/sys/kernel/osrelease` | Whether it runs in a container or in WSL, where it cannot see every program |
 | `/proc/sys/kernel/random/boot_id` | Linux' own number for its last start |
