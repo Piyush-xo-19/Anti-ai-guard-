@@ -13,12 +13,13 @@ The [M4 case index](m4.md) covers the session state, the audit log, the alerts, 
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 The [M6 case index](m6.md) covers the privacy checks, the package, the measurements, every Windows account and the libraries.
-The [M7 case index](m7.md) covers the seats, the alerts and the page for a full room.
+The [M7 case index](m7.md) covers the seats, the alerts, the page for a full room and the start with a double-click.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-02 | [M7.4 double-click](runs/2027-01-02-m7-4-double-click.md) | A yes and the join file beside the program lead to monitoring, PASS in CI as administrator. Without the yes nothing is read, PASS locally and in CI. No real double-click on Windows 11 and no question of Windows |
 | 2027-01-02 | [M7.3 full room](runs/2027-01-02-m7-3-full-room.md) | With 100 laptops, the alerts are at the top and the page answers in 0.1 seconds, PASS locally and in CI, also with 40 made-up laptops on one computer. No real room and no real screen reader |
 | 2027-01-02 | [M7.2 alerts](runs/2027-01-02-m7-2-alerts.md) | An alert rings once for the organizers and comes in front for the participant, PASS locally and in CI as administrator. No real run on Windows 11 and no real room |
 | 2027-01-01 | [M7.1 seats](runs/2027-01-01-m7-1-seats.md) | One command enrolls a room and the page shows the seats, PASS locally and in CI, also with 40 made-up laptops on one computer. No second computer and no real room |
