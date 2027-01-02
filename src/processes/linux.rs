@@ -124,11 +124,10 @@ pub(crate) fn tool(pid: u32) -> Result<Option<&'static str>, GapReason> {
 }
 
 fn row(pid: u32) -> Row {
-    let called = fs::read(format!("/proc/{pid}/comm"));
-    let called = called.map(|name| String::from_utf8_lossy(&name).trim_end().into());
-    let file = fs::read_link(format!("/proc/{pid}/exe")).map(|path| file_name(&path));
+    let comm = fs::read(format!("/proc/{pid}/comm")).map(|name| started_as(&name));
+    let file = file(pid).map(|path| file_name(&path));
     let (mut names, mut gap) = (vec![], None);
-    for name in [called, file] {
+    for name in [comm, file] {
         match name.map_err(reason) {
             Ok(name) => names.push(name),
             // It has ended, or it is a part of the kernel, which has no file.
@@ -137,6 +136,24 @@ fn row(pid: u32) -> Row {
         }
     }
     Row { pid, names, gap }
+}
+
+/// The name that a program was started with, or gave itself. One line end follows it, and
+/// everything before belongs to it.
+fn started_as(comm: &[u8]) -> OsString {
+    let name = String::from_utf8_lossy(comm);
+    name.strip_suffix('\n').unwrap_or(&name).into()
+}
+
+/// Which file a program is. The way to it ends with its first thread, while others can go on.
+fn file(pid: u32) -> io::Result<PathBuf> {
+    let first = fs::read_link(format!("/proc/{pid}/exe"));
+    if !matches!(&first, Err(error) if error.kind() == io::ErrorKind::NotFound) {
+        return first;
+    }
+    let mut threads = fs::read_dir(format!("/proc/{pid}/task"))?.flatten();
+    let other = threads.find_map(|thread| fs::read_link(thread.path().join("exe")).ok());
+    other.map_or(first, Ok)
 }
 
 /// The name of a program's file, which an update can have deleted since the start.
@@ -198,6 +215,17 @@ mod tests {
         for broken in ["", "77 (claude", "77 (claude) S 1 77", "77 (claude) S"] {
             let start = start_time(broken.as_bytes());
             assert_eq!(start, Err(GapReason::InvalidMetadata), "{broken}");
+        }
+    }
+
+    #[test]
+    fn a_space_at_the_end_belongs_to_the_name() {
+        for (comm, name) in [
+            ("ollama\n", "ollama"),
+            ("ollama \n", "ollama "),
+            ("a\n\n", "a\n"),
+        ] {
+            assert_eq!(started_as(comm.as_bytes()), name);
         }
     }
 
