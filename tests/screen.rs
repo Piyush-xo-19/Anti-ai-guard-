@@ -397,6 +397,9 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
             marked,
             page.contains("An alert is still waiting for a decision.")
         );
+        // The terminal and the page agree on who needs someone.
+        let told = news(organizer, NOW, &mut vec![]).unwrap();
+        assert_eq!(marked, !told.is_empty());
         marked
     };
     let found = Signal::AmbiguousExecution {

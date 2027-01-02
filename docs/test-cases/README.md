@@ -19,6 +19,7 @@ The [M7 case index](m7.md) covers the seats.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-02 | [M7.2 alerts](runs/2027-01-02-m7-2-alerts.md) | An alert rings once for the organizers and comes in front for the participant, PASS locally and in CI as administrator. No real run on Windows 11 and no real room |
 | 2027-01-01 | [M7.1 seats](runs/2027-01-01-m7-1-seats.md) | One command enrolls a room and the page shows the seats, PASS locally and in CI, also with 40 made-up laptops on one computer. No second computer and no real room |
 | 2026-12-27 | [M6.7 audit fixes](runs/2026-12-27-m6-7-audit-fixes.md) | 5,000 programs in ten made-up minutes are no loss, and messages without news write nothing, PASS locally and in CI. The real `monitor` command ends with a complete report as administrator in CI. No long event with real programs was run |
 | 2026-12-26 | [M6.6 libraries](runs/2026-12-26-m6-6-libraries.md) | The audit fails with the old serde_json and passes with the new one, PASS in CI. The weekly run starts once it is on main |
