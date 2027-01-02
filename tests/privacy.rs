@@ -45,6 +45,13 @@ fn add_functions(source: &str, c: bool, functions: &mut BTreeSet<String>) {
         let call = call.split(';').next().unwrap_or_default();
         functions.extend(call.split('"').nth(1).map(str::to_owned));
     }
+    for call in source.split("look_up(").skip(1) {
+        let name = call.trim_start().strip_prefix("c\"");
+        functions.extend(
+            name.and_then(|name| name.split('"').next())
+                .map(str::to_owned),
+        );
+    }
     for line in source.lines() {
         // Rust's own names start with a small letter, unlike those of Windows. A
         // declaration can start with `pub` or `unsafe`.
@@ -74,11 +81,20 @@ fn a_function_is_found_however_it_is_written() {
             module,
             c"LookedUp".as_ptr(),
         );
+        fn look_up(function: &CStr, library: &str);
+        let shorter = look_up(c"Shorter", "some.dll");
+        let broken = crate::platform::look_up(
+            c"Broken",
+            "some.dll",
+        );
     "#;
     let mut functions = BTreeSet::new();
     add_functions(source, false, &mut functions);
     let found: Vec<_> = functions.iter().map(String::as_str).collect();
-    assert_eq!(found, ["Careful", "LookedUp", "Plain", "Shared"]);
+    assert_eq!(
+        found,
+        ["Broken", "Careful", "LookedUp", "Plain", "Shared", "Shorter"]
+    );
 }
 
 /// The list in the document was reviewed. A new function is added there after a look at
@@ -105,9 +121,10 @@ fn every_windows_function_is_in_the_document() {
             }
             let source = fs::read_to_string(&path).unwrap();
             let source = source.split("\nmod tests {").next().unwrap();
-            // Only tests start other programs.
+            // Only tests start other programs. After a double-click, the program starts itself.
             let own = source.split("#[test]").next().unwrap();
             assert!(!own.contains("Command::new("), "{path:?}");
+            assert_eq!(own.contains("ShellExecute"), path.ends_with("start.rs"));
             let c = path.extension().is_some_and(|name| name == "c");
             add_functions(source, c, &mut functions);
         }

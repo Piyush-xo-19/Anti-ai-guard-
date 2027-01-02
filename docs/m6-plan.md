@@ -105,7 +105,7 @@ one before:
 | Run | Needs | What it shows |
 | --- | --- | --- |
 | 1. The tests as administrator, below | One Windows 11 computer on which no AI tool runs | Live events, the whole run and the measurements on Windows 11 |
-| 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, and a real connection that breaks and returns |
+| 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer, one Wi-Fi network, and an organizer who has never seen the page | That people can use it, from the double-click and the questions of Windows to the end, also with a screen reader, and a real connection that breaks and returns |
 | 3. Real AI tools: start an event again as the guides say and grant verification. Then start each one that is at hand, look at the alert, close it. Start one of them in a second Windows account too, and switch back to the first | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones, and that every account counts |
 | 4. A code editor with AI features | The same | What the program sees of it, for the decision on editors (V1-D05) |
 | 5. The open cases of the [M2 checklist](m2-completion.md) and the [M3 plan](m3-plan.md) | A computer that may be restarted | Boot identity and the remaining variants |
@@ -119,15 +119,16 @@ cargo test --release --locked --test processes --test end_to_end --test measurem
 
 With `CI` set, the tests do not skip what needs an administrator. They take about three
 minutes and start harmless programs under the names of AI tools. One of them runs as a
-temporary scheduled task, which the test deletes. Windows starts it only on mains power.
+temporary scheduled task, which the test deletes. Windows starts it only on mains power. At
+the end of the full run, a message about "ollama" comes in front: press OK.
 
-After these runs, the exact tested setups and the known limits are published.
+After these runs and the one on a [Linux laptop](m8-plan.md#chunks), the first version is
+published, with the exact tested setups and the known limits.
 
 ## Still open
 
-- **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
-  proposal is a first release for Windows only.
-- **How long the organizers keep an event's data, and who may read it** (V1-D07).
+- **Linux.** No Linux collector exists. The [M8 plan](m8-plan.md) adds it, and the first
+  version waits for it.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)
