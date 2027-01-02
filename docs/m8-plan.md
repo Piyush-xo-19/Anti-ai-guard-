@@ -1,7 +1,7 @@
 # M8 plan: participants with Linux
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. Nothing here is built yet. It follows [M7](m7-plan.md).
+State: accepted 2027-01-01. M8.1 is implemented. The participant's program does not work on Linux yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
 
@@ -21,7 +21,7 @@ systems may work, but nobody checks them.
 
 | Chunk | Deliverable | Acceptance |
 | --- | --- | --- |
-| [M8.1](#m81-running-programs) Running programs | `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
+| [M8.1](#m81-running-programs) Running programs | **Implemented** ([cases](test-cases/m8.md)). `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
 | [M8.2](#m82-live-events) Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool is missing. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
 | [M8.3](#m83-the-participants-program) The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
 | [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
@@ -125,8 +125,11 @@ flowchart TD
 - The start time counts from the last start of the computer, not from a time of day. That
   would move when somebody sets the clock. The field `creation_filetime` of the report
   stays empty on Linux.
-- `cmdline`, `environ`, `maps` and `mem` are never opened. A test runs the program under
-  `strace` and compares every file that it opens with a list.
+- `cmdline`, `environ`, `maps` and `mem` of another program are never opened. A test runs the
+  program under `strace` and compares every file that it opens with the
+  [list](privacy.md#what-the-scan-reads-on-linux).
+- In a container, in WSL, and where Linux hides the programs of other accounts, the scan
+  says so instead of listing the few programs that it sees.
 
 ### M8.2: live events
 

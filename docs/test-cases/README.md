@@ -14,6 +14,7 @@ sync contract, the connection to the monitor, and the detection of chat apps and
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 The [M6 case index](m6.md) covers the privacy checks, the package, the measurements, every Windows account and the libraries.
 The [M7 case index](m7.md) covers the seats, the alerts, the page for a full room, the start with a double-click, the page after the event and the release step.
+The [M8 case index](m8.md) covers Linux.
 
 ## Latest runs
 

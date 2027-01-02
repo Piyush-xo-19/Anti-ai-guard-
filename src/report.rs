@@ -229,7 +229,11 @@ pub fn project(result: &ScanResult) -> PublicReport {
                     FindingKind::Process,
                     Some(ProcessData {
                         pid: instance.pid,
-                        creation_filetime: instance.start_time.map(|value| value.to_string()),
+                        // Linux counts from the start of the computer, not in this unit.
+                        creation_filetime: instance
+                            .start_time
+                            .filter(|_| snapshot.platform.os != OperatingSystem::Linux)
+                            .map(|value| value.to_string()),
                         state: (*state).into(),
                         boot_identity_available: instance.has_boot_identity(),
                     }),
@@ -280,7 +284,9 @@ pub fn project(result: &ScanResult) -> PublicReport {
                 .platform
                 .build
                 .as_ref()
-                .filter(|s| !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()))
+                // Such as 26200 for Windows and 24.04 for Ubuntu.
+                .filter(|s| !s.is_empty() && s.len() <= 20)
+                .filter(|s| s.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
                 .cloned(),
             architecture: snapshot.platform.architecture.into(),
             architecture_basis: "compiled-target",
@@ -291,7 +297,7 @@ pub fn project(result: &ScanResult) -> PublicReport {
         eligibility: "NotIssued",
         report_truncated: truncated,
         operational_gaps: operational_gaps(result, truncated),
-        indicator_catalog_version: "windows-name-and-package-indicators-v3",
+        indicator_catalog_version: "name-and-package-indicators-v4",
         scopes: snapshot
             .scopes
             .iter()

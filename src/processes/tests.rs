@@ -18,18 +18,9 @@ impl Fake {
     fn new() -> Self {
         Self {
             rows: VecDeque::from([
-                Row {
-                    pid: 1,
-                    basename: "codex.exe".into(),
-                },
-                Row {
-                    pid: 2,
-                    basename: "claude.exe".into(),
-                },
-                Row {
-                    pid: 3,
-                    basename: "node.exe".into(),
-                },
+                row(1, "codex.exe"),
+                row(2, "claude.exe"),
+                row(3, "node.exe"),
             ]),
             captures: 0,
             queries: 0,
@@ -86,6 +77,13 @@ impl Provider for Fake {
             },
             gaps: self.gaps.clone(),
         })
+    }
+}
+fn row(pid: u32, name: &str) -> Row {
+    Row {
+        pid,
+        names: vec![name.into()],
+        gap: None,
     }
 }
 fn request(limits: Limits) -> ProcessRequest {
@@ -295,14 +293,52 @@ fn known_programs_are_candidates_and_interpreters_are_not() {
 }
 
 #[test]
-fn known_names_belong_to_one_tool_and_fit_the_live_event_query() {
+fn known_names_belong_to_one_tool_also_when_linux_cuts_them() {
     let mut seen = std::collections::BTreeSet::new();
-    for name in KNOWN_TOOLS.iter().flat_map(|(.., names)| *names) {
-        assert!(name.ends_with(".exe"), "{name}");
-        let plain = |c: char| c.is_ascii_alphanumeric() || "-_. ".contains(c);
-        assert!(name.chars().all(plain), "{name}");
-        assert!(seen.insert(name.to_ascii_lowercase()), "{name}");
+    for (id, _, names) in KNOWN_TOOLS {
+        for name in names {
+            assert!(seen.insert(name.to_ascii_lowercase()), "{name}");
+            let cut = &name[..name.len().min(15)];
+            for name in [name, cut] {
+                let tool = known_tool(OsStr::new(name));
+                assert_eq!(tool.map(|(id, _)| id), Some(id), "{name}");
+            }
+        }
     }
+    for name in ["koboldcpp-linu", "koboldcpp-linux-", "codex-x86_64-unk"] {
+        assert_eq!(known_tool(OsStr::new(name)), None);
+    }
+}
+
+#[test]
+fn a_program_is_found_by_either_of_its_names() {
+    for names in [["claude", "2.1.34"], ["node", "claude"]] {
+        // Linux did not tell a third one.
+        for gap in [None, Some(GapReason::AccessDenied)] {
+            let mut fake = Fake::new();
+            fake.boot_id = Some("fixture.boot".into());
+            fake.image = Some("claude".into());
+            let names = names.map(OsString::from).into();
+            fake.rows = VecDeque::from([Row { pid: 7, names, gap }]);
+            let result = run(&mut fake);
+            let tool = result.findings[0].observation.identity.tool.as_ref();
+            assert_eq!(tool.unwrap().id, "claude-code");
+            // The finding says it all.
+            assert!(result.complete && result.coverage.gaps.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_program_with_an_unknown_name_may_be_any_tool() {
+    let mut fake = Fake::new();
+    fake.boot_id = Some("fixture.boot".into());
+    fake.rows[2].gap = Some(GapReason::AccessDenied);
+    fake.image = None;
+    let result = run(&mut fake);
+    assert_eq!(result.findings.len(), 2);
+    assert_eq!(result.coverage.gaps, [GapReason::AccessDenied]);
+    assert!(!result.complete);
 }
 
 #[test]
@@ -320,10 +356,7 @@ fn running_chat_apps_and_local_ai_are_named_candidates_for_review() {
     fake.rows = programs
         .iter()
         .zip(3..)
-        .map(|((name, ..), pid)| Row {
-            pid,
-            basename: name.into(),
-        })
+        .map(|((name, ..), pid)| row(pid, name))
         .collect();
     let result = run(&mut fake);
     assert_eq!(result.findings.len(), programs.len());
@@ -359,13 +392,7 @@ fn boot_capability_gap_does_not_depend_on_snapshot_contents() {
         for basename in [None, Some("node.exe"), Some("codex.exe")] {
             let mut fake = Fake::new();
             fake.boot_id = boot.map(str::to_owned);
-            fake.rows = basename
-                .into_iter()
-                .map(|name| Row {
-                    pid: 1,
-                    basename: name.into(),
-                })
-                .collect();
+            fake.rows = basename.into_iter().map(|name| row(1, name)).collect();
             let result = run(&mut fake);
             let missing = boot.is_none_or(|id| id.trim().is_empty());
             assert_eq!(
@@ -565,15 +592,9 @@ fn exact_entry_and_candidate_limits_do_not_claim_truncation() {
     for max_candidates in [1, 2] {
         for extra in [false, true] {
             let mut fake = Fake::new();
-            fake.rows = VecDeque::from([Row {
-                pid: 1,
-                basename: "codex.exe".into(),
-            }]);
+            fake.rows = VecDeque::from([row(1, "codex.exe")]);
             if extra {
-                fake.rows.push_back(Row {
-                    pid: 3,
-                    basename: "node.exe".into(),
-                });
+                fake.rows.push_back(row(3, "node.exe"));
             }
             let result = collect_with(
                 &request(Limits {
@@ -595,10 +616,7 @@ fn exact_entry_and_candidate_limits_do_not_claim_truncation() {
         }
     }
     let mut fake = Fake::new();
-    fake.rows = VecDeque::from([Row {
-        pid: 1,
-        basename: "codex.exe".into(),
-    }]);
+    fake.rows = VecDeque::from([row(1, "codex.exe")]);
     let result = collect_with(
         &request(Limits {
             max_entries: 10,

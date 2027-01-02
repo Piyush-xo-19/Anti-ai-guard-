@@ -81,6 +81,32 @@ fn text_and_json_share_identity_action_scope_and_coverage() {
 }
 
 #[test]
+fn a_start_time_on_linux_is_no_windows_time() {
+    for (os, build, creation) in [
+        (OperatingSystem::Windows11, "26200", "918273".into()),
+        (OperatingSystem::Linux, "24.04", serde_json::Value::Null),
+    ] {
+        let mut result = fixture();
+        let snapshot = &mut result.diagnostic.snapshot;
+        snapshot.platform.os = os;
+        snapshot.platform.build = Some(build.into());
+        snapshot.observations[0].kind = ObservationKind::Process {
+            instance: ProcessInstance {
+                boot_id: Some("fixture.boot".into()),
+                pid: 77,
+                start_time: Some(918273),
+            },
+            state: ProcessState::AliveAtSnapshot,
+        };
+        let public = report::project(&result);
+        assert_eq!(public.value()["platform"]["build"], build);
+        let process = &public.value()["findings"][0]["process"];
+        assert_eq!(process["creation_filetime"], creation);
+        assert_eq!(process["boot_identity_available"], true);
+    }
+}
+
+#[test]
 fn all_free_text_identity_labels_builds_and_rule_strings_are_minimized() {
     let mut result = fixture();
     let secret = "fake-private-token-7c6";

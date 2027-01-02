@@ -1,7 +1,16 @@
-//! Device-local boot correlation from a fixed self-process telemetry header.
-//! Never requests variable payload, a foreign process, argv, or memory access.
+//! Device-local boot correlation: on Windows from a fixed self-process telemetry header, on
+//! Linux from the number that the kernel draws when it starts. Never requests variable
+//! payload, a foreign process, argv, or memory access.
 use crate::model::GapReason;
 
+#[cfg(target_os = "linux")]
+pub(crate) fn current() -> Result<String, GapReason> {
+    let number = std::fs::read_to_string("/proc/sys/kernel/random/boot_id");
+    let number = number.map_err(|_| GapReason::MissingBootIdentity)?;
+    Ok(format!("linux-random-boot-v1:{}", number.trim()))
+}
+
+#[cfg(any(windows, test))]
 #[repr(C)]
 #[derive(Default)]
 struct Header {
@@ -24,6 +33,7 @@ struct Header {
     command: u32,
 }
 
+#[cfg(any(windows, test))]
 fn validate(
     header: &Header,
     status: i32,
@@ -178,7 +188,7 @@ mod tests {
         .unwrap();
         assert_ne!(a, b);
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn native_self_header_is_stable_without_payload_or_boot_token_output() {
         let a = current();

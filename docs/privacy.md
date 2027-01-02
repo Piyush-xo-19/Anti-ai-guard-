@@ -89,3 +89,20 @@ gets the random numbers from Windows.
 
 The program starts no other program. After a double-click it starts only itself once more,
 because Windows gives administrator rights only to a new start.
+
+## What the scan reads on Linux
+
+The participant's command does not work on Linux yet ([M8 plan](m8-plan.md)). Only the
+[scan for running programs](process-snapshots.md#on-linux) does. `tests/linux.rs` watches
+it with `strace` and compares the files that it opens with this list. N is the number of a
+running program.
+
+| File | Why |
+| --- | --- |
+| `/proc` | Which programs run |
+| `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. The file itself is not opened. Everything about other programs is dropped at once |
+| `/proc/N/stat` | Of a program with the name of a known AI tool: when it started. Of the first program of the computer: whether Linux hides the programs of other accounts |
+| `/proc/self/ns/pid`, `/proc/sys/kernel/osrelease` | Whether it runs in a container or in WSL, where it cannot see every program |
+| `/proc/sys/kernel/random/boot_id` | Linux' own number for its last start |
+| `/etc/os-release` | The version of Ubuntu |
+| `/proc/self/maps` | The C library looks where the memory of the scan itself is |

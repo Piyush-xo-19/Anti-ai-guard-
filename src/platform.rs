@@ -40,9 +40,33 @@ pub(crate) fn look_up(function: &std::ffi::CStr, library: &str) -> Option<*mut s
     (!address.is_null()).then_some(address)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
     (OperatingSystem::Unknown, None, InspectionMode::Unknown)
+}
+
+#[cfg(target_os = "linux")]
+fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
+    let about = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    // SAFETY: it only returns a number of this process.
+    let mode = if unsafe { libc::geteuid() } == 0 {
+        InspectionMode::ElevatedDiagnostic
+    } else {
+        InspectionMode::StandardUser
+    };
+    (OperatingSystem::Linux, ubuntu(&about), mode)
+}
+
+/// The version of Ubuntu from os-release(5). None for any other Linux, where the same number
+/// means something else.
+#[cfg(any(target_os = "linux", test))]
+fn ubuntu(about: &str) -> Option<String> {
+    let value = |key| {
+        let line = about.lines().find_map(|line| line.strip_prefix(key))?;
+        Some(line.trim_matches('"').to_owned())
+    };
+    value("ID=").filter(|system| system == "ubuntu")?;
+    value("VERSION_ID=")
 }
 
 #[cfg(windows)]
@@ -146,4 +170,18 @@ fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
         InspectionMode::Unknown
     };
     (os, build, mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_ubuntu_has_a_version() {
+        let ubuntu_24 = "PRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\nVERSION_ID=\"24.04\"\nID=ubuntu\n";
+        let mint = "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=\"22.1\"\n";
+        for (about, version) in [(ubuntu_24, Some("24.04")), (mint, None), ("", None)] {
+            assert_eq!(ubuntu(about).as_deref(), version, "{about}");
+        }
+    }
 }

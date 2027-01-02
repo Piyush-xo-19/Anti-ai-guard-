@@ -75,12 +75,12 @@ another name is given.
 | --- | --- |
 | `main.rs`, `lib.rs` | The commands and their options. Tests: `arguments`, `cli` |
 | `start.rs` | After a double-click: which join file it is, the yes, and the new start as administrator, which runs `join` |
-| `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows |
+| `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows, `linux.rs` asks Linux. Tests: `processes`, `linux` |
 | `inventory/` | Which known tools are installed, only as information. `windows.rs` walks through folders without following links |
 | `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor` |
 | `catalog.rs`, `artifact.rs` | Exact versions, by the fingerprint of the file. The list is in `catalog/`. Tests: in the files |
 | `scan.rs`, `policy.rs`, `report.rs` | One look at the computer, what it suggests, and its report. Tests: `contracts`, `reports` |
-| `model.rs`, `platform.rs`, `boot.rs`, `cancellation.rs` | Words that all parts share, the version of Windows, its last start, Ctrl+C |
+| `model.rs`, `platform.rs`, `boot.rs`, `cancellation.rs` | Words that all parts share, the version of the system, its last start, Ctrl+C |
 | `watch.rs` | Turns findings into signals |
 | `session.rs` | The status and its rules. No files, no clock, no network |
 | `audit.rs` | The laptop's log. A change takes effect only once it is saved |
@@ -148,8 +148,8 @@ is finished with the version of the program that started it.
    fails otherwise.
 7. **No other program is started.** After a double-click, the program starts only itself
    again, as administrator. The same test checks that.
-8. **One place for each system.** What asks Windows is in a file of its own, and so will be
-   what asks Linux.
+8. **One place for each system.** What asks Windows is in a file of its own, and so is what
+   asks Linux.
 
 ## Where a change goes
 
@@ -158,6 +158,7 @@ is finished with the version of the program that started it.
 | Add the name of an AI tool | `KNOWN_TOOLS` in `processes/mod.rs` | The source in [Known program names](process-snapshots.md#known-program-names), and a new `NAME_RULE_ID`: both sides compare it |
 | Add an exact version | `catalog/` | The steps in [Artifact identity](artifact-identity.md). Whether it may suspend someone is the maintainer's decision |
 | Add a kind of signal | `Signal` in `session.rs` | Its name in `audit.rs`, its text in `alert.rs`, `CAUSES` in `organizer.rs`. The organizers' side refuses a name that it does not know |
+| Read another file on Linux | `processes/linux.rs` | The list in [Privacy](privacy.md#what-the-scan-reads-on-linux). A test compares it with what the program opens |
 | Use another Windows function | The file that asks Windows | The list in [Privacy](privacy.md#the-windows-functions-it-uses). A test compares it with the code |
 | Support another system | [What a system has to offer](m8-plan.md#what-a-system-has-to-offer) | The M8 plan |
 

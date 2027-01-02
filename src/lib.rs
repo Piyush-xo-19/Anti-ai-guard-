@@ -3,7 +3,7 @@ pub mod alert;
 #[cfg(windows)]
 mod artifact;
 pub mod audit;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod boot;
 pub mod cancellation;
 mod catalog;
@@ -52,7 +52,7 @@ If there is one, it asks for consent and then joins, with administrator rights f
 Inventory requires at least one of --bin-root, --npm-prefix or --include-path.
 Scan requires at least one of those scope options or --processes.
 Inventory checks fixed executable names and npm manifests in approved roots.
-Processes checks known native name indicators in every Windows session. Names alone require review.
+Processes checks known native name indicators in every account. Names alone require review.
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
 No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
