@@ -169,9 +169,7 @@ fn help_explains_required_scope_options() {
 #[test]
 fn the_organizer_command_ends_if_nobody_can_read_its_address() {
     let (_folder, path) = support::new_log();
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = free.local_addr().unwrap().port().to_string();
-    drop(free);
+    let port = support::free().port().to_string();
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let mut organizer = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"))

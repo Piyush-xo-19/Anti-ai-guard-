@@ -456,7 +456,9 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
     // Apart from itself, and from the libraries that every program needs.
     let opened = || -> BTreeSet<String> {
         let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
-        let paths = opened.lines().filter_map(|line| line.split('"').nth(1));
+        // After a pause in which another thread was busy, only the answer of a call comes.
+        let calls = opened.lines().filter(|line| !line.contains(" resumed>"));
+        let paths = calls.filter_map(|line| line.split('"').nth(1));
         let paths = paths.filter(|path| path.starts_with('/') && !path.contains(".so"));
         let general = |path: &str| {
             let number = |part| match str::parse::<u32>(part) {

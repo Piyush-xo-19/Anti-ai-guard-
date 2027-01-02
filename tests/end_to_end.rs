@@ -12,12 +12,12 @@ mod program;
 mod support;
 
 use anti_ai_guard::platform::with_sudo;
-use program::{free, Event, Running, JOIN_FILE, PROGRAM};
+use program::{Event, Running, JOIN_FILE, PROGRAM};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
-use support::new_log;
+use support::{free, new_log};
 
 /// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";
@@ -225,6 +225,9 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     // Whatever it still prints as it ends.
     participant.read_to_end();
     search(&flagged, &participant);
+    // It writes into a pipe here. Only a terminal rings.
+    let lines = participant.seen.borrow().join("\n");
+    assert!(!lines.contains('\x07'), "{lines}");
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.child.try_wait().unwrap().is_none());
     assert!(!monitored());
