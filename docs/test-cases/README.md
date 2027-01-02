@@ -20,6 +20,7 @@ The [M8 case index](m8.md) covers Linux.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-02 | [M8.5 package, guide and measurements on Linux](runs/2027-01-02-m8-5-package.md) | The package starts on a fresh Ubuntu 24.04 and 26.04, and an alert usually comes 0.05 seconds after a tool starts, PASS in CI. No real laptop, and nobody has followed the guide |
 | 2027-01-02 | [M8.4 installed tools and exact versions on Linux](runs/2027-01-02-m8-4-installed.md) | On Ubuntu 24.04 and 26.04 the real Codex, Claude Code and OpenCode are found as installed, and recognized by their exact versions while they run, PASS in CI. No login and no real laptop |
 | 2027-01-02 | [M8.3 the participant's program on Linux](runs/2027-01-02-m8-3-participant.md) | On Ubuntu 24.04 and 26.04 one command takes part in an event, from the check to a new start after a review, and a closed terminal ends it cleanly, PASS in CI. No real laptop, and nobody has followed the guide |
 | 2027-01-02 | [M8.2 live events on Linux](runs/2027-01-02-m8-2-live-events.md) | On Ubuntu 24.04 and 26.04 a monitor hears of stand-ins as they start, also between 2,000 short programs, and says when it missed something, PASS in CI. No real AI tool and no real laptop |

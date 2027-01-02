@@ -13,7 +13,7 @@ Each participant starts the program on their own laptop and can stop it at any t
 > **Current stage: built and tested, not released, and not used in a competition yet.**
 >
 > - One program does both sides: the [check and the monitoring](docs/guide-participant.md) on a laptop with Windows or Ubuntu, and the [organizers' page](docs/guide-organizer.md) on a computer with Windows, with an [encrypted connection](docs/m5-plan.md#m52-rules) between them. It finds AI tools by their [program names](docs/process-snapshots.md#known-program-names), in every account of the laptop.
-> - Automated tests run both sides from start to end on Windows Server and on Ubuntu, as administrator, with harmless programs under the names of AI tools. [Measured there](docs/m6-plan.md#m63-measurements), an alert usually takes about two seconds.
+> - Automated tests run both sides from start to end on Windows Server and on Ubuntu, as administrator, with harmless programs under the names of AI tools. There, an alert usually takes about [two seconds on Windows](docs/m6-plan.md#m63-measurements) and [less than a tenth of a second on Ubuntu](docs/m8-plan.md#m85-package-guide-measurements).
 > - Not done yet: a run on two computers, live monitoring on Windows 11, a laptop with Ubuntu, and an event with real AI tools. See [what is left to run](docs/m6-plan.md#m64-what-is-left-to-run).
 
 ## Try it on one computer

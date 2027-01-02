@@ -33,7 +33,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M7: easier event day | [Started](docs/m7-plan.md) 2027-01-01: M7.1 seats, M7.2 alerts that nobody misses, M7.3 a page for a full room, M7.4 a start with a double-click, M7.5 a page about the whole event, implemented with tests, and the release step of M7.6 | Three withdrawn libraries of M7.6 ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)) |
 | M8: Linux laptops | [Started](docs/m8-plan.md) 2027-01-02: M8.1, the scan for running programs, M8.2, live events, M8.3, the participant's program, M8.4, installed tools and exact versions, and M8.5, the package with its guide and measurements, implemented with tests on GitHub's Ubuntu | A run on a real Ubuntu laptop (M8.6). After that and the runs of M6 on Windows, version 0.1 can be published for both systems |
 
-Linux had no run on a real laptop yet, so it does not count as supported. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
+There has been no run on a real Ubuntu laptop yet, so Linux does not count as supported. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 
 ## Available evidence
 
