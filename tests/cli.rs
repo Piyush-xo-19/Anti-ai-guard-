@@ -187,6 +187,7 @@ fn the_organizer_command_ends_if_nobody_can_read_its_address() {
     });
     let _ = organizer.kill();
     assert_eq!(ended.and_then(|status| status.code()), Some(2));
+    assert!(!path.exists(), "the next --new would find it in the way");
 }
 
 #[test]

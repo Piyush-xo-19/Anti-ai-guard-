@@ -11,11 +11,11 @@
 mod program;
 mod support;
 
-use program::{free, Event, Running, PROGRAM};
-use std::ffi::OsStr;
+use program::{free, Event, Running, JOIN_FILE, PROGRAM};
+use std::ffi::{c_void, OsStr};
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use support::new_log;
 
 /// In the folders of the tools that are found, and in the options of the running one.
@@ -57,6 +57,23 @@ fn traces() -> String {
     String::from_utf8_lossy(&list.expect("logman fails").stdout).into_owned()
 }
 
+/// Whether the message for an alert is there, in front of the other windows.
+fn message_in_front() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn GetWindowLongW(window: *mut c_void, index: i32) -> i32;
+    }
+    const STYLE: i32 = -20;
+    const IN_FRONT: i32 = 8;
+    let title: Vec<u16> = "Anti-AI Guard\0".encode_utf16().collect();
+    // SAFETY: the title ends with a zero. Without a window, the second call is not made.
+    unsafe {
+        let window = FindWindowW(std::ptr::null(), title.as_ptr());
+        !window.is_null() && GetWindowLongW(window, STYLE) & IN_FRONT != 0
+    }
+}
+
 #[test]
 fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     let mut event = Event::new();
@@ -69,12 +86,16 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     participant.wait_for("Session laptop-");
     // The check arrives: the organizer now knows a status for the laptop.
     let arrived = event.page(&["<td>"]);
+    assert!(arrived.contains("Seat 12 <small>laptop-"));
     let search = |page: &str, participant: &Running| {
         assert_nothing_private("the page", page.as_bytes());
         for line in participant.seen.borrow().iter() {
             assert_nothing_private("a line for the participant", line.as_bytes());
         }
-        for name in ["join.json", "laptop.db", "event.db"] {
+        for line in event.organizer.seen.borrow().iter() {
+            assert_nothing_private("a line for the organizers", line.as_bytes());
+        }
+        for name in [JOIN_FILE, "laptop.db", "event.db"] {
             assert_nothing_private(name, &std::fs::read(event.file(name)).unwrap());
         }
     };
@@ -99,20 +120,28 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     std::fs::create_dir(private).unwrap();
     let fixture = private.join("ollama.exe");
     std::fs::copy(PROGRAM, &fixture).unwrap();
-    let port = free().port().to_string();
-    let text = OsStr::new;
-    let mut ollama = Running::start(
-        &fixture,
-        &[
+    let start_ollama = || {
+        let (port, database) = (free().port().to_string(), free().port().to_string());
+        let database = private.join(database);
+        let text = OsStr::new;
+        let options = [
             text("organizer"),
             text("--new"),
             text("--database"),
-            private.join("other.db").as_os_str(),
+            database.as_os_str(),
             text("--port"),
             text(&port),
-        ],
-    );
+        ];
+        Running::start(&fixture, &options)
+    };
+    let mut ollama = start_ollama();
     participant.wait_for("A program that looks like ollama is running.");
+    // The organizers hear it: the line ends with the bell of the terminal.
+    let line = event.organizer.wait_for("Seat 12 (laptop-");
+    assert!(
+        line.ends_with("): Ambiguous execution, ollama\x07"),
+        "{line:?}"
+    );
     let flagged = event.page(&["Action required", "Open a review", "ollama"]);
     search(&flagged, &participant);
     event.decide("OpenReview");
@@ -137,9 +166,31 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     again.wait_for("You stopped monitoring.");
     again.wait_for("Monitoring has ended.");
     let stopped = event.page(&["Participant stopped"]);
+    let line = event.organizer.wait_for("Seat 12 (laptop-");
+    assert!(line.ends_with("): Participant stopped\x07"), "{line:?}");
     again.read_to_end();
     search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
+
+    // Only in a window of its own, as people start it, does it show an alert in front of the
+    // other windows. Nobody closes that message here, and the run goes on to its end.
+    assert!(!message_in_front());
+    let _ollama = start_ollama();
+    let mut window = Command::new("cmd")
+        .args(["/c", "start", "/wait", "", PROGRAM, "join", "--consent"])
+        .args(["--duration-secs", "5", "--file"])
+        .arg(event.file(JOIN_FILE))
+        .arg("--log")
+        .arg(event.file("laptop.db"))
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    while !message_in_front() {
+        assert!(Instant::now() < end, "no message in front");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    event.page(&["Monitoring ended"]);
+    window.wait().unwrap();
 }
 
 #[test]

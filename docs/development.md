@@ -147,10 +147,10 @@ Choose only approved roots. See the [report guide](diagnostic-reports.md),
 Hosted server fixtures do not establish Windows 10/11 desktop support.
 
 The organizers' screen is `organizer --database PATH [--new]`; `--listen IP:PORT` on it
-lets laptops reach it. `enroll --database PATH --address IP:PORT --out FILE` writes one
-laptop's join file. See the [M5.2](m5-plan.md#m52-rules) and
-[M5.3 rules](m5-plan.md#m53-rules). A participant runs `join` as administrator
-([M5.5 rules](m5-plan.md#m55-rules)).
+lets laptops reach it. `enroll --database PATH --address IP:PORT --seats 1-40 --out FOLDER`
+writes the join file of each seat. See the [M5.2](m5-plan.md#m52-rules),
+[M5.3](m5-plan.md#m53-rules) and [M7.1 rules](m7-plan.md#m71-seats). A participant runs
+`join` as administrator ([M5.5 rules](m5-plan.md#m55-rules)).
 
 ## Issue maintenance checks (2026-10-30)
 

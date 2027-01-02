@@ -119,15 +119,16 @@ cargo test --release --locked --test processes --test end_to_end --test measurem
 
 With `CI` set, the tests do not skip what needs an administrator. They take about three
 minutes and start harmless programs under the names of AI tools. One of them runs as a
-temporary scheduled task, which the test deletes. Windows starts it only on mains power.
+temporary scheduled task, which the test deletes. Windows starts it only on mains power. At
+the end of the full run, a message about "ollama" comes in front: press OK.
 
-After these runs, the exact tested setups and the known limits are published.
+After these runs and the one on a [Linux laptop](m8-plan.md#chunks), the first version is
+published, with the exact tested setups and the known limits.
 
 ## Still open
 
-- **Linux.** The roadmap names Windows and Linux, and no Linux collector exists. The
-  proposal is a first release for Windows only.
-- **How long the organizers keep an event's data, and who may read it** (V1-D07).
+- **Linux.** No Linux collector exists. The [M8 plan](m8-plan.md) adds it, and the first
+  version waits for it.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)
