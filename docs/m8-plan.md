@@ -168,7 +168,7 @@ flowchart TD
   stand-ins for known tools. Ten of them stay for a second, and every one has to be found.
   200 end at once. At least 95% of these have to be found, which is the
   [target for finding a tool](architecture-v1.md#18-quality-and-validation-gates). In every
-  run so far, all 210 were found.
+  run so far, all ten and at least 199 of the 200 were found.
 - **A known limit.** A tool that puts another program in its own place at once (`exec`) can
   be taken for that program, because its name is read a moment later. If a tool hides that
   way, `fanotify` can take over as the source: its message comes with the program's open
