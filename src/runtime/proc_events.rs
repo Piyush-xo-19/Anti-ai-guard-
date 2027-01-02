@@ -7,7 +7,7 @@
 use super::inbox::{Inbox, Raw, Running};
 use super::source::EventSource;
 use super::{Loss, ProcessEvent, ProcessEventKind, SourceError};
-use crate::model::{GapReason, InspectionMode};
+use crate::model::GapReason;
 use crate::processes::{self, known_tool};
 use crate::scan::ScanResult;
 use crate::session::Signal;
@@ -314,10 +314,6 @@ impl EventSource for ProcEvents {
             GapReason::Unsupported => SourceError::Unsupported,
             _ => SourceError::AccessDenied,
         })?;
-        // Since Linux 6.6 everyone gets the messages, but not the names of all files.
-        if crate::platform::current().inspection_mode != InspectionMode::ElevatedDiagnostic {
-            return Err(SourceError::AccessDenied);
-        }
         let socket = listen()?;
         self.too_short = Arc::default();
         let reader = Reader {
