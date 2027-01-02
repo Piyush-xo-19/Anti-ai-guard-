@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M7.1 to M7.5 are implemented. M7.6 is not built yet.
+State: accepted 2027-01-01. M7.1 to M7.5 are implemented, and of M7.6 the step that prepares a release.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -24,7 +24,7 @@ program changed after them, they would have to be run again.
 | [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | **Implemented.** A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
 | [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | **Implemented.** A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
 | [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | **Implemented.** `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
-| [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
+| [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | **Implemented, except for the libraries.** A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
 
 After M7.6 comes [M8](m8-plan.md), and then the runs on real computers. The first version,
 0.1, is for Windows and Ubuntu.
@@ -184,10 +184,14 @@ anti-ai-guard summary --database event.db --out event.html
 
 | Where | Change |
 | --- | --- |
-| `Cargo.lock` | Newer versions of three libraries whose versions were withdrawn ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)). The weekly check then also fails for withdrawn versions |
-| `processes/mod.rs`, `catalog/` | The known names and the exact versions are checked again. These tools change every week |
-| `.github/workflows/release.yml` | For a tag such as `v0.1.0`: checks that it is the version of the program, runs `scripts/package.ps1`, and makes a release with the zip and its SHA-256 as a **draft**. Only this job may write, and only releases |
-| The text of the release | The tested setups, the known limits, and that the program is not signed |
+| `.github/workflows/release.yml` | For a tag such as `v0.1.0`: runs all checks, takes the zip that they made and tested, looks whether the tag is the version of the program, and makes a release with the zip and its SHA-256 as a **draft** |
+| [The text of the release](release-notes.md) | The tested setups, the known limits, and that the program is not signed |
+| [How to release a version](development.md#release-a-version) | Each step. The known names and the exact versions are looked at again just before, because these tools change every week |
+| `Cargo.lock` | **Open:** newer versions of three libraries whose versions were withdrawn ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)). The weekly check then also fails for withdrawn versions |
+
+- Only the job that makes the draft may write to the repository. GitHub has no right for
+  releases alone, so that job runs nothing of the project or its libraries.
+- A pull request that changes the workflow or the text rehearses everything except the draft.
 
 ## Still open
 

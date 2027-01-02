@@ -77,7 +77,7 @@ The GitHub workflow runs for each pull request and for each change of `main`. A 
 
 A second workflow, the library audit, compares `Cargo.lock` with the [RustSec list](https://rustsec.org/) of known flaws. It runs once a week and for each pull request that changes the file. If it fails, update the library that it names: `cargo update -p NAME --precise VERSION`. It knows only what was reported there. SQLite is C code inside `libsqlite3-sys`, so look at [its own list](https://www.sqlite.org/cves.html) before a release. GitHub stops the weekly run after 60 days without activity in the repository; the Actions page starts it again.
 
-Both workflows name the exact commit of each action that they use, because someone can move a tag. To update one, take the commit of the new release, and write its version behind it.
+All workflows name the exact commit of each action that they use, because someone can move a tag. To update one, take the commit of the new release, and write its version behind it.
 
 ## Build the package
 
@@ -85,6 +85,27 @@ Both workflows name the exact commit of each action that they use, because someo
 program, both guides and all licenses, and starts the program from an unpacked copy. CI does
 the same with Visual C++ and keeps the zip with the run. Hand out the zip of a run of `main`
 only: a run for a pull request builds code that nobody has approved yet.
+
+## Release a version
+
+Nothing is public before the last step.
+
+1. Look at the tools again, because they change every week: the
+   [known names](process-snapshots.md#known-program-names) and the
+   [exact versions](artifact-identity.md).
+2. In one pull request: the new `version` in `Cargo.toml` and `Cargo.lock`, and
+   [the text of the release](release-notes.md) with what was tested and what was not.
+3. Once it is on `main`, and the library audit passes there, tag that commit, for example
+   `git tag v0.1.0`, and push the tag.
+4. The workflow "Release draft" runs all checks for the tag. Then it puts the zip that they
+   made and tested, its SHA-256 and the text in a draft, which only maintainers see. If the
+   tag is not the version that the program says, it stops.
+5. Open the draft under "Releases", and read it as an organizer would. Download the zip,
+   compare its fingerprint, and start the program from it.
+6. Press "Publish release".
+
+If something is wrong before the last step, delete the draft and the tag, and begin again.
+After it, never change a version: make the next one.
 
 ## Local tooling and the rustup crash observed during setup
 
