@@ -15,15 +15,7 @@ pub(super) struct NativeProvider {
 
 impl Provider for NativeProvider {
     fn capture(&mut self) -> Result<Context, GapReason> {
-        let here = fs::read_link("/proc/self/ns/pid");
-        let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-        // WSL is Linux inside Windows. It does not see the programs of Windows.
-        let wsl = kernel.to_ascii_lowercase().contains("microsoft");
-        if wsl || !here.is_ok_and(|here| here == Path::new(WHOLE_COMPUTER)) {
-            return Err(GapReason::Unsupported);
-        }
-        // The first program always runs. If it is not there, `/proc` hides others too.
-        started(1).map_err(|_| GapReason::AccessDenied)?;
+        sees_all()?;
         self.entries = Some(fs::read_dir("/proc").map_err(reason)?);
         Ok(Context {
             // Not needed: every name is read again together with the start time.
@@ -64,6 +56,32 @@ impl Provider for NativeProvider {
     }
 }
 
+/// Whether `/proc` has every program of the computer.
+pub(crate) fn sees_all() -> Result<(), GapReason> {
+    let here = fs::read_link("/proc/self/ns/pid");
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    // WSL is Linux inside Windows. It does not see the programs of Windows.
+    let wsl = kernel.to_ascii_lowercase().contains("microsoft");
+    if wsl || !here.is_ok_and(|here| here == Path::new(WHOLE_COMPUTER)) {
+        return Err(GapReason::Unsupported);
+    }
+    // The first program always runs. If it is not there, others are hidden too.
+    started(1).map_err(|_| GapReason::AccessDenied)?;
+    Ok(())
+}
+
+/// Which known tool a program is, by either of its names. `ProcessExited` if it was gone
+/// before both were read.
+pub(crate) fn tool(pid: u32) -> Result<Option<&'static str>, GapReason> {
+    let Row { names, gap, .. } = row(pid);
+    match (names.iter().find_map(|name| known_tool(name)), gap) {
+        (Some((tool, _)), _) => Ok(Some(tool)),
+        (None, Some(reason)) => Err(reason),
+        (None, None) if names.len() < 2 => Err(GapReason::ProcessExited),
+        (None, None) => Ok(None),
+    }
+}
+
 fn row(pid: u32) -> Row {
     let called = fs::read(format!("/proc/{pid}/comm"));
     let called = called.map(|name| String::from_utf8_lossy(&name).trim_end().into());
@@ -86,7 +104,7 @@ fn file_name(path: &Path) -> OsString {
     name.strip_suffix(" (deleted)").unwrap_or(&name).into()
 }
 
-fn started(pid: u32) -> Result<u64, GapReason> {
+pub(crate) fn started(pid: u32) -> Result<u64, GapReason> {
     start_time(&fs::read(format!("/proc/{pid}/stat")).map_err(reason)?)
 }
 

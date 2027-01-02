@@ -127,7 +127,7 @@ flowchart TD
   stays empty on Linux.
 - `cmdline`, `environ`, `maps` and `mem` of another program are never opened. A test runs the
   program under `strace` and compares every file that it opens with the
-  [list](privacy.md#what-the-scan-reads-on-linux).
+  [list](privacy.md#what-it-reads-on-linux).
 - In a container, in WSL, and where Linux hides the programs of other accounts, the scan
   says so instead of listing the few programs that it sees.
 

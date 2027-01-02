@@ -158,7 +158,7 @@ is finished with the version of the program that started it.
 | Add the name of an AI tool | `KNOWN_TOOLS` in `processes/mod.rs` | The source in [Known program names](process-snapshots.md#known-program-names), and a new `NAME_RULE_ID`: both sides compare it |
 | Add an exact version | `catalog/` | The steps in [Artifact identity](artifact-identity.md). Whether it may suspend someone is the maintainer's decision |
 | Add a kind of signal | `Signal` in `session.rs` | Its name in `audit.rs`, its text in `alert.rs`, `CAUSES` in `organizer.rs`. The organizers' side refuses a name that it does not know |
-| Read another file on Linux | `processes/linux.rs` | The list in [Privacy](privacy.md#what-the-scan-reads-on-linux). A test compares it with what the program opens |
+| Read another file on Linux | `processes/linux.rs` | The list in [Privacy](privacy.md#what-it-reads-on-linux). A test compares it with what the program opens |
 | Use another Windows function | The file that asks Windows | The list in [Privacy](privacy.md#the-windows-functions-it-uses). A test compares it with the code |
 | Support another system | [What a system has to offer](m8-plan.md#what-a-system-has-to-offer) | The M8 plan |
 

@@ -56,9 +56,9 @@ Processes checks known native name indicators in every account. Names alone requ
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
 No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
-Monitor looks for the same names, and Windows tells it when such a program starts or stops.
+Monitor looks for the same names, and the system tells it when a program starts or stops.
 It needs administrator rights and a duration of 1-3600 seconds. Rescans use 1-60 seconds
-and retries use 0-3. Only one monitor or join can watch a computer at a time: the later one
+and retries use 0-3. On Windows only one monitor or join can watch at a time: the later one
 takes over.
 Organizer shows one event's participants on a page that only this computer can open.
 --new starts the event's database; without it the database must exist.

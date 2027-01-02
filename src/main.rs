@@ -3,7 +3,7 @@ use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{Client, Join};
 use anti_ai_guard::model::InspectionMode;
 use anti_ai_guard::organizer::{now_ms, Organizer};
-use anti_ai_guard::runtime::{etw::EtwSource, session::Config, SourceError};
+use anti_ai_guard::runtime::{session::Config, LiveSource, SourceError};
 use anti_ai_guard::session::SessionStatus;
 use anti_ai_guard::{cancellation, connection, participant, platform, scan, screen, start, watch};
 use anti_ai_guard::{
@@ -30,7 +30,7 @@ fn main() -> ExitCode {
         Ok(Command::Summary { database, out }) => return summary(&database, out),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
-            let mut source = EtwSource::new(true).expect("monitor consent validated by parser");
+            let mut source = LiveSource::new(true).expect("monitor consent validated by parser");
             let mut clock = anti_ai_guard::runtime::session::RealtimeClock::default();
             let result = anti_ai_guard::runtime::session::run_with(
                 options.config,
@@ -248,7 +248,7 @@ fn join(options: JoinOptions) -> ExitCode {
     };
     let (Ok(config), Ok(mut source)) = (
         Config::for_event(true, options.seconds),
-        EtwSource::new(true),
+        LiveSource::new(true),
     ) else {
         return fail("could not set up monitoring");
     };

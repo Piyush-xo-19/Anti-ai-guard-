@@ -4,6 +4,8 @@
 #[cfg(any(target_os = "linux", all(windows, test)))]
 #[cfg_attr(windows, allow(dead_code))]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{sees_all, started, tool};
 #[cfg(not(target_os = "linux"))]
 mod windows;
 #[cfg(windows)]

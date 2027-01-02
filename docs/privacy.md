@@ -90,12 +90,12 @@ gets the random numbers from Windows.
 The program starts no other program. After a double-click it starts only itself once more,
 because Windows gives administrator rights only to a new start.
 
-## What the scan reads on Linux
+## What it reads on Linux
 
 The participant's command does not work on Linux yet ([M8 plan](m8-plan.md)). Only the
-[scan for running programs](process-snapshots.md#on-linux) does. `tests/linux.rs` watches
-it with `strace` and compares the files that it opens with this list. N is the number of a
-running program.
+[scan for running programs](process-snapshots.md#on-linux) and the
+[monitor](runtime-monitor.md) do. `tests/linux.rs` watches both with `strace` and compares
+the files that they open with this list. N is the number of a running program.
 
 | File | Why |
 | --- | --- |
@@ -105,4 +105,8 @@ running program.
 | `/proc/self/ns/pid`, `/proc/sys/kernel/osrelease` | Whether it runs in a container or in WSL, where it cannot see every program |
 | `/proc/sys/kernel/random/boot_id` | Linux' own number for its last start |
 | `/etc/os-release` | The version of Ubuntu |
-| `/proc/self/maps` | The C library looks where the memory of the scan itself is |
+| `/proc/self/maps` | The C library looks where the program's own memory is |
+
+The monitor also listens to the messages that the kernel sends about all programs. It uses
+the number of a program, the time, whether it started or ended, and a new name that it gave
+itself. Everything else in the messages is dropped at once.

@@ -1,8 +1,8 @@
 # M8.1 running programs on Linux run
 
 - Date: 2027-01-02 (Asia/Calcutta)
-- Revision: `6d1fc8fc7ff536e7a7f9896d25a6c7a853636464`. On GitHub's Ubuntu it ran with a temporary workflow on top, which
-  is not part of the project
+- Revision: `6d1fc8fc7ff536e7a7f9896d25a6c7a853636464`. On GitHub's Ubuntu it ran with a
+  temporary workflow on top, which is not part of the project
 - Hosts: GitHub-hosted Ubuntu 24.04.5 and 26.04.1, x64, both with kernel 7.0, as a standard
   user and as administrator; GitHub-hosted Windows Server 2022 and 2025; Windows 11 build
   26300, x64, standard user

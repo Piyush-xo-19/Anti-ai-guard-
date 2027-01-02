@@ -40,7 +40,7 @@ Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-ide
 Since 2027-01-02 the scan also works on Linux, as the first part of the
 [M8 plan](m8-plan.md#m81-running-programs). It reads the folder `/proc`, in which every
 running program has a folder, and opens only the files that
-[Privacy](privacy.md#what-the-scan-reads-on-linux) names.
+[Privacy](privacy.md#what-it-reads-on-linux) names.
 
 - **Two names count.** The name that a program was started with, and the name of its file.
   The command `claude`, for example, is a link to a file that is named after its version.

@@ -3,13 +3,17 @@
 //! Other accounts and containers need administrator rights, so this runs only on the
 //! computers of CI.
 
+use anti_ai_guard::model::{ObservationKind, ProcessInstance};
+use anti_ai_guard::runtime::{source::EventSource, LiveSource, ProcessEventKind};
+use anti_ai_guard::session::Signal;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{atomic::AtomicBool, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// A scan finds the stand-ins of every test, so there is one test at a time.
 static TRIAL: Mutex<()> = Mutex::new(());
@@ -18,6 +22,9 @@ static TRIAL: Mutex<()> = Mutex::new(());
 #[test]
 #[ignore = "only started as a program by the tests below"]
 fn stand_in() {
+    if let Ok(name) = std::env::var("GUARD_NEW_NAME") {
+        fs::write("/proc/self/comm", name).unwrap();
+    }
     std::io::stdout().write_all(b"READY\n").unwrap();
     let _ = std::io::stdin().read(&mut [0]);
 }
@@ -43,31 +50,46 @@ impl Folder {
     }
 
     fn shell(&self, line: &str) -> Command {
-        let mut command = Command::new("sh");
-        command.args(["-c", line]).current_dir(&self.path);
-        command
+        shell(&self.path, line)
     }
 
     fn start(&self, stand_in: &str) -> StandIn {
-        let line = format!("{stand_in} --ignored --exact stand_in --nocapture");
-        let mut command = self.shell(&line);
-        let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
-        let mut child = command.spawn().unwrap();
-        let mut output = BufReader::new(child.stdout.take().unwrap());
-        let mut said = String::new();
-        while !said.ends_with("READY\n") {
-            said.clear();
-            assert_ne!(output.read_line(&mut said).unwrap(), 0, "{line}");
-        }
-        StandIn { child, output }
+        start(&self.path, stand_in)
     }
 
-    /// What the program reports about running programs, and with which commands around it.
-    fn scan(&self, around: &str) -> Value {
-        let line = format!("{around} ./guard processes --consent --json");
+    /// An image with a stand-in, made of files that are here already. Nothing is downloaded.
+    fn container(&self) {
+        let image = "tar -chf - ollama $(ldd ollama | grep -o '/lib[^ ]*') \
+            | sudo docker import - guard-stand-in";
+        assert!(self.shell(image).status().unwrap().success());
+    }
+
+    /// What the program reports, and with which commands around it.
+    fn report(&self, around: &str, command: &str) -> Value {
+        let line = format!("{around} ./guard {command} --consent --json");
         let output = self.shell(&line).output().unwrap();
         serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("{line}: {output:?}"))
     }
+}
+
+fn shell(folder: &Path, line: &str) -> Command {
+    let mut command = Command::new("sh");
+    command.args(["-c", line]).current_dir(folder);
+    command
+}
+
+fn start(folder: &Path, stand_in: &str) -> StandIn {
+    let line = format!("{stand_in} --ignored --exact stand_in --nocapture");
+    let mut command = shell(folder, &line);
+    let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut said = String::new();
+    while !said.ends_with("READY\n") {
+        said.clear();
+        assert_ne!(output.read_line(&mut said).unwrap(), 0, "{line}");
+    }
+    StandIn { child, output }
 }
 
 impl Drop for Folder {
@@ -100,10 +122,7 @@ fn programs_of_another_account_and_in_a_container_are_found() {
     let Some(folder) = Folder::new(&["claude", "ollama"]) else {
         return;
     };
-    // An image of files that are here already, so nothing is downloaded.
-    let image = "tar -chf - ollama $(ldd ollama | grep -o '/lib[^ ]*') \
-        | sudo docker import - guard-stand-in";
-    assert!(folder.shell(image).status().unwrap().success());
+    folder.container();
     let _running = [
         folder.start("sudo -u nobody ./claude"),
         folder.start("sudo docker run --rm -i guard-stand-in /ollama"),
@@ -113,7 +132,7 @@ fn programs_of_another_account_and_in_a_container_are_found() {
         ("sudo", "ElevatedDiagnostic", "Inspected", json!([])),
         ("", "StandardUser", "Partial", json!(["AccessDenied"])),
     ] {
-        let report = folder.scan(around);
+        let report = folder.report(around, "processes");
         assert_eq!(report["platform"]["os"], "Linux");
         assert_eq!(report["platform"]["inspection_mode"], mode);
         assert_eq!(tools(&report), ["claude-code", "ollama"].into());
@@ -133,16 +152,164 @@ fn where_programs_are_hidden_it_does_not_say_that_it_saw_all() {
         mount --bind wsl /proc/sys/kernel/osrelease && \"$@\"' sh";
     let hidden = "sudo unshare --mount sh -c \
         'mount -t proc -o hidepid=2 proc /proc && sudo -u nobody \"$@\"' sh";
+    let monitor = "monitor --processes --duration-secs 5";
     for (around, gap) in [
         (container, "Unsupported"),
         (wsl, "Unsupported"),
         (hidden, "AccessDenied"),
     ] {
-        let report = folder.scan(around);
+        let report = folder.report(around, "processes");
         let collector = &report["collectors"][0];
         assert_eq!(collector["state"], "Unavailable", "{around}: {report}");
         assert_eq!(collector["gaps"], json!([gap]), "{around}");
+        let report = folder.report(around, monitor);
+        assert_eq!(report["source_error"], gap, "{around}: {report}");
     }
+    // Without the rights, it does not say that it watches either.
+    let report = folder.report("", monitor);
+    assert_eq!(report["source_error"], "AccessDenied", "{report}");
+    assert_eq!(report["complete"], false, "{report}");
+}
+
+/// The next start or end of a known program.
+fn hears(source: &mut LiveSource, kind: ProcessEventKind) -> ProcessInstance {
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until {
+        if let Some(event) = source.poll(Duration::from_millis(100)).unwrap() {
+            assert_eq!(event.kind, kind);
+            return event.instance;
+        }
+    }
+    panic!("no {kind:?} within five seconds");
+}
+
+#[test]
+#[ignore = "only started as administrator by the test below"]
+fn live_events() {
+    let here = Path::new(".");
+    let mut source = LiveSource::new(true).unwrap();
+    source.start().unwrap();
+    for (line, tool) in [
+        ("./claude", "claude-code"),
+        ("GUARD_NEW_NAME=claude ./other", "claude-code"),
+        ("sudo -u nobody ./claude", "claude-code"),
+        ("docker run --rm -i guard-stand-in /ollama", "ollama"),
+    ] {
+        let program = start(here, line);
+        let started = hears(&mut source, ProcessEventKind::Started);
+        let signals = source.take_signals();
+        let [Signal::AmbiguousExecution { tool_id, .. }] = &signals[..] else {
+            panic!("{line}: {signals:?}");
+        };
+        assert_eq!(tool_id, tool, "{line}");
+        // A scan identifies it the same way.
+        source.snapshot(&AtomicBool::new(false)).unwrap();
+        let scan = source.take_scan().unwrap();
+        let mut seen = scan.diagnostic.snapshot.observations.iter();
+        assert!(seen.any(|seen| matches!(&seen.kind,
+            ObservationKind::Process { instance, .. } if *instance == started)));
+        drop(program);
+        let ended = hears(&mut source, ProcessEventKind::Stopped);
+        assert_eq!(ended, started, "{line}");
+    }
+    // Unlike on Windows, a second monitor does not take over.
+    let mut second = LiveSource::new(true).unwrap();
+    second.start().unwrap();
+    second.stop().unwrap();
+
+    // 2,000 ordinary programs, between them 200 tools that end at once and 10 that stay.
+    let run = |program| {
+        let _ = Command::new(program)
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+    };
+    let flood = std::thread::spawn(move || {
+        let mut staying = vec![];
+        for round in 0..2000 {
+            run("/bin/true");
+            if round % 10 == 0 {
+                run("./jan");
+            }
+            if round % 200 == 0 {
+                staying.push((Instant::now(), start(here, "./claude")));
+            }
+        }
+        for (since, _running) in staying {
+            std::thread::sleep(Duration::from_secs(1).saturating_sub(since.elapsed()));
+        }
+    });
+    let mut found = BTreeMap::new();
+    let mut count = |signals: Vec<Signal>| {
+        for signal in signals {
+            let Signal::AmbiguousExecution { tool_id, .. } = signal else {
+                panic!("{signal:?}");
+            };
+            *found.entry(tool_id).or_insert(0) += 1;
+        }
+    };
+    while !flood.is_finished() {
+        source.poll(Duration::from_millis(100)).unwrap();
+        count(source.take_signals());
+    }
+    flood.join().unwrap();
+    // Nobody waits for the event of this one.
+    run("./opencode");
+    source.stop().unwrap();
+    count(source.take_signals());
+    println!("SAY {found:?}, {} too short to read", source.too_short());
+    assert_eq!(source.transport_loss(), None);
+    assert_eq!(found["claude-code"], 10);
+    assert_eq!(found["opencode-unknown-generation"], 1);
+    assert!(found["jan"] >= 190);
+}
+
+#[test]
+fn every_start_is_heard_of_also_in_a_flood_of_programs() {
+    let Some(folder) = Folder::new(&["claude", "ollama", "other"]) else {
+        return;
+    };
+    folder.container();
+    for name in ["jan", "opencode"] {
+        fs::copy("/bin/true", folder.path.join(name)).unwrap();
+    }
+    let tests = std::env::current_exe().unwrap();
+    let line = format!(
+        "sudo {} --ignored --exact live_events --nocapture",
+        tests.display()
+    );
+    let output = folder.shell(&line).output().unwrap();
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn after_a_full_queue_it_looks_at_everything_again() {
+    let Some(folder) = Folder::new(&["claude"]) else {
+        return;
+    };
+    // The shell between them, because `sudo` stops together with the program that it started.
+    let monitor = "sudo sh -c './guard monitor --processes --duration-secs 5 --consent --json; \
+        exit $?'";
+    let monitor = folder.shell(monitor).stdout(Stdio::piped()).spawn();
+    // It listens once its socket is there.
+    let hold = "until grep -q \" 11 *$(pgrep -x guard) *00000001\" /proc/net/netlink; \
+        do sleep 0.1; done; sleep 0.5; sudo pkill -STOP -x guard";
+    assert!(folder.shell(hold).status().unwrap().success());
+    // Every new name is a message, and now nobody reads them.
+    for _ in 0..40_000 {
+        fs::write("/proc/self/comm", "other").unwrap();
+    }
+    let _running = folder.start("./claude");
+    let go_on = folder.shell("sudo pkill -CONT -x guard").status();
+    assert!(go_on.unwrap().success());
+    let output = monitor.unwrap().wait_with_output().unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["loss"], "QueueOverflow", "{report}");
+    assert_eq!(report["generations"], 2, "{report}");
+    assert_eq!(report["health_at_stop"], "Healthy", "{report}");
+    assert_eq!(report["complete"], false, "{report}");
+    assert_eq!(tools(&report["latest_snapshot"]), ["claude-code"].into());
 }
 
 #[test]
@@ -151,25 +318,32 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
         return;
     };
     let _running = folder.start("./claude");
-    let report = folder.scan("sudo strace --follow-forks --trace=%file --output=opened");
-    assert_eq!(tools(&report), ["claude-code"].into());
-    let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
-    let opened: BTreeSet<String> = opened
-        .lines()
-        .filter_map(|line| line.split('"').nth(1))
-        // Itself, a file that is open already, and the libraries that every program needs.
-        .filter(|path| path.starts_with('/') && !path.contains(".so"))
-        .map(|path| {
-            let number = |part| match str::parse::<u32>(part) {
-                Ok(_) => "N",
-                Err(_) => part,
-            };
-            path.split('/').map(number).collect::<Vec<_>>().join("/")
-        })
-        .collect();
     let page = include_str!("../docs/privacy.md");
-    let (_, listed) = page.split_once("## What the scan reads on Linux").unwrap();
+    let (_, listed) = page.split_once("## What it reads on Linux").unwrap();
     let words = listed.split('`').map(String::from);
     let listed: BTreeSet<String> = words.filter(|word| word.starts_with('/')).collect();
-    assert_eq!(opened, listed);
+    let watched = "sudo strace --follow-forks --trace=%file --output=opened";
+    for (command, scan) in [
+        ("processes", ""),
+        ("monitor --processes --duration-secs 1", "/latest_snapshot"),
+    ] {
+        let report = folder.report(watched, command);
+        let found = tools(report.pointer(scan).unwrap());
+        assert_eq!(found, ["claude-code"].into(), "{report}");
+        let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
+        let opened: BTreeSet<String> = opened
+            .lines()
+            .filter_map(|line| line.split('"').nth(1))
+            // Itself, a file that is open already, and the libraries that every program needs.
+            .filter(|path| path.starts_with('/') && !path.contains(".so"))
+            .map(|path| {
+                let number = |part| match str::parse::<u32>(part) {
+                    Ok(_) => "N",
+                    Err(_) => part,
+                };
+                path.split('/').map(number).collect::<Vec<_>>().join("/")
+            })
+            .collect();
+        assert_eq!(opened, listed, "{command}");
+    }
 }

@@ -85,6 +85,7 @@ pub struct ResultSummary {
     pub generations: u32,
     pub rescans: u32,
     pub received: u64,
+    pub too_short: u64,
     pub historical_gap: bool,
     pub first_loss: Option<Loss>,
     pub last_error: Option<SourceError>,
@@ -138,6 +139,7 @@ pub fn run_watched(
         generations: 0,
         rescans: 0,
         received: 0,
+        too_short: 0,
         historical_gap: false,
         first_loss: None,
         last_error: None,
@@ -279,6 +281,7 @@ pub fn run_watched(
             summary.cleanup_ok = false;
             gap = true;
         }
+        summary.too_short += source.too_short();
         // A tool can start so late that its event comes only now.
         for signal in source.take_signals() {
             observe(signal);
