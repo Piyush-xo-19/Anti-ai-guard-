@@ -57,7 +57,39 @@ fn every_command_in_the_guides_is_accepted() {
         assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
         commands += 1;
     }
-    assert_eq!(commands, 10);
+    assert_eq!(commands, 8);
+}
+
+/// The guide's command and the double-click do the same.
+#[test]
+fn a_double_click_joins_with_the_file_beside_the_program() {
+    let typed = "join --consent --include-path --file seat-012.json";
+    let mut guide = include_str!("../docs/guide-participant.md").lines();
+    assert!(guide.any(|line| line.trim() == format!(r".\anti-ai-guard.exe {typed}")));
+    let opened = anti_ai_guard::start::options("seat-012.json".as_ref());
+    assert!(opened.iter().eq(typed.split(' ')));
+    assert!(matches!(parse_args(opened), Ok(Command::Join(_))));
+    assert_eq!(parse_args([]), Ok(Command::Start));
+}
+
+#[test]
+fn a_seat_is_a_number_and_never_a_name() {
+    let enroll = |seats: &str| {
+        let event = ["enroll", "--database", "event.db", "--address"];
+        let room = ["192.168.1.5:8471", "--out", "seats", "--seats", seats];
+        parse_args(event.into_iter().chain(room).map(OsString::from))
+    };
+    for (typed, expected) in [("7", 7..=7), ("1-40", 1..=40), ("101-999", 101..=999)] {
+        let Ok(Command::Enroll(options)) = enroll(typed) else {
+            panic!("{typed} is refused")
+        };
+        assert_eq!(options.seats, Some(expected));
+    }
+    for typed in [
+        "", "0", "0-5", "40-1", "1-1000", "-5", "5-", "1-2-3", "1,2", "A12", "Asha",
+    ] {
+        assert!(enroll(typed).is_err(), "{typed}");
+    }
 }
 
 #[test]

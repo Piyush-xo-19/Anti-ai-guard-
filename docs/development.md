@@ -48,8 +48,10 @@ Toolchain installation and the first locked dependency fetch need network access
 
 | Arguments | Behavior | Exit status |
 | --- | --- | --- |
-| No arguments | Print help to stdout | 0 |
-| `--help` or `-h` | Print help to stdout | 0 |
+| No arguments, one join file beside the program, on Windows | Ask for consent, then start `join` [with administrator rights](m7-plan.md#m74-start-with-a-double-click) in a new window | 0 once that window opens, or after a no; otherwise 2. With these rights already, that of `join` |
+| No arguments, several join files beside it, on Windows | Say on stderr what to do | 2 |
+| No arguments otherwise | Print help to stdout. In a window that closes with the program, say on stderr that the join file is missing | 0, or 2 without the file |
+| `--help` or `-h` | Print help to stdout, whatever is beside the program | 0 |
 | `--version` or `-V` | Print `anti-ai-guard 0.1.0-alpha.1` to stdout | 0 |
 | Unsupported option or bare `scan` without consent/scope | Print a generic usage error to stderr, without echoing the arguments | 2 |
 | Extra global help/version arguments, duplicate flags or invalid collection scope | Reject before collection | 2 |
@@ -147,10 +149,10 @@ Choose only approved roots. See the [report guide](diagnostic-reports.md),
 Hosted server fixtures do not establish Windows 10/11 desktop support.
 
 The organizers' screen is `organizer --database PATH [--new]`; `--listen IP:PORT` on it
-lets laptops reach it. `enroll --database PATH --address IP:PORT --out FILE` writes one
-laptop's join file. See the [M5.2](m5-plan.md#m52-rules) and
-[M5.3 rules](m5-plan.md#m53-rules). A participant runs `join` as administrator
-([M5.5 rules](m5-plan.md#m55-rules)).
+lets laptops reach it. `enroll --database PATH --address IP:PORT --seats 1-40 --out FOLDER`
+writes the join file of each seat. See the [M5.2](m5-plan.md#m52-rules),
+[M5.3](m5-plan.md#m53-rules) and [M7.1 rules](m7-plan.md#m71-seats). A participant runs
+`join` as administrator ([M5.5 rules](m5-plan.md#m55-rules)).
 
 ## Issue maintenance checks (2026-10-30)
 

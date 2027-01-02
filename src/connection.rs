@@ -5,12 +5,11 @@
 //! can pose as the organizer. The organizer knows each laptop by the secret token in its
 //! join file. Each exchange is one connection: the hello and one message, then the reply.
 
-use crate::organizer::{now_ms, Organizer};
+use crate::organizer::{now_ms, Organizer, OrganizerError};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -59,7 +58,13 @@ impl Join {
         std::fs::File::open(path)?
             .take(16 * 1024)
             .read_to_string(&mut text)?;
-        serde_json::from_str(&text).map_err(invalid)
+        let join: Self = serde_json::from_str(&text).map_err(invalid)?;
+        // A log can be named after the ID, so it must not lead to another folder.
+        let plain = |letter: char| letter.is_ascii_alphanumeric() || letter == '-';
+        if !join.session_id.chars().all(plain) {
+            return Err(invalid(()));
+        }
+        Ok(join)
     }
 
     pub fn new(address: SocketAddr, session_id: String, token: String, certificate: &[u8]) -> Self {
@@ -76,33 +81,29 @@ impl Join {
     }
 }
 
-/// Enrolls one more laptop and writes its join file, which must not exist yet. Returns
-/// the new participant's ID.
-pub fn enroll(organizer: &mut Organizer, address: SocketAddr, out: &Path) -> io::Result<String> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(out)?;
-    let written = enroll_into(organizer, address, &mut file);
-    if written.is_err() {
-        drop(file);
-        let _ = std::fs::remove_file(out);
-    }
-    written
-}
-
-/// A participant whose join file could not be written is not enrolled.
-fn enroll_into(
+/// Enrolls one laptop for each of `files`, at its seat if it has one, and writes its join
+/// file there. Returns the new participants' IDs. If anything fails, nobody is enrolled.
+pub fn enroll<W: Write>(
     organizer: &mut Organizer,
     address: SocketAddr,
-    file: &mut impl Write,
-) -> io::Result<String> {
-    let id = format!("laptop-{}", &crate::screen::new_key()?[..8]);
-    let (certificate, _) = organizer.identity().map_err(invalid)?;
-    let token = organizer.enroll(&id).map_err(invalid)?;
-    let join = Join::new(address, id.clone(), token, &certificate);
-    if let Err(error) = serde_json::to_writer_pretty(file, &join) {
-        organizer.withdraw(&id).map_err(invalid)?;
-        return Err(error.into());
-    }
-    Ok(id)
+    files: impl IntoIterator<Item = (Option<u16>, W)>,
+) -> Result<Vec<String>, OrganizerError> {
+    let (certificate, _) = organizer.identity()?;
+    organizer.all_or_nothing(|organizer| {
+        let laptops = files.into_iter().map(|(seat, mut file)| {
+            let key = crate::screen::new_key().map_err(|_| OrganizerError::Storage)?;
+            let id = format!("laptop-{}", &key[..8]);
+            let token = organizer.enroll(&id)?;
+            if let Some(seat) = seat {
+                organizer.seat(&id, seat)?;
+            }
+            let join = Join::new(address, id.clone(), token, &certificate);
+            serde_json::to_writer_pretty(&mut file, &join).map_err(|_| OrganizerError::Storage)?;
+            file.flush().map_err(|_| OrganizerError::Storage)?;
+            Ok(id)
+        });
+        laptops.collect()
+    })
 }
 
 /// A new certificate and private key for one event, both DER.
@@ -328,10 +329,41 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut organizer = Organizer::create(&path).unwrap();
         let address = "127.0.0.1:8471".parse().unwrap();
-        assert!(enroll_into(&mut organizer, address, &mut Full).is_err());
-        assert!(organizer.sessions(0).unwrap().is_empty());
+        // A writer with a buffer fails only when that is emptied.
+        let full: [Box<dyn Write>; 2] = [Box::new(Full), Box::new(io::BufWriter::new(Full))];
+        for full in full {
+            // Not even the one before it, whose file was written.
+            let good: Box<dyn Write> = Box::new(io::sink());
+            let files = [(Some(1), good), (Some(2), full)];
+            assert!(enroll(&mut organizer, address, files).is_err());
+            assert!(organizer.sessions(0).unwrap().is_empty());
+        }
+        // The next try works.
+        let ids = enroll(&mut organizer, address, [(Some(2), io::sink())]).unwrap();
+        let sessions = organizer.sessions(0).unwrap();
+        assert_eq!(
+            (ids, sessions[0].seat),
+            (vec![sessions[0].id.clone()], Some(2))
+        );
         drop(organizer);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_join_file_cannot_name_another_folder() {
+        let path = std::env::temp_dir().join(format!("guard-join-{}.json", std::process::id()));
+        for (id, fits) in [
+            ("laptop-91613dd5", true),
+            ("../laptop", false),
+            ("C:x", false),
+        ] {
+            let address = "127.0.0.1:8471".parse().unwrap();
+            let join = Join::new(address, id.into(), String::new(), &[]);
+            std::fs::write(&path, serde_json::to_string(&join).unwrap()).unwrap();
+            let read = Join::read(&path);
+            let _ = std::fs::remove_file(&path);
+            assert_eq!(read.is_ok(), fits, "{id}");
+        }
     }
 
     #[test]

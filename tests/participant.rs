@@ -99,13 +99,13 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
     let mut told = Vec::new();
     // Selecting text in a console window can hold up whoever writes to it. Here that lasts
     // until the organizers know of the tool.
-    let mut tell = |line: &str| {
+    let mut tell = |line: &str, alert| {
         let limit = Instant::now() + Duration::from_secs(10);
         while !cancelled.load(Ordering::Relaxed) {
             assert!(Instant::now() < limit, "the window held up the reports");
             std::thread::sleep(Duration::from_millis(5));
         }
-        told.push(line.to_owned());
+        told.push((line.to_owned(), alert));
     };
     let link = Link {
         exchange: &mut exchange,
@@ -131,10 +131,16 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
     let changes = organizer.changes(ID).unwrap();
     let alert = changes.iter().find(|change| change.alert).unwrap();
     assert_eq!(alert.tool_id.as_deref(), Some("claude-code"));
-    assert!(told[0].starts_with("The check passed."), "{told:?}");
-    assert!(told[1].starts_with("An organizer verified"), "{told:?}");
-    assert!(told[2].starts_with("claude-code is running."), "{told:?}");
-    assert_eq!(told.len(), 3, "{told:?}");
+    // Only the tool is an alert, which comes in front of the other windows.
+    let expected = [
+        ("The check passed.", false),
+        ("An organizer verified", false),
+        ("claude-code is running.", true),
+    ];
+    assert_eq!(told.len(), expected.len(), "{told:?}");
+    for ((line, alert), (start, expected)) in told.iter().zip(expected) {
+        assert!(line.starts_with(start) && *alert == expected, "{told:?}");
+    }
 }
 
 #[test]
@@ -155,7 +161,7 @@ fn a_message_that_hangs_holds_up_no_alert() {
         cancelled.store(true, Ordering::Relaxed);
         None
     };
-    let mut tell = |line: &str| {
+    let mut tell = |line: &str, _| {
         if line.starts_with("claude-code is running.") {
             alerted.store(true, Ordering::Relaxed);
         }
@@ -193,7 +199,10 @@ fn an_unreachable_organizer_is_said_once_and_nothing_is_lost() {
         }
     };
     let mut told = Vec::new();
-    let mut tell = |line: &str| told.push(line.to_owned());
+    let mut tell = |line: &str, alert: bool| {
+        assert!(!alert, "{line}");
+        told.push(line.to_owned());
+    };
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -247,7 +256,7 @@ fn a_long_record_is_sent_without_a_pause() {
             Some(reply)
         };
         let mut told = Vec::new();
-        let mut tell = |line: &str| told.push(line.to_owned());
+        let mut tell = |line: &str, _| told.push(line.to_owned());
         let link = Link {
             exchange: &mut exchange,
             tell: &mut tell,
@@ -275,7 +284,7 @@ fn a_network_that_comes_back_at_the_end_still_gets_the_record() {
         (away >= Duration::from_millis(150)).then(|| organizer.receive(ID, message, NOW).unwrap())
     };
     let mut told = Vec::new();
-    let mut tell = |line: &str| told.push(line.to_owned());
+    let mut tell = |line: &str, _| told.push(line.to_owned());
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -322,7 +331,8 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
         }
         Some(reply)
     };
-    let mut tell = |_: &str| {};
+    let mut alerts = Vec::new();
+    let mut tell = |line: &str, alert: bool| alerts.extend(alert.then(|| line.to_owned()));
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -340,6 +350,8 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
 
     assert!(session.failed() && session.pending().is_empty());
     assert!(organizer.sessions(NOW).unwrap()[0].log_failed);
+    let last = alerts.last().unwrap();
+    assert!(last.starts_with("The session record cannot be saved."));
 }
 
 #[test]
@@ -358,7 +370,7 @@ fn nothing_is_sent_before_the_watch_has_scanned() {
         cancelled.store(true, Ordering::Relaxed);
         None
     };
-    let mut tell = |_: &str| {};
+    let mut tell = |_: &str, _| {};
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -386,7 +398,7 @@ fn a_watch_that_cannot_start_is_reported() {
     };
     let mut exchange = |_: &str| None;
     let mut told = Vec::new();
-    let mut tell = |line: &str| told.push(line.to_owned());
+    let mut tell = |line: &str, _| told.push(line.to_owned());
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
