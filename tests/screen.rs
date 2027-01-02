@@ -119,27 +119,38 @@ fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
         let grant = OrganizerDecision::GrantVerification;
         decide(&mut organizer, &mut laptop, grant);
         assert_eq!(new(&organizer, NOW), nothing);
-        // The second process of an app is no alert of its own.
-        for (tool, pid, first) in [("ollama", 1, true), ("ollama", 2, false), ("jan", 3, true)] {
-            let found = Signal::AmbiguousExecution {
-                tool_id: tool.into(),
-                rule_id: "example.rule".into(),
-                instance: ProcessInstance {
-                    boot_id: None,
-                    pid,
-                    start_time: None,
-                },
-            };
-            laptop.observe(found).unwrap();
+        // The second process of an app is no alert of its own, and two apps are two alerts,
+        // although one message brings both.
+        for (pid, tools, lines) in [
+            (1, &["ollama"][..], &["ollama"][..]),
+            (2, &["ollama"], &[]),
+            (3, &["jan", "lm-studio"], &["lm-studio", "jan"]),
+        ] {
+            for tool in tools {
+                let found = Signal::AmbiguousExecution {
+                    tool_id: tool.to_string(),
+                    rule_id: "example.rule".into(),
+                    instance: ProcessInstance {
+                        boot_id: None,
+                        pid,
+                        start_time: None,
+                    },
+                };
+                laptop.observe(found).unwrap();
+            }
             exchange(&mut organizer, &mut laptop);
-            let line = format!("Ambiguous execution, {tool}");
-            let expected = if first { vec![line] } else { vec![] };
+            let line = |tool: &&str| format!("Ambiguous execution, {tool}");
+            let expected: Vec<_> = lines.iter().map(line).collect();
             assert_eq!(new(&organizer, NOW), expected);
         }
-        // The organizers know their own decisions.
+        // The organizers know their own decisions, also while the laptop does not.
         for decision in [OrganizerDecision::OpenReview, OrganizerDecision::Reinstate] {
-            decide(&mut organizer, &mut laptop, decision);
-            assert_eq!(new(&organizer, NOW), nothing);
+            let seen = organizer.sessions(NOW).unwrap()[0].stored;
+            organizer.decide(ID, seen, decision, NOW).unwrap();
+            for _ in 0..3 {
+                assert_eq!(new(&organizer, NOW), nothing);
+                exchange(&mut organizer, &mut laptop);
+            }
         }
     }
     // A verified laptop that turns silent.
@@ -507,7 +518,7 @@ fn a_button_counts_only_for_what_its_page_showed() {
         organizer.receive(ID, &message.to_string(), NOW).unwrap();
     }
     let lines = news(&organizer, NOW, &mut vec![]).unwrap();
-    assert!(lines[1].ends_with(": The laptop contradicts what it sent before"));
+    assert!(lines[2].ends_with(": The laptop contradicts what it sent before"));
     assert!(post(&mut organizer, &review(1)).contains("&note=stale"));
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("name=\"seen\" value=\"2\""), "{page}");
@@ -613,6 +624,9 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
     exchange(&mut organizer, &mut laptop);
     assert_eq!(laptop.session().status(), SessionStatus::NotVerified);
     assert!(marked(&mut organizer));
+    // The grant settled the tool, so only what came after it is told.
+    let told = news(&organizer, NOW, &mut vec![]).unwrap();
+    assert_eq!(told, [format!("{ID}: Participant stopped")]);
 }
 
 #[test]
