@@ -44,7 +44,7 @@ These IDs correspond to the architecture document. A resolved part of a decision
 | V1-D06 | Runtime/storage approvals | Local AI runtimes prohibited while running, no approved-project exception (accepted 2026-12-20); storage declarations proposed | Define storage approval fields, reviewer authority and unapproved-device policy |
 | V1-D07 | Evidence lifecycle | Minimal redacted evidence and bounded storage required; each session log stops at 1 MiB (2026-12-23). The organizers delete an event's data after 30 days, and only they read it: [accepted 2027-01-01](#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | The guides say so from [M7.5](m7-plan.md#m75-after-the-event) on |
 | V1-D08 | Packaging/stack | Rust endpoint agreed; SQLite for the local audit log (accepted 2026-12-23); other technology choices remain proposals | Choose dependencies for each chunk; backend/UI framework and agent packaging later |
-| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval, which the four pinned versions have (2026-12-27) | Which rules may suspend is decided for these four; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
+| V1-D09 | Signature governance | Versioned identity rules proposed; suspending someone needs a separate rule approval, which the four pinned versions for Windows have (2026-12-27). The four for Linux (2027-01-02) only ask an organizer to look | Whether those for Linux count as proof too; review trusted artifacts/predicates before positive identity claims; signing/revocation ownership before distribution |
 
 ## M1-to-M2 review gate
 

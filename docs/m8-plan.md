@@ -24,7 +24,7 @@ systems may work, but nobody checks them.
 | [M8.1](#m81-running-programs) Running programs | **Implemented** ([cases](test-cases/m8.md)). `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
 | [M8.2](#m82-live-events) Live events | **Implemented** ([cases](test-cases/m8.md#m82-live-events)). `monitor` hears of every start. The chunk began with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool that ran for a second or longer is missing. One that ends sooner may be missed, and is counted. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
 | [M8.3](#m83-the-participants-program) The participant's program | **Implemented** ([cases](test-cases/m8.md#m83-the-participants-program)). `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
-| [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
+| [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | **Implemented** ([cases](test-cases/m8.md#m84-installed-tools-and-exact-versions)). The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
 | [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
 | M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
 
@@ -83,7 +83,7 @@ implementation of each.
 | `Provider` in `processes/mod.rs` | The running programs, one after the other, and details of a known one | `processes/windows.rs` | `processes/linux.rs` |
 | `EventSource` in `runtime/source.rs` | Live events, lost ones, and a full look in between | `runtime/etw.rs`, `etw.c` | `runtime/proc_events.rs` |
 | `InventoryFs`, `RootReader` in `inventory/mod.rs` | Folders and files, without following links | `inventory/windows.rs` | `inventory/linux.rs` |
-| `artifact::inspect` | Whether a running program is an exact known version | `artifact.rs` | The same file |
+| `matching` in `artifact/mod.rs` | Whether a running program is an exact known version | `artifact/windows.rs` | `version` in `processes/linux.rs` |
 | `platform::current` | The system, its version, and whether the program is administrator | `platform.rs` | The same file |
 | `ProcessInstance` in `model.rs` | Boot ID, process number and start time, so that two programs are never mixed up | `boot.rs`, `processes/windows.rs` | `/proc/sys/kernel/random/boot_id`, `/proc/PID/stat` |
 
@@ -200,8 +200,8 @@ sudo env "PATH=$PATH" ./anti-ai-guard
   behind it is opened.
 - **Exact versions.** `/proc/PID/exe` opens the very file that runs, also if it was renamed
   since. That is simpler than on Windows, where the program has to prove that a path is
-  that file.
-- **One catalog.** `catalog/windows-artifacts.json` becomes `catalog/artifacts.json`, and
+  that file. The [rules](artifact-identity.md#on-linux) say what else has to hold.
+- **One catalog.** `catalog/artifacts.json` has the versions of both systems, and
   each entry names its system. With two lists, the two sides of an event would have
   different versions, and nobody with Linux could be verified.
 

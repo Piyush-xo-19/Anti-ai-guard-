@@ -170,11 +170,12 @@ list of installed tools blocks nothing, because that list is information.
 Every scan reports again what still holds. If an organizer clears a session while
 the tool is still running, the next scan flags it again.
 
-All four built-in rules are approved as session evidence since 2026-12-27
+The four built-in rules for Windows are approved as session evidence since 2026-12-27
 ([decision](decisions.md#an-exact-version-match-counts-as-proof-2026-12-27)), so a match suspends
 a verified session. They match four exact versions only; any other version is found by
 name, which asks an organizer to look. The approval is a field of each rule in
-`catalog/windows-artifacts.json`, and a test makes a new rule need the same decision.
+`catalog/artifacts.json`, and a test makes a new rule need the same decision. The four
+[for Linux](artifact-identity.md#on-linux) do not have it, so they ask an organizer to look.
 
 Limits:
 
@@ -212,8 +213,8 @@ name, and says what is not found.
 
 ## Still open
 
-- **Which further versions may suspend someone?** The four exact-file rules do since
-  2026-12-27; a newer version needs the same decision (V1-D09).
+- **Which further versions may suspend someone?** The four exact-file rules for Windows do
+  since 2026-12-27. Those for Linux and every newer version need the same decision (V1-D09).
 - How long an event's data is kept, and how a participant sees an alert, was decided on
   2027-01-01 in the [M7 plan](m7-plan.md#decisions-in-this-plan).
 - The connection to the monitor ran against real processes only on the Windows Server

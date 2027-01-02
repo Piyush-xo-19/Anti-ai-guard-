@@ -76,9 +76,9 @@ another name is given.
 | `main.rs`, `lib.rs` | The commands and their options. Tests: `arguments`, `cli` |
 | `start.rs` | After a double-click, or one command on Linux: which join file it is, the yes, and on Windows the new start as administrator, which runs `join`. Tests: `start`, `linux` |
 | `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows, `linux.rs` asks Linux. Tests: `processes`, `linux` |
-| `inventory/` | Which known tools are installed, only as information. `windows.rs` walks through folders without following links |
+| `inventory/` | Which known tools are installed, only as information. `mod.rs` has the names and the rules. `windows.rs` and `linux.rs` open folders without following links. Tests: `inventory`, and in the files |
 | `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `proc_events.rs` is the one for Linux, and `inbox.rs` is what both share. `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor`, `linux` |
-| `catalog.rs`, `artifact.rs` | Exact versions, by the fingerprint of the file. The list is in `catalog/`. Tests: in the files |
+| `catalog.rs`, `artifact/` | Exact versions, by the fingerprint of the file. The list is in `catalog/`. `mod.rs` compares, and `windows.rs` proves which file a program runs. On Linux, `processes/linux.rs` just asks for it. Tests: in the files |
 | `scan.rs`, `policy.rs`, `report.rs` | One look at the computer, what it suggests, and its report. Tests: `contracts`, `reports` |
 | `model.rs`, `platform.rs`, `boot.rs`, `cancellation.rs` | Words that all parts share, the version of the system, its last start, Ctrl+C |
 | `watch.rs` | Turns findings into signals |

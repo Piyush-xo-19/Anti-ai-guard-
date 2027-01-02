@@ -31,7 +31,7 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.2 connection and enrollment, M5.3 screen, M5.4 live events and M5.5 participant command](docs/m5-plan.md), implemented with tests | A two-computer run |
 | M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides, M6.3 measurements, M6.5 every Windows account, M6.6 libraries and M6.7 audit fixes](docs/m6-plan.md) implemented | The runs on real computers |
 | M7: easier event day | [Started](docs/m7-plan.md) 2027-01-01: M7.1 seats, M7.2 alerts that nobody misses, M7.3 a page for a full room, M7.4 a start with a double-click, M7.5 a page about the whole event, implemented with tests, and the release step of M7.6 | Three withdrawn libraries of M7.6 ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)) |
-| M8: Linux laptops | [Started](docs/m8-plan.md) 2027-01-02: M8.1, the scan for running programs, M8.2, live events, and M8.3, the participant's program, implemented with tests on GitHub's Ubuntu | The other chunks, with a run on a real Ubuntu laptop. After that and the runs of M6 on Windows, version 0.1 can be published for both systems |
+| M8: Linux laptops | [Started](docs/m8-plan.md) 2027-01-02: M8.1, the scan for running programs, M8.2, live events, M8.3, the participant's program, and M8.4, installed tools and exact versions, implemented with tests on GitHub's Ubuntu | A package with guides, and a run on a real Ubuntu laptop. After that and the runs of M6 on Windows, version 0.1 can be published for both systems |
 
 Linux has no package yet and no run on a real laptop, so it does not count as supported. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 
@@ -173,7 +173,7 @@ A [fixed self-header boot adapter](docs/boot-identity.md) now supplies device-lo
 
 ## M2 pinned artifact pilot - 2026-11-01
 
-A compiled [single-artifact catalog](catalog/windows-artifacts.json) and
+A compiled [single-artifact catalog](catalog/artifacts.json) and
 [guarded native matcher](docs/artifact-identity.md) now support Codex CLI0.166.0
 Windows x64 under strict capability/digest/file-binding/lifetime checks. Unpinned
 variants remain candidates. The boot adapter merged in PR#26 after all seven

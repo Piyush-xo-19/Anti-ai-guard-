@@ -1,10 +1,10 @@
 # Frozen native artifact lab scope
 
 Updated: 2026-11-02 (Asia/Calcutta). These exact x64 versions are lab pins, not
-claims about the latest release. The [compiled catalog](../../catalog/windows-artifacts.json)
+claims about the latest release. The [compiled catalog](../../catalog/artifacts.json)
 records executable sizes, SHA-256 digests and official acquisition URLs.
-Catalog version: windows-artifact-pins-2026-12-27-v3 (the same four pins as 2026-11-02-v2, now approved as
-session evidence). A pin permits Corroborated
+Catalog version: artifact-pins-2027-01-02-v4. The four pins for Windows are those of 2026-11-02, approved as
+session evidence since 2026-12-27. Those [for Linux](#linux-2027-01-02) are new. A pin permits Corroborated
 diagnostic identity with guarded live-image binding, never eligibility.
 
 | Tool | Version | Acquisition provenance |
@@ -51,3 +51,23 @@ Only the consenting Windows 11 25H2 build 26200.9711 standard-user lab is curren
 available. The maintainer deferred Windows 10 VM work on 2026-11-02. Elevated,
 reboot/Fast Startup/restore and broader package/failure rows remain independent
 requirements. No automatic elevation, reboot or system-wide installation occurs.
+
+## Linux (2027-01-02)
+
+The same four versions, as the files that their makers offer for Linux on x64. GitHub's
+computers downloaded and compared them, without a login.
+
+| Tool | Version | Where the fingerprint comes from |
+| --- | --- | --- |
+| Codex CLI | 0.166.0 | The file in the archive of OpenAI's GitHub release. The archive has the digest that GitHub shows for it |
+| Claude Code | 2.1.316 | The official manifest names its size and digest. It is the signed manifest from above |
+| OpenCode 1 | 1.19.5 | The file in the archive of the GitHub release. The archive has the digest that GitHub shows for it |
+| OpenCode 2 | 2.2.5 | The file in the archive of the official download page. Nobody publishes a digest, as on Windows |
+
+- npm installs exactly these four files, so one fingerprint covers both ways to install them.
+- Other builds have other fingerprints and are not in the list: Claude Code's and OpenCode's
+  for the C library musl, OpenCode's for older processors, and all of them for ARM. They are
+  found by their name.
+- Together the four have 1.04 GiB, and one scan reads at most 1 GiB. If all four run at once,
+  one of them is found by its name only.
+- A match [asks an organizer to look](../artifact-identity.md#on-linux) and suspends nobody.

@@ -55,7 +55,9 @@ running program has a folder, and opens only the files that
 - **Never two programs mixed up.** The start time is read before and after the names. If it
   changed, the number belongs to another program by now. Linux counts it from the start of
   the computer, so it is no time of day, and the report leaves `creation_filetime` empty.
-- **Every finding is a candidate.** There are no fingerprints for Linux yet.
+- **Exact versions.** The file of a program with the name of Codex, Claude Code or OpenCode
+  is compared with the [known versions](artifact-identity.md#on-linux). Everything else is a
+  candidate by its name.
 
 ## Complete scans
 

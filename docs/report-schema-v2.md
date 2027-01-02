@@ -159,6 +159,9 @@ The [process scan](process-snapshots.md#on-linux) works on Linux. In its reports
 `Linux`, and `build` is the version of Ubuntu, such as `24.04`, or null for every other
 Linux. `creation_filetime` is null, because Linux counts the start of a program from the
 start of the computer and not as a time of day. It is not missing, so no gap says so.
+The [list of installed tools](installation-inventory.md#on-linux) and the
+[exact versions](artifact-identity.md#on-linux) work there too. One list of versions serves
+both systems: `artifact_catalog_version` is `artifact-pins-2027-01-02-v4`.
 
 Reports now carry `process-basename-indicators-v4` and `name-and-package-indicators-v4`, on
 Windows too, because one list has the names for both systems. The schema version stays 2,

@@ -6,9 +6,10 @@ that every version, packaging method, renamed program or coding behavior is know
 
 ## Trust root and initial scope
 
-[catalog/windows-artifacts.json](../catalog/windows-artifacts.json) is compiled
-into the scanner. It contains four exact Windows x64 pins: Codex CLI 0.166.0,
-Claude Code 2.1.316, OpenCode 1.19.5 and OpenCode 2.2.5. The
+[catalog/artifacts.json](../catalog/artifacts.json) is compiled
+into the scanner. It contains exact x64 pins of Codex CLI 0.166.0,
+Claude Code 2.1.316, OpenCode 1.19.5 and OpenCode 2.2.5: four for Windows and, since
+2027-01-02, four [for Linux](#on-linux). The
 [ground truth record](validation/native-artifacts.md) distinguishes release digests,
 signed manifests and the weaker official-HTTPS provenance of OpenCode 2. Catalog
 changes require repository review; there is no participant-provided catalog flag,
@@ -21,11 +22,11 @@ approval, exact official URL shapes and digest encoding, and rejects duplicate
 rules/digests. Unsupported versions/packaging remain candidates. The matching
 digest identifies OpenCode's generation; its shared basename cannot do so.
 A rule's approval is `diagnostic-closure`, or `session-evidence` once the maintainer
-allows it to suspend a participant ([M4.5 rules](m4-plan.md#m45-rules)). All four
-rules have the second value since 2026-12-27.
+allows it to suspend a participant ([M4.5 rules](m4-plan.md#m45-rules)). The four
+rules for Windows have the second value since 2026-12-27, those for Linux the first.
 Do not treat this pilot as completion of the full matrix.
 
-## Binding a digest to the actual process image
+## Binding a digest to the actual process image on Windows
 
 1. Consent and known native-name selection still happen
    before enrichment. Unknown/generic interpreters are not opened for hashing.
@@ -74,6 +75,27 @@ OS, or a separate tool calling APIs. A match flags a participant for an organize
 nothing is enforced on the laptop, and there is no eligibility decision.
 The existing selected-name boundary still misses arbitrary renamed/custom agents.
 
+## On Linux
+
+Since 2027-01-02, as a part of the [M8 plan](m8-plan.md#m84-installed-tools-and-exact-versions).
+The same code compares the size and the fingerprint, and it has the same limits for time
+and bytes. Only the way to the file is another one:
+
+- `/proc/N/exe` opens the very file that program N runs, also if an update has deleted it or
+  put another one in its place. So no path has to be proven, and no folder is held.
+- Before and after it is read, the program must have the same start time and run the same
+  file, by the numbers of its disk and of the file. A program can put another one in its own
+  place (`exec`) and keep its number and its start.
+- A tool that was recognized is remembered by all of these, so its file is read once.
+- Only an administrator may open the files of programs in other accounts. Some files are
+  closed even to them, such as those of an AppImage. Then the tool stays a candidate by its
+  name, without a gap, as on Windows.
+- One scan reads at most 1 GiB. All four tools together are a little larger, so one of them
+  stays a candidate then, and the report says `BudgetExceeded`.
+- A match asks an organizer to look, and the report names the exact version. It suspends
+  nobody before the maintainer has decided that it counts as proof on Linux too
+  ([V1-D09](decisions.md)).
+
 ## Reports and compatibility
 
 Schema v2 gains optional `artifact_rule_id` and `artifact_catalog_version` on
@@ -108,7 +130,7 @@ $env:GUARD_PINNED_LAB_CONSENT = 'yes'
 $env:GUARD_PINNED_LAB_RULE = 'codex-win-x64-0.166.0-sha256-v1'
 $env:GUARD_PINNED_LAB_ARTIFACT = 'C:\approved\lab\codex.exe'
 try {
-    cargo test --locked --offline --lib artifact::pinned_native_lab -- --ignored --exact --nocapture
+    cargo test --locked --offline --lib artifact::windows::tests::pinned_native_lab -- --ignored --exact --nocapture
 } finally {
     Remove-Item Env:GUARD_PINNED_LAB_CONSENT
     Remove-Item Env:GUARD_PINNED_LAB_RULE
