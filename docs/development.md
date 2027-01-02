@@ -90,7 +90,8 @@ only: a run for a pull request builds code that nobody has approved yet.
 
 ## Release a version
 
-Everyone can see the tag of step 3. The package and its text stay private until the last step.
+Only the draft is private until the last step. Everyone can see the tag of step 3 and, with a
+GitHub account, download the zip that the run of step 4 keeps, as for every run.
 
 1. Look at the tools again, because they change every week: the
    [known names](process-snapshots.md#known-program-names) and the
@@ -106,8 +107,8 @@ Everyone can see the tag of step 3. The package and its text stay private until 
    compare its fingerprint, and start the program from it.
 6. Press "Publish release".
 
-If something is wrong before the last step, delete the draft and the tag, and begin again.
-After it, never change a version: make the next one.
+If something is wrong before the last step, delete the draft, the tag and the zip of the run,
+and begin again. After it, never change a version: make the next one.
 
 ## Local tooling and the rustup crash observed during setup
 
