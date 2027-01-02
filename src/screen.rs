@@ -2,7 +2,7 @@
 //! comes first and in full, and everyone else takes one line. It offers only the decisions
 //! that a laptop would accept. The page has no scripts.
 
-use crate::audit::cause_name;
+use crate::audit::{cause_name, clock_ms};
 use crate::organizer::{
     decision_from_name, now_ms, own_catalog, ChangeView, Organizer, OrganizerError, SessionView,
 };
@@ -31,6 +31,8 @@ const DECISIONS: [(OrganizerDecision, &str); 3] = [
     (OrganizerDecision::OpenReview, "Open a review"),
     (OrganizerDecision::Reinstate, "Reinstate"),
 ];
+/// A page shows its own text and nothing else.
+const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'";
 const START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>Anti-AI Guard: organizer</title><style>\
@@ -295,8 +297,7 @@ fn answer(status: &str, headers: &str, body: &str) -> String {
     format!(
         "HTTP/1.1 {status}\r\n{headers}Content-Type: text/html; charset=utf-8\r\n\
          Content-Length: {}\r\nCache-Control: no-store\r\n\
-         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
-         form-action 'self'; frame-ancestors 'none'\r\n\
+         Content-Security-Policy: {POLICY}; form-action 'self'; frame-ancestors 'none'\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
          Connection: close\r\n\r\n{body}",
         body.len()
@@ -442,12 +443,47 @@ fn page(
         };
         let everyone = escape(&address.of(None));
         page += &format!("<p><a href=\"{everyone}\">All participants</a></p>");
-        participant(&mut page, organizer, session, address)?;
+        participant(&mut page, organizer, session, Some(address))?;
     } else {
         everyone(&mut page, organizer, sessions, address)?;
     }
     page += "</body></html>";
     Ok(Some(page))
+}
+
+/// What happened at an event that is over, as a page for a file: everyone in the order of the
+/// seats, with every change and decision, and without anything to press.
+pub fn summary(organizer: &Organizer) -> Result<String, OrganizerError> {
+    // Long after the last message, so that a log that stayed behind counts as lost.
+    let sessions = organizer.sessions(u32::MAX.into())?;
+    let (mut sections, mut alerts, mut unheard) = (String::new(), vec![], vec![]);
+    for session in &sessions {
+        if session.status.is_none() {
+            unheard.push(name(session));
+            continue;
+        }
+        let newest = organizer.newest_changes(&session.id, 1)?;
+        if newest.iter().any(|change| change.alert) {
+            alerts.push(name(session));
+        }
+        participant(&mut sections, organizer, session, None)?;
+    }
+    let list = |names: &[String]| match names {
+        [] => "none".to_owned(),
+        names => names.join(", "),
+    };
+    Ok(format!(
+        "{}<meta http-equiv=\"Content-Security-Policy\" content=\"{POLICY}\"></head><body>\
+         <h1>Anti-AI Guard: event</h1>\
+         <p>Made on {} by version {} of the program. Join files: {}.</p>\
+         <p>With an alert: {}.</p><p>Never reported: {}.</p>{sections}</body></html>",
+        START.replacen("organizer", "event", 1),
+        organizer.date(clock_ms())?,
+        crate::VERSION,
+        sessions.len(),
+        list(&alerts),
+        list(&unheard)
+    ))
 }
 
 /// Whoever needs someone, in full. Then everyone else, in one line each.
@@ -463,7 +499,7 @@ fn everyone(
     let (mut waiting, mut verified, mut unheard) = (vec![], vec![], vec![]);
     for session in &sessions {
         match session.status {
-            _ if needs_attention(session) => participant(page, organizer, session, address)?,
+            _ if needs_attention(session) => participant(page, organizer, session, Some(address))?,
             Some(SessionStatus::Verified) => verified.push(session),
             Some(_) => waiting.push(session),
             None => unheard.push(link(address, session)),
@@ -524,7 +560,7 @@ fn lines(
         let (at, cause, tool) = changes.first().map_or(Default::default(), |change| {
             (time(change.at_ms, zone), words(&change.cause), tool(change))
         });
-        let mut notes = warnings(session);
+        let mut notes = warnings(session, true);
         if changes.iter().any(|change| change.alert) {
             notes.push("There was an alert before.".into());
         }
@@ -545,18 +581,22 @@ fn lines(
     Ok(())
 }
 
-/// What an organizer has to know besides the status.
-fn warnings(session: &SessionView) -> Vec<String> {
+/// What an organizer has to know besides the status, during the event or after it.
+fn warnings(session: &SessionView, live: bool) -> Vec<String> {
     let other_catalog = session.catalog_version.as_deref();
     let other_catalog = other_catalog.is_some_and(|version| Some(version) != own_catalog());
     let mut warnings = Vec::new();
     for (shown, warning) in [
         (
+            !live && session.status == Some(SessionStatus::Verified),
+            "The end of monitoring was never reported.",
+        ),
+        (
             !session.current && !session.silent && session.status.is_some(),
             "No message yet since this program was started again.",
         ),
         (
-            session.silent && session.status.is_some(),
+            live && session.silent && session.status.is_some(),
             "No message for 30 seconds or more, so this status may no longer be true.",
         ),
         (
@@ -610,49 +650,57 @@ fn buttons(organizer: &Organizer, session: &SessionView, address: Address) -> St
     buttons
 }
 
-/// Everything that is known about one participant.
+/// Everything that is known about one participant. Without an address it is for the summary:
+/// every change, with its date, and nothing to press.
 fn participant(
     page: &mut String,
     organizer: &Organizer,
     session: &SessionView,
-    address: Address,
+    address: Option<Address>,
 ) -> Result<(), OrganizerError> {
     let zone = organizer.time_zone()?;
+    let time = |at_ms| match address {
+        Some(_) => Ok(time(at_ms, zone)),
+        None => organizer.date(at_ms),
+    };
     let class = if needs_attention(session) {
         " class=\"attention\""
     } else {
         ""
     };
     let status = status_words(session);
-    let reporting = if session.current {
-        "reporting"
-    } else {
-        "silent"
+    let reporting = match address {
+        None => "",
+        Some(_) if session.current => " (reporting)",
+        Some(_) => " (silent)",
     };
     let _ = write!(
         page,
-        "<section{class}><h2>{}</h2><p><strong>{status}</strong> ({reporting})</p>",
+        "<section{class}><h2>{}</h2><p><strong>{status}</strong>{reporting}</p>",
         name(session)
     );
-    for warning in warnings(session) {
+    for warning in warnings(session, address.is_some()) {
         *page += &format!("<p class=\"warn\">{warning}</p>");
     }
-    *page += &buttons(organizer, session, address);
+    if let Some(address) = address {
+        *page += &buttons(organizer, session, address);
+    }
     let decisions = organizer.decisions(&session.id)?;
     if !decisions.is_empty() {
-        let decisions: Vec<_> = decisions
+        let decisions = decisions
             .iter()
-            .map(|made| format!("{} {}", time(made.at_ms, zone), words(&made.action)))
-            .collect();
+            .map(|made| Ok(format!("{} {}", time(made.at_ms)?, words(&made.action))))
+            .collect::<Result<Vec<_>, OrganizerError>>()?;
         let _ = write!(
             page,
-            "<p>Decided so far (this computer's clock): {}. The table shows which ones the \
+            "<p>Decisions (the organizers' clock): {}. The table shows which ones the \
              laptop took.</p>",
             escape(&decisions.join(", "))
         );
     }
-    let changes = organizer.newest_changes(&session.id, READ_CHANGES)?;
-    if changes.iter().filter(|change| change.alert).count() as i64 >= READ_CHANGES {
+    let read = address.map_or(i64::MAX, |_| READ_CHANGES);
+    let changes = organizer.newest_changes(&session.id, read)?;
+    if changes.iter().filter(|change| change.alert).count() as i64 >= read {
         let _ = write!(
             page,
             "<p class=\"warn\">Only the newest {READ_CHANGES} alerts are shown. The event's \
@@ -670,12 +718,12 @@ fn participant(
         };
         for (place, changes) in changes.chunk_by(same).enumerate() {
             let alert = changes.iter().any(|change| change.alert);
-            if place >= SHOWN_ROWS && !alert {
+            if address.is_some() && place >= SHOWN_ROWS && !alert {
                 continue;
             }
             let (change, first) = (&changes[0], &changes[changes.len() - 1]);
             let class = if alert { " class=\"alert\"" } else { "" };
-            let (mut at, last) = (time(first.at_ms, zone), time(change.at_ms, zone));
+            let (mut at, last) = (time(first.at_ms)?, time(change.at_ms)?);
             if at != last {
                 at = format!("{at} to {last}");
             }

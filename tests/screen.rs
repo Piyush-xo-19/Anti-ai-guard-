@@ -4,7 +4,7 @@ mod support;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::ProcessInstance;
 use anti_ai_guard::organizer::{Organizer, LEASE_MS};
-use anti_ai_guard::screen::{new_key, news, respond, serve};
+use anti_ai_guard::screen::{new_key, news, respond, serve, summary};
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
 use serde_json::json;
@@ -251,7 +251,7 @@ fn a_decision_made_on_the_screen_reaches_the_laptop() {
     assert!(page.contains("value=\"GrantVerification\">Grant verification</button>"));
     assert!(!page.contains("value=\"Reinstate\""));
     let name = "example &lt;session&gt;";
-    assert!(!follow(&mut organizer, &page, name).contains("Decided so far"));
+    assert!(!follow(&mut organizer, &page, name).contains("Decisions ("));
     let decision =
         format!("key={KEY}&session=example+%3Csession%3E&seen=1&decision=GrantVerification");
     // The first press only asks, and names the participant.
@@ -354,7 +354,7 @@ fn whoever_is_fine_takes_one_line_below_those_who_need_someone() {
     assert!(line.contains("<td>Monitoring ended</td>") && !line.contains("<button"));
     // Everything else is on the page of that participant. Others still show in its title.
     let own = follow(&mut organizer, &page, "Seat 3 ");
-    assert!(own.contains("<section><h2>Seat 3 ") && own.contains("Decided so far"));
+    assert!(own.contains("<section><h2>Seat 3 ") && own.contains("Decisions ("));
     assert!(own.contains("<title>(1) ") && !own.contains("Seat 4 "));
     assert!(follow(&mut organizer, &own, "All participants").contains("Seat 4 "));
 
@@ -482,6 +482,9 @@ fn a_laptop_with_a_new_log_has_no_button_but_a_way_to_go_on() {
     assert!(!page.contains("<button"), "{page}");
     let lines = news(&organizer, NOW, &mut vec![]).unwrap();
     assert!(lines[1].ends_with(": The laptop's log is behind what it sent before"));
+    // It counts after the event too, however short before its end it was found.
+    let page = summary(&organizer).unwrap();
+    assert!(page.contains("The laptop's log is behind what it sent before."));
 }
 
 #[test]
@@ -688,6 +691,20 @@ fn a_long_history_shows_its_newest_rows_every_alert_and_one_row_for_equal_change
     assert!(page.find(&app).unwrap() < page.find(&oldest).unwrap());
     assert!(page.find(&oldest).unwrap() < page.find(&alert).unwrap());
     assert_eq!(organizer.changes(ID).unwrap().len(), 25);
+    // The summary has the other rows too, and the day.
+    let page = summary(&organizer).unwrap();
+    assert_eq!(page.matches("tool-").count(), 23);
+    let app = format!(
+        "<td>1970-01-01 {} to 1970-01-01 {}</td><td>Action required</td>\
+         <td>Ambiguous execution (3 processes)</td><td>tool-23</td></tr>",
+        time(23),
+        time(25)
+    );
+    let app = app.replace(
+        "1970-01-01",
+        if zone < 0 { "1969-12-31" } else { "1970-01-01" },
+    );
+    assert!(page.contains(&app), "{page}");
 }
 
 #[test]
@@ -720,6 +737,100 @@ fn a_flood_of_alerts_hides_no_newer_change_and_is_announced() {
     assert!(page.contains("Participant stopped"));
     assert!(page.contains("tool-1001.") && page.contains("tool-2.") && !page.contains("tool-1."));
     assert!(page.contains("Only the newest 1000 alerts are shown"));
+    let page = summary(&organizer).unwrap();
+    assert!(page.contains("tool-1.") && !page.contains("Only the newest"));
+}
+
+/// What people read who decide about a result after the event.
+#[test]
+fn the_summary_has_everyone_by_seat_and_nothing_to_press() {
+    let (_folder, path) = new_log();
+    let database = path.with_file_name("event.db");
+    let mut organizer = Organizer::create(&database).unwrap();
+    for (id, seat) in [
+        ("away", Some(27)),
+        ("without-seat", None),
+        (ID, Some(12)),
+        ("absent", Some(3)),
+        ("fine", Some(5)),
+    ] {
+        organizer.enroll(id).unwrap();
+        if let Some(seat) = seat {
+            organizer.seat(id, seat).unwrap();
+        }
+    }
+    // One is verified and never says that it ends. One was checked and stopped. One was
+    // flagged by a tool whose name is markup, and cleared. A laptop can claim any time.
+    let change = |revision: u64, status: &str, cause: &str, tool: Option<&str>| {
+        json!({"revision": revision, "at_ms": i64::MAX, "status": status, "cause": cause,
+            "alert": tool.is_some(), "tool_id": tool, "rule_id": tool, "installed": null})
+    };
+    let laptop = AuditedSession::create(&path, ID).unwrap();
+    let real: serde_json::Value = serde_json::from_str(&message(&laptop)).unwrap();
+    let send = |organizer: &mut Organizer, id, changes: &[serde_json::Value]| {
+        let last = changes.last().unwrap();
+        let message = json!({"version": 1, "session_id": id, "log_failed": false,
+            "catalog_version": real["catalog_version"],
+            "revision": last["revision"], "status": last["status"], "changes": changes});
+        organizer.receive(id, &message.to_string(), NOW).unwrap();
+    };
+    let passed = || change(1, "NotVerified", "PreflightPassed", None);
+    send(&mut organizer, "away", &[passed()]);
+    let grant = OrganizerDecision::GrantVerification;
+    organizer.decide("away", 1, grant, NOW).unwrap();
+    let granted = change(2, "Verified", "GrantVerification", None);
+    send(&mut organizer, "away", &[granted]);
+    let stopped = change(2, "NotVerified", "ParticipantStopped", None);
+    send(&mut organizer, "fine", &[passed(), stopped.clone()]);
+    send(&mut organizer, "without-seat", &[passed(), stopped]);
+    let flagged = change(1, "ActionRequired", "AmbiguousExecution", Some("<b>"));
+    send(&mut organizer, ID, &[flagged]);
+    organizer
+        .decide(ID, 1, OrganizerDecision::OpenReview, NOW)
+        .unwrap();
+    // While an organizer's program has the event, nothing else reads it.
+    assert!(Organizer::read(&database).is_err());
+    drop(organizer);
+    let before = std::fs::read(&database).unwrap();
+    let mut event = Organizer::read(&database).unwrap();
+    let page = summary(&event).unwrap();
+    assert!(event.enroll("another").is_err());
+    drop(event);
+    assert_eq!(std::fs::read(&database).unwrap(), before);
+    let missing = path.with_file_name("missing.db");
+    assert!(Organizer::read(&missing).is_err() && !missing.exists());
+
+    for expected in [
+        "<title>Anti-AI Guard: event</title>",
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\"",
+        "Join files: 5.",
+        "With an alert: Seat 12 <small>example &lt;session&gt;</small>.",
+        "Never reported: Seat 3 <small>absent</small>.",
+        "<td>unknown</td><td>Action required</td><td>Ambiguous execution</td><td>&lt;b&gt;</td>",
+        "Open review. The table shows which ones the laptop took.",
+    ] {
+        assert!(page.contains(expected), "no {expected} in {page}");
+    }
+    let places = ["Seat 5 <", "Seat 12 <", "Seat 27 <", ">without-seat<"];
+    let places = places.map(|name| page.find(&format!("<h2>{}", name.trim_start_matches('>'))));
+    assert!(places.is_sorted() && places[0].is_some(), "{page}");
+    let sections: Vec<_> = page.split("<section").skip(1).collect();
+    let marked = sections
+        .iter()
+        .map(|text| text.starts_with(" class=\"attention\""));
+    assert_eq!(marked.collect::<Vec<_>>(), [false, true, true, false]);
+    let ended = "The end of monitoring was never reported.";
+    assert!(sections[2].contains(ended) && page.matches(ended).count() == 1);
+    for live in [
+        "<form",
+        "<a ",
+        "http-equiv=\"refresh\"",
+        "(silent)",
+        "30 seconds",
+        "<b>",
+    ] {
+        assert!(!page.contains(live), "{live} in {page}");
+    }
 }
 
 #[test]

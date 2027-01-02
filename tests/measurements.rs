@@ -11,7 +11,7 @@ mod support;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{enroll, Client, Join};
 use anti_ai_guard::organizer::Organizer;
-use anti_ai_guard::screen::respond;
+use anti_ai_guard::screen::{respond, summary};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::sync::{message, receive};
 use program::{free, Event, Running, PROGRAM};
@@ -384,4 +384,9 @@ fn the_page_of_a_full_hall_is_quick_and_starts_with_the_alerts() {
     assert_eq!(top.matches("<section class=\"attention\">").count(), 10);
     assert!(!rest.contains("<section"));
     assert!(took < Duration::from_secs(1), "too slow");
+    let began = Instant::now();
+    let page = summary(&organizer).unwrap();
+    let (took, size) = (began.elapsed(), page.len() / 1024);
+    println!("MEASURED the summary of these laptops takes {took:.1?} and has {size} KB");
+    assert_eq!(page.matches("<section").count(), 100);
 }

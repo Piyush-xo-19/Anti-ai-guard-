@@ -11,6 +11,7 @@ proposal for the whole product, not a description of this code.
 
 `anti-ai-guard join` runs on each participant's laptop, `anti-ai-guard organizer` on one
 computer of the organizers. Both are the same file. There is no server on the internet.
+Before the event, `enroll` writes the join files. After it, `summary` writes one page.
 
 ```mermaid
 flowchart LR
@@ -88,7 +89,7 @@ another name is given.
 | `sync.rs` | The text of messages and replies |
 | `connection.rs` | Join files, and both ends of the encrypted connection |
 | `organizer.rs` | The event's file, and the rules for every message and decision |
-| `screen.rs` | Who needs someone, and why: the organizers' page and the lines in their terminal. On the page they come first and in full, and everyone else takes one line. It has no scripts, and only the organizers' own computer can open it |
+| `screen.rs` | Who needs someone, and why: the organizers' page and the lines in their terminal. On the page they come first and in full, and everyone else takes one line. It has no scripts, and only the organizers' own computer can open it. After the event, the same sections in the order of the seats become the page of `summary` |
 | `lab.rs` | Helpers for tests. Not part of the finished program |
 
 `tests/end_to_end.rs`, `tests/privacy.rs` and `tests/measurements.rs` run the finished
@@ -130,6 +131,7 @@ cases, and `tests/session.rs` has them.
 | The laptop's log | SQLite, version 1: `session`, `event` | `join` |
 | Message and reply | JSON, in the [sync contract](sync-contract-v1.md) | `join`, `organizer` |
 | The event's file | SQLite, version 5: `session` with the number of the seat, `identity`, `change`, `decision` | `enroll`, `organizer` |
+| The page about the event | HTML without scripts | `summary` |
 
 [Privacy](privacy.md) lists every field. The program does not convert old files: an event
 is finished with the version of the program that started it.

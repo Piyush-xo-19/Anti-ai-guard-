@@ -57,7 +57,7 @@ fn every_command_in_the_guides_is_accepted() {
         assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
         commands += 1;
     }
-    assert_eq!(commands, 8);
+    assert_eq!(commands, 9);
 }
 
 /// The guide's command and the double-click do the same.

@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M7.1 to M7.4 are implemented. The other chunks are not built yet.
+State: accepted 2027-01-01. M7.1 to M7.5 are implemented. M7.6 is not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -23,7 +23,7 @@ program changed after them, they would have to be run again.
 | [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | **Implemented.** A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
 | [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | **Implemented.** A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
 | [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | **Implemented.** A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
-| [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
+| [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | **Implemented.** `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
 | [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
 
 After M7.6 comes [M8](m8-plan.md), and then the runs on real computers. The first version,
@@ -165,12 +165,20 @@ anti-ai-guard summary --database event.db --out event.html
 | Where | Change |
 | --- | --- |
 | `lib.rs`, `main.rs` | The command. It never replaces a file, and it needs the organizers' program to be closed |
-| `organizer.rs` | Opens the event's file for reading only |
-| `screen.rs` | The sections of the page without buttons, in the order of the seats, with every change |
+| `organizer.rs` | Opens the event's file and changes nothing in it |
+| `screen.rs` | The sections of the page without buttons, in the order of the seats, with every change and its date. At the top, the seats with an alert and those that never reported |
 | Both guides | The data is kept for 30 days, and how to delete it |
 
-The page has no secret, no network address and no certificate in it. The privacy test
-searches it like everything else that the program writes.
+- The page has no secret, no network address and no certificate in it. The privacy test
+  searches it like everything else that the program writes.
+- It says what was known at the end: for someone who is still "Verified", that the end of
+  monitoring was never reported. Whether a laptop reports or is silent now is left out.
+- The times in a table come from the laptop's clock, and those of the decisions from the
+  organizers', as on the page during the event. The time zone is that of the computer on
+  which `summary` runs.
+- After a crash or a power cut, a write that was cut off is undone first, as at the next start
+  of the organizers' program. Nothing else in the file changes.
+- An entry is a join file. Someone who was enrolled again is there twice.
 
 ### M7.6: ready to publish
 

@@ -27,6 +27,7 @@ fn main() -> ExitCode {
         Ok(Command::Organizer(options)) => return organizer(options),
         Ok(Command::Enroll(options)) => return enroll(options),
         Ok(Command::Join(options)) => return keep_window(join(options)),
+        Ok(Command::Summary { database, out }) => return summary(&database, out),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = EtwSource::new(true).expect("monitor consent validated by parser");
@@ -328,6 +329,28 @@ fn enroll(options: EnrollOptions) -> ExitCode {
         "Enrolled {who}. Give each join file to its participant only: whoever has it can \
          report as them."
     );
+    ExitCode::SUCCESS
+}
+
+/// Writes the page about an event that is over.
+fn summary(database: &Path, out: PathBuf) -> ExitCode {
+    let page = Organizer::read(database).and_then(|event| screen::summary(&event));
+    let Ok(page) = page else {
+        return fail(
+            "could not read the event database. Stop the organizer's program first. One made by \
+             another version of this program cannot be read",
+        );
+    };
+    let mut made = Made::default();
+    let written = File::create_new(&out).and_then(|mut file| {
+        made.0.push(out);
+        file.write_all(page.as_bytes())
+    });
+    if written.is_err() {
+        return fail("could not write the page. It never replaces a file; choose another name");
+    }
+    made.0.clear();
+    say("The page is written. Open it in a browser. Only organizers should read it.");
     ExitCode::SUCCESS
 }
 

@@ -39,6 +39,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --seats N-M --out FOLDER
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
+       anti-ai-guard summary --database PATH --out FILE
        anti-ai-guard join --consent --file FILE [--log PATH] [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
 
 Options:
@@ -65,6 +66,8 @@ Organizer shows one event's participants on a page that only this computer can o
 Enroll adds a participant for each seat, such as --seats 1-40 or --seats 7, and writes the
 join files seat-001.json, seat-002.json and so on for their laptops. The organizers' page
 then shows the seat. Without --seats it adds one participant and writes one file.
+Summary writes one page about an event that is over, with every alert and decision by seat.
+It only reads the database, and it never replaces a file.
 Join checks this laptop, watches its programs live and reports to the organizer until
 the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights. Its log is
 beside FILE, named after the session, or at --log. The same log continues a session that
@@ -83,6 +86,11 @@ pub enum Command {
     Organizer(OrganizerOptions),
     Enroll(EnrollOptions),
     Join(JoinOptions),
+    /// A page about the event in `database`, in the new file `out`.
+    Summary {
+        database: std::path::PathBuf,
+        out: std::path::PathBuf,
+    },
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct JoinOptions {
@@ -409,6 +417,27 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     }))
 }
 
+fn parse_summary(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut database, mut out) = (None, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--database" && database.is_none() {
+            database = Some(path(args.next())?);
+        } else if arg == "--out" && out.is_none() {
+            out = Some(path(args.next())?);
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    Ok(Command::Summary {
+        database: database.ok_or(ArgumentError::Unsupported)?,
+        out: out.ok_or(ArgumentError::Unsupported)?,
+    })
+}
+
 fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         return Ok(Command::Help);
@@ -473,6 +502,9 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     }
     if first == "enroll" {
         return parse_enroll(args.collect());
+    }
+    if first == "summary" {
+        return parse_summary(args.collect());
     }
     if first == "join" {
         return parse_join(args.collect());

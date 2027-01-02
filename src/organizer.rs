@@ -235,16 +235,23 @@ impl Organizer {
 
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
-        let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 5 {
-            return Err(OrganizerError::Storage);
-        }
+        let db = of_this_version(connect(path, OpenFlags::empty())?)?;
         // `now_ms` starts again with every program. A log that was behind counts as lost from
         // the first moment until it has caught up.
         db.execute(
             "UPDATE session SET behind_since_ms = min(behind_since_ms, ?1)",
             [-(BEHIND_MS as i64)],
         )?;
+        let seen = HashMap::new();
+        Ok(Self { db, seen })
+    }
+
+    /// Opens the file of an event that is over and changes nothing in it. Refused while an
+    /// organizer's program has it.
+    pub fn read(path: &Path) -> Result<Self, OrganizerError> {
+        // Not read-only for SQLite: after a crash it first has to undo what was half written.
+        let db = of_this_version(connect(path, OpenFlags::empty())?)?;
+        db.pragma_update(None, "query_only", true)?;
         let seen = HashMap::new();
         Ok(Self { db, seen })
     }
@@ -657,6 +664,15 @@ impl Organizer {
         Ok(self.db.query_row(seconds, [], |row| row.get(0))?)
     }
 
+    /// The date and time of a moment, in the time zone of this computer.
+    pub fn date(&self, at_ms: u64) -> Result<String, OrganizerError> {
+        let seconds = (at_ms / 1000) as i64;
+        let date = "SELECT datetime(?1, 'unixepoch', 'localtime')";
+        let date: Option<String> = self.db.query_row(date, [seconds], |row| row.get(0))?;
+        // A laptop can claim a moment that no calendar has.
+        Ok(date.unwrap_or_else(|| "unknown".into()))
+    }
+
     /// Every decision for a participant, oldest first.
     pub fn decisions(&self, session_id: &str) -> Result<Vec<DecisionView>, OrganizerError> {
         let mut query = self.db.prepare(
@@ -763,6 +779,15 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     db.busy_timeout(std::time::Duration::ZERO)?;
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
+    Ok(db)
+}
+
+/// Another version of this program would not understand its own file here.
+fn of_this_version(db: Connection) -> Result<Connection, OrganizerError> {
+    let version: u32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version != 5 {
+        return Err(OrganizerError::Storage);
+    }
     Ok(db)
 }
 

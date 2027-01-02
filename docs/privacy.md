@@ -36,6 +36,7 @@ commands.
 | The session log on the laptop, beside the join file or at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
 | The messages to the organizers, encrypted | The random ID of the session, the version of the tool list, and for each change: the time, the status, the cause, the AI tool, the rule and the installed AI tools of a passed check |
 | The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, the numbers of the seats, and the secrets that let the laptops connect |
+| The page that `summary` writes after the event | For each participant: the number of the seat, the random ID, every change with its time, the status, the cause and the AI tool, for how long a verified laptop was silent, what is missing in its record, and the organizers' decisions. No secret, network address or certificate |
 | The join file | The random ID, a secret, the organizer's address and the event's certificate. The number of the seat is only in its name, and the laptop does not send it |
 
 None of these holds a name of a person or computer, a file path, a command line, or the
@@ -44,8 +45,8 @@ which seat, and that list is not part of the program. While a laptop is connecte
 organizer's computer sees its network address. The program uses it only to limit the
 connections of one address, and does not save it.
 
-The program deletes nothing. The log and the database stay until someone deletes the
-files. The rule for the organizers: they delete the database
+The program deletes nothing. The log, the database and the page stay until someone deletes
+the files. The rule for the organizers: they delete the database and the page
 [30 days after the event](decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01),
 unless they told the participants otherwise.
 

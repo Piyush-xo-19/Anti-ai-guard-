@@ -216,6 +216,50 @@ fn the_organizer_screen_needs_a_database_and_never_starts_one_unasked() {
 }
 
 #[test]
+fn a_summary_needs_an_event_and_never_replaces_a_file() {
+    let (_folder, log) = support::new_log();
+    let [database, seats, page] = ["event.db", "seats", "event.html"].map(|name| {
+        let path = log.with_file_name(name);
+        path.to_str().unwrap().to_owned()
+    });
+    let summary = ["summary", "--database", &database, "--out", &page];
+    for wrong in [&summary[..1], &summary[..3], &["summary", "--out", &page]] {
+        assert_eq!(run(wrong).status.code(), Some(2), "{wrong:?}");
+    }
+    for more in ["--new", "--database", "--out"] {
+        let twice = [&summary[..], &[more, "other"]].concat();
+        assert_eq!(run(&twice).status.code(), Some(2), "{more}");
+    }
+    let missing = run(&summary);
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(!std::path::Path::new(&database).exists() && !std::path::Path::new(&page).exists());
+    let enroll = ["enroll", "--new", "--database", &database, "--seats", "7"];
+    let address = ["--address", "127.0.0.1:8471", "--out", &seats];
+    assert!(run(&[&enroll[..], &address].concat()).status.success());
+    assert!(run(&summary).status.success());
+    let written = std::fs::read_to_string(&page).unwrap();
+    assert!(written.contains("Never reported: Seat 7 ") && written.ends_with("</html>"));
+    // Whoever gets the page must not be able to report as someone, or to find the computer.
+    let join = std::fs::read(std::path::Path::new(&seats).join("seat-007.json")).unwrap();
+    let join: serde_json::Value = serde_json::from_slice(&join).unwrap();
+    for (name, shown) in [
+        ("session_id", true),
+        ("token", false),
+        ("address", false),
+        ("certificate", false),
+    ] {
+        assert_eq!(
+            written.contains(join[name].as_str().unwrap()),
+            shown,
+            "{name}"
+        );
+    }
+    std::fs::write(&page, "other notes").unwrap();
+    assert_eq!(run(&summary).status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&page).unwrap(), "other notes");
+}
+
+#[test]
 fn enrolling_needs_an_address_that_a_laptop_can_reach() {
     let all = ["enroll", "--database", "event.db", "--out", "join.json"];
     for extra in [

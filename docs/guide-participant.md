@@ -93,3 +93,6 @@ again.
    that part of your record has not reached them. If a line that starts with "error:"
    appears instead, keep the folder and tell them.
 3. Delete the folder when the organizers say so. Nothing else was put on your laptop.
+
+The organizers delete what your laptop sent them 30 days after the event, unless they told
+you another time.

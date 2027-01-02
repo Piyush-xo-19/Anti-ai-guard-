@@ -194,6 +194,29 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     }
     event.page(&["Monitoring ended"]);
     window.wait().unwrap();
+
+    // Afterwards, the page about the whole event.
+    event.organizer.stop();
+    event.organizer.read_to_end();
+    let page = event.file("event.html");
+    let mut summary = Command::new(PROGRAM);
+    summary.args(["summary", "--database"]);
+    summary.arg(event.file("event.db")).arg("--out").arg(&page);
+    assert!(summary.status().unwrap().success());
+    let page = std::fs::read_to_string(page).unwrap();
+    assert_nothing_private("the summary", page.as_bytes());
+    for expected in [
+        "With an alert: Seat 12 <small>laptop-",
+        "Installed: claude-code",
+        "Ambiguous execution",
+        "ollama",
+        "Open review",
+        "Reinstate",
+        "Participant stopped",
+        "Monitoring ended",
+    ] {
+        assert!(page.contains(expected), "no {expected} in {page}");
+    }
 }
 
 #[test]

@@ -149,9 +149,19 @@ to an organizer started with the same `event.db`.
 
 This shows that what was saved has arrived, not that nothing was missed.
 
-Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
-the join files. Keep it as long as someone can question a result. Then delete it, the
-join files and your list of names.
+Then stop with Ctrl+C, and write one page about the whole event:
+
+    .\anti-ai-guard.exe summary --database event.db --out event.html
+
+Open `event.html` in a browser. It starts with the seats that had an alert and those that
+never reported. Below, in the order of the seats, is every change and every decision, with
+its date. It has no names and no secrets, but only organizers should read it. An alert is a
+reason to ask, not proof that someone cheated.
+
+`event.db` holds the same, and also the secrets of the join files. 30 days after the event,
+or when you told the participants, delete `event.db`, `event.html`, the join files, your list
+of names and every copy, and empty the recycle bin. If someone still questions a result
+then, keep them until that is settled.
 
 The program itself is only its folder. Windows also remembers that you allowed it on the
 network. You can undo that under "Allow an app through Windows Firewall".
