@@ -148,10 +148,8 @@ fn every_function_of_the_system_is_in_the_document() {
         for entry in fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
             // These are only in test builds.
-            if path
-                .file_stem()
-                .is_some_and(|name| name == "lab" || name == "tests")
-            {
+            let name = path.file_stem().and_then(|name| name.to_str());
+            if matches!(name, Some("lab" | "tests" | "test_folder")) {
                 continue;
             }
             if path.is_dir() {
