@@ -229,7 +229,14 @@ fn join(options: JoinOptions) -> ExitCode {
              another session",
         );
     };
+    // Whoever reads the lines from a file or a pipe, such as a test, gets no window.
+    let mut in_front = |alert: &str| {
+        if io::stdout().is_terminal() {
+            show_in_front(alert);
+        }
+    };
     if let Some(alert) = restarted {
+        in_front(&alert);
         say(&alert);
     }
     use SessionStatus::{Suspended, UnderReview};
@@ -253,17 +260,10 @@ fn join(options: JoinOptions) -> ExitCode {
         return fail("could not set up monitoring");
     };
     let mut exchange = |message: &str| client.exchange(message);
-    let mut tell = |line: &str, alert| {
-        // First, because selected text can hold up the window. Whoever reads the lines from a
-        // file or a pipe, such as a test, gets no window.
-        if alert && io::stdout().is_terminal() {
-            show_in_front(line);
-        }
-        say(line);
-    };
     let link = participant::Link {
         exchange: &mut exchange,
-        tell: &mut tell,
+        tell: &mut say,
+        alert: &mut in_front,
         every: Duration::from_secs(5),
     };
     let check = watch::preflight(&scan);

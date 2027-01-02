@@ -85,7 +85,7 @@ another name is given.
 | `session.rs` | The status and its rules. No files, no clock, no network |
 | `audit.rs` | The laptop's log. A change takes effect only once it is saved |
 | `alert.rs` | What the participant reads, and the message in front of the other windows |
-| `participant.rs` | A whole run on the laptop. One thread watches, one talks to the organizers, one writes to the window, so that none has to wait for another |
+| `participant.rs` | A whole run on the laptop. One thread watches, one talks to the organizers, one writes to the window, and one shows alerts in front, so that none has to wait for another |
 | `sync.rs` | The text of messages and replies |
 | `connection.rs` | Join files, and both ends of the encrypted connection |
 | `organizer.rs` | The event's file, and the rules for every message and decision |
