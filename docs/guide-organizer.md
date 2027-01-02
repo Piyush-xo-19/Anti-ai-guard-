@@ -150,8 +150,9 @@ to an organizer started with the same `event.db`.
 This shows that what was saved has arrived, not that nothing was missed.
 
 Then stop with Ctrl+C. `event.db` holds what was reported, your decisions and the secrets of
-the join files. Keep it as long as someone can question a result. Then delete it, the
-join files and your list of names.
+the join files. 30 days after the event, or when you told the participants, delete it, the
+join files, your list of names and every copy. If someone still questions a result then,
+keep them until that is settled.
 
 The program itself is only its folder. Windows also remembers that you allowed it on the
 network. You can undo that under "Allow an app through Windows Firewall".
