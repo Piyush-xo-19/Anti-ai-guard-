@@ -84,7 +84,7 @@ pub fn enroll<W: Write>(
 ) -> Result<Vec<String>, OrganizerError> {
     let (certificate, _) = organizer.identity()?;
     organizer.all_or_nothing(|organizer| {
-        let laptops = files.into_iter().map(|(seat, file)| {
+        let laptops = files.into_iter().map(|(seat, mut file)| {
             let key = crate::screen::new_key().map_err(|_| OrganizerError::Storage)?;
             let id = format!("laptop-{}", &key[..8]);
             let token = organizer.enroll(&id)?;
@@ -92,7 +92,8 @@ pub fn enroll<W: Write>(
                 organizer.seat(&id, seat)?;
             }
             let join = Join::new(address, id.clone(), token, &certificate);
-            serde_json::to_writer_pretty(file, &join).map_err(|_| OrganizerError::Storage)?;
+            serde_json::to_writer_pretty(&mut file, &join).map_err(|_| OrganizerError::Storage)?;
+            file.flush().map_err(|_| OrganizerError::Storage)?;
             Ok(id)
         });
         laptops.collect()
@@ -322,11 +323,15 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut organizer = Organizer::create(&path).unwrap();
         let address = "127.0.0.1:8471".parse().unwrap();
-        // Not even the one before it, whose file was written.
-        let good: Box<dyn Write> = Box::new(io::sink());
-        let files = [(Some(1), good), (Some(2), Box::new(Full))];
-        assert!(enroll(&mut organizer, address, files).is_err());
-        assert!(organizer.sessions(0).unwrap().is_empty());
+        // A writer with a buffer fails only when that is emptied.
+        let full: [Box<dyn Write>; 2] = [Box::new(Full), Box::new(io::BufWriter::new(Full))];
+        for full in full {
+            // Not even the one before it, whose file was written.
+            let good: Box<dyn Write> = Box::new(io::sink());
+            let files = [(Some(1), good), (Some(2), full)];
+            assert!(enroll(&mut organizer, address, files).is_err());
+            assert!(organizer.sessions(0).unwrap().is_empty());
+        }
         // The next try works.
         let ids = enroll(&mut organizer, address, [(Some(2), io::sink())]).unwrap();
         let sessions = organizer.sessions(0).unwrap();
