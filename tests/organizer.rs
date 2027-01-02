@@ -775,6 +775,38 @@ fn only_long_silences_of_a_verified_laptop_are_added_up() {
     }
 }
 
+/// The power goes off in the middle of a write. What was stored before it still counts.
+#[test]
+fn an_event_can_be_read_after_a_crash() {
+    let (_folder, path) = new_log();
+    let file = |name| path.with_file_name(name);
+    let database = file("event.db");
+    Organizer::create(&database).unwrap().enroll(ID).unwrap();
+    let whole = std::fs::read(&database).unwrap();
+    // More than SQLite keeps in memory, so that a part is in the file before it counts.
+    let writing = Connection::open(&database).unwrap();
+    let half = "BEGIN; DELETE FROM session; CREATE TABLE filler AS
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+        SELECT randomblob(1000) FROM n";
+    writing.execute_batch(half).unwrap();
+    std::fs::copy(&database, file("crashed.db")).unwrap();
+    std::fs::copy(file("event.db-journal"), file("crashed.db-journal")).unwrap();
+    assert_ne!(std::fs::read(file("crashed.db")).unwrap(), whole);
+    let event = Organizer::read(&file("crashed.db")).unwrap();
+    assert_eq!(event.sessions(0).unwrap()[0].id, ID);
+}
+
+#[test]
+fn the_file_of_another_version_is_refused() {
+    let (_folder, path) = new_log();
+    Organizer::create(&path).unwrap();
+    assert!(Organizer::open(&path).is_ok() && Organizer::read(&path).is_ok());
+    let other = Connection::open(&path).unwrap();
+    other.pragma_update(None, "user_version", 4).unwrap();
+    drop(other);
+    assert!(Organizer::open(&path).is_err() && Organizer::read(&path).is_err());
+}
+
 #[test]
 fn an_older_decision_sent_again_does_not_replace_a_newer_one() {
     let (_folder, path) = new_log();

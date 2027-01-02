@@ -19,6 +19,27 @@ pub fn current() -> Platform {
         inspection_mode,
     }
 }
+/// A function of Windows that is looked up only when it is needed. Its library stays loaded.
+#[cfg(windows)]
+pub(crate) fn look_up(function: &std::ffi::CStr, library: &str) -> Option<*mut std::ffi::c_void> {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryExW(name: *const u16, file: *mut c_void, flags: u32) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
+    }
+    const ONLY_FROM_WINDOWS: u32 = 0x800;
+    let name: Vec<u16> = library.encode_utf16().chain([0]).collect();
+    // SAFETY: a name that ends with a zero.
+    let library = unsafe { LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), ONLY_FROM_WINDOWS) };
+    if library.is_null() {
+        return None;
+    }
+    // SAFETY: a loaded library and a name that ends with a zero.
+    let address = unsafe { GetProcAddress(library, function.as_ptr().cast()) };
+    (!address.is_null()).then_some(address)
+}
+
 #[cfg(not(windows))]
 fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
     (OperatingSystem::Unknown, None, InspectionMode::Unknown)

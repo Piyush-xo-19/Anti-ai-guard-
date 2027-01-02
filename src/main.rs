@@ -1,25 +1,33 @@
+use anti_ai_guard::alert::show_in_front;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{Client, Join};
-use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::model::InspectionMode;
+use anti_ai_guard::organizer::{now_ms, Organizer};
 use anti_ai_guard::runtime::{etw::EtwSource, session::Config, SourceError};
 use anti_ai_guard::session::SessionStatus;
-use anti_ai_guard::{connection, participant, scan, screen, watch};
+use anti_ai_guard::{cancellation, connection, participant, platform, scan, screen, start, watch};
 use anti_ai_guard::{
     parse_args, Command, EnrollOptions, JoinOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
 };
-use std::io::{self, Write};
+use std::fs::{self, File};
+use std::io::{self, IsTerminal, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 fn main() -> ExitCode {
     let (output, code) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Command::Start) => match start() {
+            Some(code) => return code,
+            None => (HELP.to_owned(), 0),
+        },
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
         Ok(Command::Organizer(options)) => return organizer(options),
         Ok(Command::Enroll(options)) => return enroll(options),
-        Ok(Command::Join(options)) => return join(options),
+        Ok(Command::Join(options)) => return keep_window(join(options)),
+        Ok(Command::Summary { database, out }) => return summary(&database, out),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = EtwSource::new(true).expect("monitor consent validated by parser");
@@ -85,20 +93,120 @@ const NO_DATABASE: &str = "could not open the event database. --new starts one, 
                            program can use it at a time, and one made by another version of \
                            this program cannot be opened";
 
-fn database(path: &Path, new: bool) -> Option<Organizer> {
-    let database = if new {
-        Organizer::create(path)
-    } else {
-        Organizer::open(path)
-    };
-    database.ok()
+/// What this run made. It goes away again unless the whole run worked: a second try would
+/// find it in the way.
+#[derive(Default)]
+struct Made(Vec<PathBuf>);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        // A folder was made before the files in it.
+        for path in self.0.iter().rev() {
+            let _ = fs::remove_file(path).or_else(|_| fs::remove_dir(path));
+        }
+    }
 }
+
+/// `made` must be older than the database, which has to be closed before it can go.
+fn database(path: &Path, new: bool, made: &mut Made) -> Option<Organizer> {
+    if !new {
+        return Organizer::open(path).ok();
+    }
+    // Nothing that was there before may go away later, or be a join file of this run.
+    File::create_new(path).ok()?;
+    made.0.push(path.to_owned());
+    Organizer::create(path).ok()
+}
+
+fn say(line: &str) {
+    let _ = writeln!(io::stdout(), "{line}");
+}
+
+/// If the window would close with the program, its last lines have to be read first.
+fn keep_window(code: ExitCode) -> ExitCode {
+    if start::own_window() {
+        say("Press Enter to close this window.");
+        let enter = std::thread::spawn(start::wait_for_enter);
+        // Someone can also close it with the mouse, now or already during the event.
+        while !enter.is_finished() && !cancellation::window_closes() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    code
+}
+
+/// What a double-click on the program does. Before the yes, it looks only at the names of the
+/// files beside it. None if there is nothing to start, and someone typed the program's name.
+fn start() -> Option<ExitCode> {
+    // Linux follows: docs/m8-plan.md#m83-the-participants-program.
+    if !cfg!(windows) {
+        return None;
+    }
+    let done = |message: &str| Some(keep_window(fail(message)));
+    let Ok(program) = std::env::current_exe() else {
+        return done("could not find the folder of this program");
+    };
+    let files = program.parent().map(start::join_files);
+    let Some(Ok(files)) = files else {
+        return done("could not look into the folder of this program");
+    };
+    let file = match &files[..] {
+        [file] => file,
+        [] if !start::own_window() => return None,
+        [] => return done(NO_FILE),
+        _ => return done(SEVERAL_FILES),
+    };
+    say(CONSENT);
+    if !start::agrees(io::stdin().lock()) {
+        say("You did not agree, so nothing was read or sent.");
+        return Some(keep_window(ExitCode::SUCCESS));
+    }
+    if Join::read(file).is_err() {
+        return done("could not read the file from the organizers");
+    }
+    let options = start::options(file);
+    if platform::current().inspection_mode == InspectionMode::ElevatedDiagnostic {
+        return match parse_args(options) {
+            Ok(Command::Join(options)) => Some(keep_window(join(options))),
+            _ => done("could not use the options"),
+        };
+    }
+    say("Windows now asks whether to allow this program. Choose Yes. It goes on in a new window.");
+    if start::with_full_rights(&program, &options) {
+        return Some(ExitCode::SUCCESS);
+    }
+    done(
+        "without administrator rights, Windows does not tell this program which programs start, \
+         so it did nothing. Open it again and choose Yes",
+    )
+}
+
+const NO_FILE: &str = "your file from the organizers, such as seat-012.json, is not here. \
+    Put it into the folder of this program and open the program again. If the program is still \
+    in a zip file, choose \"Extract all\" first";
+const SEVERAL_FILES: &str = "there are several files from the organizers beside this program. \
+    Leave only yours there, and open the program again";
+/// docs/privacy.md in short.
+const CONSENT: &str = "\
+AI help is not allowed in this competition. If you agree, this program tells the organizers
+when an AI tool runs on this laptop.
+
+It reads    which programs run, in every Windows account, and whether Codex, Claude Code or
+            OpenCode is installed. Everything about other programs is dropped at once.
+It keeps    a record beside this program: which AI tool it found and when, and whether
+            monitoring worked.
+It sends    that record to the organizers, encrypted. For them you are the seat in the name
+            of your file. Your own name is not in it.
+It never    reads what you type elsewhere, your screen, your documents or your browser. It
+            closes and changes nothing.
+
+More: https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/privacy.md
+
+Close AI tools first. You can stop at any time with Ctrl+C.
+Type yes and press Enter if you agree:";
 
 /// Runs a participant's side of an event.
 fn join(options: JoinOptions) -> ExitCode {
-    let say = |line: &str| {
-        let _ = writeln!(io::stdout(), "{line}");
-    };
     let client = Join::read(&options.file).and_then(|join| {
         let client = Client::new(&join)?;
         Ok((join.session_id, client))
@@ -106,14 +214,20 @@ fn join(options: JoinOptions) -> ExitCode {
     let Ok((id, client)) = client else {
         return fail("could not read the join file");
     };
+    // A new join file for the same seat is another session, and so gets another log.
+    let beside = || options.file.with_file_name(format!("{id}.db"));
+    let log = options.log.clone().unwrap_or_else(beside);
     // The same log continues a session that stopped. It is told as a restart.
-    let session = if options.log.exists() {
-        watch::reopen(&options.log, &id)
+    let session = if log.exists() {
+        watch::reopen(&log, &id)
     } else {
-        AuditedSession::create(&options.log, &id).map(|session| (session, None))
+        AuditedSession::create(&log, &id).map(|session| (session, None))
     };
     let Ok((mut session, restarted)) = session else {
-        return fail("could not use the session log, or it belongs to another session");
+        return fail(
+            "could not use the session log. It is open in another window, or it belongs to \
+             another session",
+        );
     };
     if let Some(alert) = restarted {
         say(&alert);
@@ -139,7 +253,14 @@ fn join(options: JoinOptions) -> ExitCode {
         return fail("could not set up monitoring");
     };
     let mut exchange = |message: &str| client.exchange(message);
-    let mut tell = |line: &str| say(line);
+    let mut tell = |line: &str, alert| {
+        // First, because selected text can hold up the window. Whoever reads the lines from a
+        // file or a pipe, such as a test, gets no window.
+        if alert && io::stdout().is_terminal() {
+            show_in_front(line);
+        }
+        say(line);
+    };
     let link = participant::Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -161,32 +282,80 @@ fn join(options: JoinOptions) -> ExitCode {
     }
 }
 
-/// Adds a participant and writes the file that their laptop needs.
+/// Creates the join files, still empty: one for each seat, or a single one.
+fn join_files(options: &EnrollOptions, made: &mut Made) -> io::Result<Vec<(Option<u16>, File)>> {
+    let mut create = |seat, path: PathBuf| {
+        let file = File::create_new(&path)?;
+        made.0.push(path);
+        Ok((seat, file))
+    };
+    let Some(seats) = options.seats.clone() else {
+        return Ok(vec![create(None, options.out.clone())?]);
+    };
+    let name = |seat| options.out.join(format!("seat-{seat:03}.json"));
+    seats.map(|seat| create(Some(seat), name(seat))).collect()
+}
+
+/// Adds participants and writes the files that their laptops need.
 fn enroll(options: EnrollOptions) -> ExitCode {
-    let Some(mut database) = database(&options.database, options.new) else {
+    let mut made = Made::default();
+    if options.seats.is_some() && fs::create_dir(&options.out).is_ok() {
+        made.0.push(options.out.clone());
+    }
+    // The files come first: a name that is taken is the likeliest mistake.
+    let files = match join_files(&options, &mut made) {
+        Ok(files) => files,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return fail(
+                "a join file with this name exists already; choose another name or folder",
+            );
+        }
+        Err(_) => return fail("could not write the join file"),
+    };
+    let Some(mut database) = database(&options.database, options.new, &mut made) else {
         return fail(NO_DATABASE);
     };
-    match connection::enroll(&mut database, options.address, &options.out) {
-        Ok(id) => {
-            let _ = writeln!(
-                io::stdout(),
-                "Enrolled {id}. Give the join file to that participant only: whoever has it \
-                 can report as them."
-            );
-            ExitCode::SUCCESS
-        }
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            fail("the join file exists already; choose another name")
-        }
-        Err(_) => fail("could not write the join file"),
+    let Ok(ids) = connection::enroll(&mut database, options.address, files) else {
+        return fail("could not write the event database or a join file");
+    };
+    made.0.clear();
+    let who = match &options.seats {
+        Some(seats) if ids.len() > 1 => format!("seats {} to {}", seats.start(), seats.end()),
+        Some(seats) => format!("seat {}", seats.start()),
+        None => ids.concat(),
+    };
+    let _ = writeln!(
+        io::stdout(),
+        "Enrolled {who}. Give each join file to its participant only: whoever has it can \
+         report as them."
+    );
+    ExitCode::SUCCESS
+}
+
+/// Writes the page about an event that is over.
+fn summary(database: &Path, out: PathBuf) -> ExitCode {
+    let page = Organizer::read(database).and_then(|event| screen::summary(&event));
+    let Ok(page) = page else {
+        return fail(
+            "could not read the event database. Stop the organizer's program first. One made by \
+             another version of this program cannot be read",
+        );
+    };
+    let mut made = Made::default();
+    let written = File::create_new(&out).and_then(|mut file| {
+        made.0.push(out);
+        file.write_all(page.as_bytes())
+    });
+    if written.is_err() {
+        return fail("could not write the page. It never replaces a file; choose another name");
     }
+    made.0.clear();
+    say("The page is written. Open it in a browser. Only organizers should read it.");
+    ExitCode::SUCCESS
 }
 
 /// Serves the organizers' screen until the program is stopped.
 fn organizer(options: OrganizerOptions) -> ExitCode {
-    let Some(database) = database(&options.database, options.new) else {
-        return fail(NO_DATABASE);
-    };
     let Ok(listener) = TcpListener::bind(("127.0.0.1", options.port)) else {
         return fail("the port is in use; choose another with --port");
     };
@@ -196,15 +365,21 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
     let Ok(key) = screen::new_key() else {
         return fail("Windows gave no random numbers");
     };
+    let mut made = Made::default();
+    let Some(database) = database(&options.database, options.new, &mut made) else {
+        return fail(NO_DATABASE);
+    };
     let address = format!("http://127.0.0.1:{}/?key={key}", options.port);
     let shown = writeln!(
         io::stdout(),
-        "Organizer screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop."
+        "Organizer screen: {address}\nOnly this computer can open it. New alerts also appear \
+         here, with a sound. Press Ctrl+C to stop."
     );
     // Nobody could open it, and the database would stay in use.
     if shown.is_err() {
         return fail("could not show the address of the screen");
     }
+    made.0.clear();
     let database = Arc::new(Mutex::new(database));
     if let (Some(address), Some(laptops)) = (options.listen, laptops) {
         let shared = database.clone();
@@ -218,9 +393,30 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
             "Laptops connect to {address}. If Windows asks, allow it on private networks only."
         );
     }
+    let shared = database.clone();
+    std::thread::spawn(move || ring(&shared));
     match screen::serve(listener, database, key) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => fail("the screen stopped working"),
+    }
+}
+
+/// Says in the organizers' terminal, with a sound, which laptop needs someone and why.
+fn ring(database: &Mutex<Organizer>) {
+    let mut told = Vec::new();
+    loop {
+        let news = match database.lock() {
+            Ok(organizer) => screen::news(&organizer, now_ms(), &mut told),
+            // Another thread failed while it had the event's file. The page shows an error now.
+            Err(_) => return,
+        };
+        // What could not be read now is told in the next round.
+        let lines = news.unwrap_or_default();
+        if !lines.is_empty() {
+            // One bell for all of them.
+            let _ = writeln!(io::stdout(), "{}\x07", lines.join("\n"));
+        }
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 
