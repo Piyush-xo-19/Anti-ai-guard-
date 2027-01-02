@@ -397,21 +397,34 @@ mod tests {
         (reader, events)
     }
 
+    /// A message as the kernel writes it.
+    fn message(
+        (processor, number): (u32, u32),
+        kind: u32,
+        (thread, program): (u32, u32),
+        time: u64,
+        name: &str,
+    ) -> Vec<u8> {
+        let mut bytes = vec![0; 76];
+        for (at, word) in [
+            (24, number),
+            (36, kind),
+            (40, processor),
+            (52, thread),
+            (56, program),
+        ] {
+            bytes[at..at + 4].copy_from_slice(&word.to_ne_bytes());
+        }
+        bytes[44..52].copy_from_slice(&time.to_ne_bytes());
+        bytes[60..60 + name.len()].copy_from_slice(name.as_bytes());
+        bytes
+    }
+
     /// Hands over the next message of processor 0, which has no gaps.
     fn tell(reader: &mut Reader, kind: u32, thread: u32, program: u32, time: u64, name: &str) {
-        let mut letters = [0; 16];
-        letters[..name.len()].copy_from_slice(name.as_bytes());
         let number = reader.numbers.get(&0).map_or(7, |last| last + 1);
-        reader.handle(&Message {
-            number,
-            answers: 0,
-            kind,
-            processor: 0,
-            time,
-            thread,
-            program,
-            name: letters,
-        });
+        let bytes = message((0, number), kind, (thread, program), time, name);
+        reader.handle(&Message::read(&bytes).unwrap());
     }
 
     #[test]
@@ -424,10 +437,8 @@ mod tests {
             (&[(0, 5), (0, 5)], Some(&Loss::SourceReported)),
         ] {
             let (mut reader, _events) = reader();
-            for &(processor, number) in messages {
-                let mut bytes = vec![0; 76];
-                bytes[24..28].copy_from_slice(&u32::to_ne_bytes(number));
-                bytes[40..44].copy_from_slice(&u32::to_ne_bytes(processor));
+            for &from in messages {
+                let bytes = message(from, libc::PROC_EVENT_NONE, (0, 0), 0, "");
                 assert!(Message::read(&bytes[..75]).is_none());
                 reader.handle(&Message::read(&bytes).unwrap());
             }
@@ -454,6 +465,36 @@ mod tests {
             assert_eq!(reader.too_short.load(Ordering::Relaxed), too_short);
             assert_eq!(reader.loss.get(), loss);
             assert_eq!(reader.unread.len(), usize::from(last == START));
+        }
+    }
+
+    /// Another socket takes the place of the kernel here.
+    #[test]
+    fn what_came_before_the_stop_is_still_read() {
+        let [ours, kernel] = [(); 2].map(|()| UdpSocket::bind("127.0.0.1:0").unwrap());
+        ours.connect(kernel.local_addr().unwrap()).unwrap();
+        kernel.connect(ours.local_addr().unwrap()).unwrap();
+        kernel.set_nonblocking(true).unwrap();
+        for (lived, too_short, loss) in [(0, 1, None), (SECOND, 0, Some(&Loss::SourceReported))] {
+            let (reader, events) = reader();
+            let (counted, lost) = (reader.too_short.clone(), reader.loss.clone());
+            let nobody = (NOBODY, NOBODY);
+            let started = now() - lived;
+            for bytes in [
+                message((0, 1), libc::PROC_EVENT_EXEC, nobody, started, ""),
+                message((0, 2), libc::PROC_EVENT_COMM, nobody, started, "ollama"),
+            ] {
+                kernel.send(&bytes).unwrap();
+            }
+            reader.run(&ours, &AtomicBool::new(true));
+            let mut request = [0; 64];
+            assert_eq!(kernel.recv(&mut request).unwrap(), 40);
+            let wish = libc::PROC_CN_MCAST_IGNORE.to_ne_bytes();
+            assert_eq!(request[36..40], wish);
+            assert_eq!(events.try_iter().count(), 1);
+            // Nobody heard of an end, so the program that could not be read lived until now.
+            assert_eq!(counted.load(Ordering::Relaxed), too_short);
+            assert_eq!(lost.get(), loss);
         }
     }
 

@@ -165,10 +165,14 @@ fn where_programs_are_hidden_it_does_not_say_that_it_saw_all() {
         let report = folder.report(around, monitor);
         assert_eq!(report["source_error"], gap, "{around}: {report}");
     }
-    // Without the rights, it does not say that it watches either.
-    let report = folder.report("", monitor);
-    assert_eq!(report["source_error"], "AccessDenied", "{report}");
-    assert_eq!(report["complete"], false, "{report}");
+    // Without the rights, it does not say that it watches either. Those for the messages
+    // alone are not enough, because they do not show which files the programs are.
+    for before in ["true", "sudo setcap cap_net_admin=ep guard"] {
+        assert!(folder.shell(before).status().unwrap().success());
+        let report = folder.report("", monitor);
+        assert_eq!(report["source_error"], "AccessDenied", "{report}");
+        assert_eq!(report["complete"], false, "{report}");
+    }
 }
 
 /// The next start or end of a known program.
@@ -183,12 +187,27 @@ fn hears(source: &mut LiveSource, kind: ProcessEventKind) -> ProcessInstance {
     panic!("no {kind:?} within five seconds");
 }
 
+fn hears_start(source: &mut LiveSource, tool: &str) -> ProcessInstance {
+    let started = hears(source, ProcessEventKind::Started);
+    let signals = source.take_signals();
+    let [Signal::AmbiguousExecution { tool_id, .. }] = &signals[..] else {
+        panic!("{tool}: {signals:?}");
+    };
+    assert_eq!(tool_id, tool);
+    started
+}
+
 #[test]
 #[ignore = "only started as administrator by the test below"]
 fn live_events() {
     let here = Path::new(".");
+    let before = start(here, "./claude");
     let mut source = LiveSource::new(true).unwrap();
     source.start().unwrap();
+    // It ran already, so only the scan can have told of it.
+    source.snapshot(&AtomicBool::new(false)).unwrap();
+    drop(before);
+    hears(&mut source, ProcessEventKind::Stopped);
     for (line, tool) in [
         ("./claude", "claude-code"),
         ("GUARD_NEW_NAME=claude ./other", "claude-code"),
@@ -196,12 +215,7 @@ fn live_events() {
         ("docker run --rm -i guard-stand-in /ollama", "ollama"),
     ] {
         let program = start(here, line);
-        let started = hears(&mut source, ProcessEventKind::Started);
-        let signals = source.take_signals();
-        let [Signal::AmbiguousExecution { tool_id, .. }] = &signals[..] else {
-            panic!("{line}: {signals:?}");
-        };
-        assert_eq!(tool_id, tool, "{line}");
+        let started = hears_start(&mut source, tool);
         // A scan identifies it the same way.
         source.snapshot(&AtomicBool::new(false)).unwrap();
         let scan = source.take_scan().unwrap();
@@ -212,6 +226,12 @@ fn live_events() {
         let ended = hears(&mut source, ProcessEventKind::Stopped);
         assert_eq!(ended, started, "{line}");
     }
+    // A tool can take the place of another one. The system calls that the same program.
+    let both = "./codex -c 'sleep 0.1; exec ./llama -c \"sleep 0.1; :\"'";
+    assert!(shell(here, both).status().unwrap().success());
+    let first = hears_start(&mut source, "codex-cli");
+    assert_eq!(hears_start(&mut source, "llama-cpp"), first);
+    assert_eq!(hears(&mut source, ProcessEventKind::Stopped), first);
     // Unlike on Windows, a second monitor does not take over.
     let mut second = LiveSource::new(true).unwrap();
     second.start().unwrap();
@@ -270,8 +290,13 @@ fn every_start_is_heard_of_also_in_a_flood_of_programs() {
         return;
     };
     folder.container();
-    for name in ["jan", "opencode"] {
-        fs::copy("/bin/true", folder.path.join(name)).unwrap();
+    for (program, names) in [
+        ("/bin/true", ["jan", "opencode"]),
+        ("/bin/sh", ["codex", "llama"]),
+    ] {
+        for name in names {
+            fs::copy(program, folder.path.join(name)).unwrap();
+        }
     }
     let tests = std::env::current_exe().unwrap();
     let line = format!(
@@ -283,33 +308,53 @@ fn every_start_is_heard_of_also_in_a_flood_of_programs() {
     assert!(output.status.success(), "{output:?}");
 }
 
+/// For a while, nobody reads the messages of the kernel.
 #[test]
-fn after_a_full_queue_it_looks_at_everything_again() {
+fn held_up_it_notices_what_it_missed_and_looks_at_everything_again() {
     let Some(folder) = Folder::new(&["claude"]) else {
         return;
     };
-    // The shell between them, because `sudo` stops together with the program that it started.
-    let monitor = "sudo sh -c './guard monitor --processes --duration-secs 5 --consent --json; \
-        exit $?'";
-    let monitor = folder.shell(monitor).stdout(Stdio::piped()).spawn();
-    // It listens once its socket is there.
-    let hold = "until grep -q \" 11 *$(pgrep -x guard) *00000001\" /proc/net/netlink; \
-        do sleep 0.1; done; sleep 0.5; sudo pkill -STOP -x guard";
-    assert!(folder.shell(hold).status().unwrap().success());
-    // Every new name is a message, and now nobody reads them.
-    for _ in 0..40_000 {
-        fs::write("/proc/self/comm", "other").unwrap();
+    for (renames, seconds, loss, error) in [
+        // Every new name is a message. These are more than the queue can hold.
+        (40_000, "0", json!("QueueOverflow"), json!("QueueOverflow")),
+        // Nobody can tell what this program was, and it was there for long enough.
+        (0, "1.5", json!("SourceReported"), json!("Failed")),
+        // These fit into the queue, and a program that ends at once is no AI tool in use.
+        (12_000, "0", Value::Null, Value::Null),
+    ] {
+        // The shell between them, because `sudo` stops together with the program that it
+        // started.
+        let monitor = "sudo sh -c './guard monitor --processes --duration-secs 5 --consent \
+            --json; exit $?'";
+        let monitor = folder.shell(monitor).stdout(Stdio::piped()).spawn();
+        // It listens once its socket is there.
+        let hold = "until grep -q \" 11 *$(pgrep -x guard) *00000001\" /proc/net/netlink; \
+            do sleep 0.1; done; sleep 0.5; sudo pkill -STOP -x guard";
+        assert!(folder.shell(hold).status().unwrap().success());
+        for _ in 0..renames {
+            fs::write("/proc/self/comm", "other").unwrap();
+        }
+        let gone = folder.shell(&format!("sleep {seconds}")).status();
+        assert!(gone.unwrap().success());
+        let _running = folder.start("./claude");
+        let go_on = folder.shell("sudo pkill -CONT -x guard").status();
+        assert!(go_on.unwrap().success());
+        let output = monitor.unwrap().wait_with_output().unwrap();
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["source"], "process-connector");
+        assert_eq!(report["loss"], loss, "{report}");
+        assert_eq!(report["source_error"], error, "{report}");
+        assert_eq!(report["health_at_stop"], "Healthy", "{report}");
+        assert_eq!(report["complete"], loss.is_null(), "{report}");
+        if loss.is_null() {
+            assert_eq!(report["generations"], 1, "{report}");
+            assert_eq!(report["received_events"], "1", "{report}");
+            assert_ne!(report["too_short_to_read"], "0", "{report}");
+        } else {
+            assert_eq!(report["generations"], 2, "{report}");
+            assert_eq!(tools(&report["latest_snapshot"]), ["claude-code"].into());
+        }
     }
-    let _running = folder.start("./claude");
-    let go_on = folder.shell("sudo pkill -CONT -x guard").status();
-    assert!(go_on.unwrap().success());
-    let output = monitor.unwrap().wait_with_output().unwrap();
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["loss"], "QueueOverflow", "{report}");
-    assert_eq!(report["generations"], 2, "{report}");
-    assert_eq!(report["health_at_stop"], "Healthy", "{report}");
-    assert_eq!(report["complete"], false, "{report}");
-    assert_eq!(tools(&report["latest_snapshot"]), ["claude-code"].into());
 }
 
 #[test]

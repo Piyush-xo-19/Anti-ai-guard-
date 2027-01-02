@@ -330,6 +330,7 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
     assert_eq!(json["report_kind"], "runtime-diagnostic");
     assert_eq!(json["eligibility"], "NotIssued");
     assert_eq!(json["received_events"], "1");
+    assert_eq!(json["too_short_to_read"], "0");
     for body in [public.json(), public.text()] {
         assert!(!body.contains("synthetic-private-token"));
         assert!(!body.contains("987654"));

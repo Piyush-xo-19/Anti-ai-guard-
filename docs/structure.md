@@ -77,7 +77,7 @@ another name is given.
 | `start.rs` | After a double-click: which join file it is, the yes, and the new start as administrator, which runs `join` |
 | `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows, `linux.rs` asks Linux. Tests: `processes`, `linux` |
 | `inventory/` | Which known tools are installed, only as information. `windows.rs` walks through folders without following links |
-| `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor` |
+| `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `proc_events.rs` is the one for Linux, and `inbox.rs` is what both share. `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor`, `linux` |
 | `catalog.rs`, `artifact.rs` | Exact versions, by the fingerprint of the file. The list is in `catalog/`. Tests: in the files |
 | `scan.rs`, `policy.rs`, `report.rs` | One look at the computer, what it suggests, and its report. Tests: `contracts`, `reports` |
 | `model.rs`, `platform.rs`, `boot.rs`, `cancellation.rs` | Words that all parts share, the version of the system, its last start, Ctrl+C |
