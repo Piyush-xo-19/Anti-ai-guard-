@@ -1,10 +1,10 @@
 //! The real program on one computer: an event with its organizer and one participant.
 
-use super::support::{new_log, Folder};
+use super::support::{free, new_log, Folder};
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -101,12 +101,6 @@ impl Drop for Running {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
-}
-
-/// A free port on this computer only, so that Windows has nothing to ask about.
-pub fn free() -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap()
 }
 
 /// An event with one enrolled laptop and a running organizer.

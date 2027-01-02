@@ -378,6 +378,8 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
         let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
         let opened: BTreeSet<String> = opened
             .lines()
+            // Only the answer of a call that another thread interrupted.
+            .filter(|line| !line.contains(" resumed>"))
             .filter_map(|line| line.split('"').nth(1))
             // Itself, a file that is open already, and the libraries that every program needs.
             .filter(|path| path.starts_with('/') && !path.contains(".so"))

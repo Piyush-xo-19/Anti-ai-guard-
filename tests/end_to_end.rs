@@ -11,13 +11,13 @@
 mod program;
 mod support;
 
-use program::{free, Event, Running, JOIN_FILE, PROGRAM};
+use program::{Event, Running, JOIN_FILE, PROGRAM};
 use std::ffi::{c_void, OsStr};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use support::new_log;
+use support::{free, new_log};
 
 /// In the folders of the tools that are found, and in the options of the running one.
 const PRIVATE: &str = "private-7c6";

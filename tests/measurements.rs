@@ -14,7 +14,7 @@ use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::screen::{respond, summary};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::sync::{message, receive};
-use program::{free, Event, Running, PROGRAM};
+use program::{Event, Running, PROGRAM};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -277,7 +277,7 @@ fn one_organizer_serves_a_full_hall() {
     let _alone = ONE_AT_A_TIME.lock();
     let (_folder, log) = support::new_log();
     let database = log.with_file_name("event.db");
-    let address = free();
+    let address = support::free();
     let mut organizer = Organizer::create(&database).unwrap();
     let mut laptops: Vec<_> = (0..LAPTOPS)
         .map(|laptop| {
@@ -289,7 +289,7 @@ fn one_organizer_serves_a_full_hall() {
         })
         .collect();
     drop(organizer);
-    let port = free().port().to_string();
+    let port = support::free().port().to_string();
     let listen = address.to_string();
     let program = Running::start(
         PROGRAM,

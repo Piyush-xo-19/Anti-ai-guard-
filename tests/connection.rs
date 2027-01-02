@@ -12,7 +12,7 @@ use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use support::{new_log, Folder};
+use support::{free, new_log, Folder};
 
 const ID: &str = "laptop-1";
 
@@ -138,11 +138,7 @@ fn the_commands_enroll_a_laptop_and_take_its_message() {
     let (_folder, log) = new_log();
     let database = log.with_file_name("event.db");
     let file = log.with_file_name("join.json");
-    // Free ports on this computer only, so that Windows has nothing to ask about.
-    // Both are held at once, so that they differ.
-    let free = [(), ()].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
-    let [laptops, screen] = free.map(|listener| listener.local_addr().unwrap());
-    let screen = screen.port();
+    let (laptops, screen) = (free(), free().port());
     let command = |name: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"));
         command.arg(name).arg("--database").arg(&database);
