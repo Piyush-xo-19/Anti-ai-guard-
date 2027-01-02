@@ -92,7 +92,7 @@ program runs, because only one program can use the event's file.
 | [`privacy.md`](privacy.md) | The new function in the list, which a test compares with the code |
 
 A reason is told once for as long as it lasts: the same tool does not ring twice, another
-one does, also if both are found at once. After an organizer settled the case, the same one
+one does, also if many are found at once. After an organizer settled the case, the same one
 rings again. The organizers' own decisions do not ring.
 
 `WTSSendMessageW` instead of the usual `MessageBoxW`: that one is in `user32.dll`, with which

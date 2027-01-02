@@ -659,7 +659,8 @@ impl Organizer {
     }
 
     /// What was found since the organizers last settled the case: the cause and the tool, each
-    /// pair once, newest first. A laptop can claim any number of tools, so at most ten.
+    /// pair once, newest first. All known tools together have fewer than a hundred. A modified
+    /// program can claim any number.
     pub fn open_alerts(
         &self,
         session_id: &str,
@@ -668,7 +669,7 @@ impl Organizer {
             "SELECT cause, tool_id FROM change WHERE session_id = ?1 AND alert
                  AND place > coalesce((SELECT max(last_change) FROM decision
                      WHERE session_id = ?1 AND taken AND action <> 'OpenReview'), 0)
-             GROUP BY cause, tool_id ORDER BY max(place) DESC LIMIT 10",
+             GROUP BY cause, tool_id ORDER BY max(place) DESC LIMIT 100",
         )?;
         let rows = query.query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)

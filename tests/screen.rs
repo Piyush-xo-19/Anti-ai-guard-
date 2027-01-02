@@ -111,6 +111,11 @@ fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
         exchange(organizer, laptop);
     };
     let nothing: [&str; 0] = [];
+    #[rustfmt::skip]
+    let others = [
+        "codex-cli", "claude-code", "opencode-v1", "opencode-v2", "chatgpt", "copilot", "gemini",
+        "perplexity", "lm-studio", "llama-cpp", "jan", "koboldcpp",
+    ];
     assert_eq!(new(&organizer, NOW), nothing);
     for _ in 0..2 {
         let passed = Signal::PreflightPassed { installed: vec![] };
@@ -119,12 +124,12 @@ fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
         let grant = OrganizerDecision::GrantVerification;
         decide(&mut organizer, &mut laptop, grant);
         assert_eq!(new(&organizer, NOW), nothing);
-        // The second process of an app is no alert of its own, and two apps are two alerts,
-        // although one message brings both.
+        // The second process of an app is no alert of its own, and each other app is one,
+        // although one message brings them all.
         for (pid, tools, lines) in [
-            (1, &["ollama"][..], &["ollama"][..]),
-            (2, &["ollama"], &[]),
-            (3, &["jan", "lm-studio"], &["lm-studio", "jan"]),
+            (1, &["ollama"][..], 1),
+            (2, &["ollama"], 0),
+            (3, &others, others.len()),
         ] {
             for tool in tools {
                 let found = Signal::AmbiguousExecution {
@@ -140,7 +145,7 @@ fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
             }
             exchange(&mut organizer, &mut laptop);
             let line = |tool: &&str| format!("Ambiguous execution, {tool}");
-            let expected: Vec<_> = lines.iter().map(line).collect();
+            let expected: Vec<_> = tools.iter().rev().take(lines).map(line).collect();
             assert_eq!(new(&organizer, NOW), expected);
         }
         // The organizers know their own decisions, also while the laptop does not.

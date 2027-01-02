@@ -161,7 +161,7 @@ reason to ask, not proof that someone cheated.
 `event.db` holds the same, and also the secrets of the join files. 30 days after the event,
 or when you told the participants, delete `event.db`, `event.html`, the join files, your list
 of names and every copy, and empty the recycle bin. If someone still questions a result
-then, keep them until that is settled.
+then, tell the participants before you keep the files for longer.
 
 The program itself is only its folder. Windows also remembers that you allowed it on the
 network. You can undo that under "Allow an app through Windows Firewall".
