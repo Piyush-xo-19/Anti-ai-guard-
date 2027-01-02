@@ -22,6 +22,7 @@ pub mod runtime;
 pub mod scan;
 pub mod screen;
 pub mod session;
+pub mod start;
 pub mod sync;
 pub mod watch;
 use std::ffi::{OsStr, OsString};
@@ -38,11 +39,14 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --seats N-M --out FOLDER
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
-       anti-ai-guard join --consent --file FILE --log PATH [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
+       anti-ai-guard join --consent --file FILE [--log PATH] [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
 
 Options:
   -h, --help       Show this help
   -V, --version    Show the program version
+
+Without an option, the program looks for a join file such as seat-012.json in its own folder.
+If there is one, it asks for consent and then joins, with administrator rights from Windows.
 
 Inventory requires at least one of --bin-root, --npm-prefix or --include-path.
 Scan requires at least one of those scope options or --processes.
@@ -62,14 +66,16 @@ Enroll adds a participant for each seat, such as --seats 1-40 or --seats 7, and 
 join files seat-001.json, seat-002.json and so on for their laptops. The organizers' page
 then shows the seat. Without --seats it adds one participant and writes one file.
 Join checks this laptop, watches its programs live and reports to the organizer until
-the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights, and the
-same --log file continues a session that stopped. Its --include-path skips PATH entries
-that cannot be searched.
+the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights. Its log is
+beside FILE, named after the session, or at --log. The same log continues a session that
+stopped. Its --include-path skips PATH entries that cannot be searched.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
+    /// No option was given, as after a double-click.
+    Start,
     Help,
     Version,
     Collect(ScanOptions),
@@ -83,7 +89,8 @@ pub struct JoinOptions {
     /// The check before monitoring: processes, and any installation places given.
     pub scan: ScanOptions,
     pub file: std::path::PathBuf,
-    pub log: std::path::PathBuf,
+    /// None puts it beside `file`, named after the session.
+    pub log: Option<std::path::PathBuf>,
     pub seconds: u64,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -443,7 +450,7 @@ fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             consent,
         },
         file: file.ok_or(ArgumentError::Unsupported)?,
-        log: log.ok_or(ArgumentError::Unsupported)?,
+        log,
         seconds: seconds.unwrap_or(8 * 3600),
     }))
 }
@@ -456,7 +463,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     }
     let mut args = bounded.into_iter();
     let Some(first) = args.next() else {
-        return Ok(Command::Help);
+        return Ok(Command::Start);
     };
     if first == "monitor" {
         return parse_monitor(args.collect());

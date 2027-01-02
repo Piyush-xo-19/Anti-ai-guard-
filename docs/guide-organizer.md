@@ -107,16 +107,17 @@ So you still need people in the room.
 - A red sentence about missing changes, or about a laptop that contradicts what it sent or
   claims a status that you did not give: its record cannot be trusted. Someone may have
   deleted its file or changed the program. Go and look. If the page offers only "Reinstate",
-  press it once the case is settled. The participant then types the command again.
+  press it once the case is settled. The participant then starts the program again.
 - "The laptop could not save a change": what it found then can be missing from the table. Go
   and look, for example for a full disk. No decision is possible until the participant has
-  pressed Ctrl+C and typed the same command again. If their window then says "The session
+  pressed Ctrl+C and started the program again. If their window then says "The session
   record cannot be saved." once more, enroll them again, as described below. Otherwise one
   restart was enough: this sentence stays on the page, so go by the status and the buttons.
-- "The laptop's log is behind what it sent before": `laptop.db` was deleted or replaced, or
-  the command was typed in another folder. No decision is possible until the participant
-  types it in the folder with the old `laptop.db`. If that file is gone, look at the laptop.
-  If all is well, enroll them again, as described below.
+- "The laptop's log is behind what it sent before": the record on the laptop was deleted or
+  replaced, or the program was started in another folder. The record is beside the join
+  file, and its name has the participant's ID, such as `laptop-91613dd5.db`. No decision is
+  possible until they start the program in the folder with the old record. If that is gone,
+  look at the laptop. If all is well, enroll them again, as described below.
 
 To settle a case, press "Open a review" if the page offers it, and look at the laptop. If
 all is well, press "Reinstate". While the program runs on the laptop, it takes a decision
@@ -124,7 +125,7 @@ within seconds. After that, the page shows the next step:
 
 - "Grant verification": press it.
 - "Open a review": the table says what is wrong now. Settle that in the same way.
-- "Not verified" without a button: the participant presses Ctrl+C and types the same command
+- "Not verified" without a button: the participant presses Ctrl+C and starts the program
   again. Then press "Grant verification".
 
 To add a participant during the event, give them a join file that is left. If there is
@@ -132,9 +133,9 @@ none, stop the organizer with Ctrl+C, enroll another seat, and start it again. T
 connect again by themselves. The page has a new address.
 
 To enroll someone again, do the same with their own number and a new folder, such as
-`--seats 12 --out again`. They use the new join file, and another name after `--log`, such as
-`laptop-2.db`, which keeps the old log. The page then shows the seat twice, because the old
-entry stays in the list.
+`--seats 12 --out again`. The new join file takes the place of the old one in their folder.
+The old record stays there, and a new one begins. The page then shows the seat twice,
+because the old entry stays in the list.
 
 Always go on with the same `event.db`. An older copy misses later reports and decisions.
 

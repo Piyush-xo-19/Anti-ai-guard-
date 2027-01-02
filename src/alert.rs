@@ -63,28 +63,14 @@ pub fn show_in_front(text: &str) {
             answer: *mut u32,
             wait: i32,
         ) -> i32;
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn LoadLibraryExW(name: *const u16, file: Handle, flags: u32) -> Handle;
-            fn GetProcAddress(module: Handle, name: *const u8) -> *mut c_void;
-        }
-        const ONLY_FROM_WINDOWS: u32 = 0x800;
         const THIS_SESSION: u32 = u32::MAX;
         const OK_BUTTON_AND_WARNING_SIGN: u32 = 0x30;
         let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
         let bytes = |text: &[u16]| (text.len() - 1) as u32 * 2;
         let null = std::ptr::null_mut();
-        // SAFETY: a name that ends with a zero. The library stays loaded.
-        let library =
-            unsafe { LoadLibraryExW(wide("wtsapi32.dll").as_ptr(), null, ONLY_FROM_WINDOWS) };
-        if library.is_null() {
+        let Some(address) = crate::platform::look_up(c"WTSSendMessageW", "wtsapi32.dll") else {
             return;
-        }
-        // SAFETY: a loaded library and a name that ends with a zero.
-        let address = unsafe { GetProcAddress(library, c"WTSSendMessageW".as_ptr().cast()) };
-        if address.is_null() {
-            return;
-        }
+        };
         // SAFETY: the documented form of this function.
         let send: SendMessage = unsafe { std::mem::transmute(address) };
         let (mut title, mut text, mut answer) = (wide("Anti-AI Guard"), wide(text), 0);

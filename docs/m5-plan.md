@@ -144,9 +144,11 @@ trace; not every kind of tampering is noticed.
 
 ## M5.5 rules
 
-`join --consent --file FILE --log PATH` is the participant's command, and it needs
-administrator rights. Its loop is `src/participant.rs`, with the check of
-`watch::preflight`, the live events of M5.4 and the connection of M5.2. The check covers
+`join --consent --file FILE` is the participant's command, and it needs administrator
+rights. The log is beside the join file, or at `--log PATH`. Since
+[M7.4](m7-plan.md#m74-start-with-a-double-click), a double-click starts the same. Its loop
+is `src/participant.rs`, with the check of `watch::preflight`, the live events of M5.4 and
+the connection of M5.2. The check covers
 the running programs, and the installation places given with `--bin-root`,
 `--npm-prefix` or `--include-path`. The last one means the folders in PATH, at most the
 last 32. An entry that cannot be searched is skipped and stops nobody from joining,
@@ -168,7 +170,7 @@ because installed tools are only information.
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
-seconds to send the rest. Starting it again with the same `--log` continues the session,
+seconds to send the rest. Starting it again with the same log continues the session,
 and the restart is reported. It scans the processes every 10 seconds. A failed event source
 is started again up to three times in a row. One that then works for a minute after its first scan gets all three
 back, so failures that are hours apart do not end the watch. Every gap is reported, and `join` then ends with exit code 3. The connection

@@ -58,7 +58,13 @@ impl Join {
         std::fs::File::open(path)?
             .take(16 * 1024)
             .read_to_string(&mut text)?;
-        serde_json::from_str(&text).map_err(invalid)
+        let join: Self = serde_json::from_str(&text).map_err(invalid)?;
+        // A log can be named after the ID, so it must not lead to another folder.
+        let plain = |letter: char| letter.is_ascii_alphanumeric() || letter == '-';
+        if !join.session_id.chars().all(plain) {
+            return Err(invalid(()));
+        }
+        Ok(join)
     }
 
     pub fn new(address: SocketAddr, session_id: String, token: String, certificate: &[u8]) -> Self {
@@ -340,6 +346,22 @@ mod tests {
             (vec![sessions[0].id.clone()], Some(2))
         );
         drop(organizer);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_join_file_cannot_name_another_folder() {
+        let path = std::env::temp_dir().join(format!("guard-join-{}.json", std::process::id()));
+        for (id, fits) in [
+            ("laptop-91613dd5", true),
+            ("../laptop", false),
+            ("C:x", false),
+        ] {
+            let address = "127.0.0.1:8471".parse().unwrap();
+            let join = Join::new(address, id.into(), String::new(), &[]);
+            std::fs::write(&path, serde_json::to_string(&join).unwrap()).unwrap();
+            assert_eq!(Join::read(&path).is_ok(), fits, "{id}");
+        }
         let _ = std::fs::remove_file(path);
     }
 

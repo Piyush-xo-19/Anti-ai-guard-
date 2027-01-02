@@ -1,6 +1,6 @@
 # How the program is built
 
-Updated: 2027-01-01 (Asia/Calcutta)
+Updated: 2027-01-02 (Asia/Calcutta)
 
 This page describes the code as it is, for people who want to change it. What comes next,
 with its design, is in the [M7 plan](m7-plan.md) (easier event day) and the
@@ -73,6 +73,7 @@ another name is given.
 | Part | Job |
 | --- | --- |
 | `main.rs`, `lib.rs` | The commands and their options. Tests: `arguments`, `cli` |
+| `start.rs` | After a double-click: which join file it is, the yes, and the new start as administrator, which runs `join` |
 | `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows |
 | `inventory/` | Which known tools are installed, only as information. `windows.rs` walks through folders without following links |
 | `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor` |
@@ -143,7 +144,8 @@ is finished with the version of the program that started it.
    checks it.
 6. **No private data.** No command lines, keys, screens or documents. The privacy test
    fails otherwise.
-7. **No other program is started.** The same test checks that.
+7. **No other program is started.** After a double-click, the program starts only itself
+   again, as administrator. The same test checks that.
 8. **One place for each system.** What asks Windows is in a file of its own, and so will be
    what asks Linux.
 

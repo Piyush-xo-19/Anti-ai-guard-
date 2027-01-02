@@ -13,6 +13,7 @@ mod support;
 
 use program::{free, Event, Running, JOIN_FILE, PROGRAM};
 use std::ffi::{c_void, OsStr};
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -172,16 +173,18 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     search(&stopped, &again);
     assert!(!traces().contains("Anti-AI Guard"));
 
-    // Only in a window of its own, as people start it, does it show an alert in front of the
-    // other windows. Nobody closes that message here, and the run goes on to its end.
+    // Only in a window, as people start it, does it show an alert in front of the other
+    // windows. Nobody closes that message here, and the run goes on to its end. The second
+    // `cmd` shares the window, which therefore closes without someone who presses Enter.
     assert!(!message_in_front());
     let _ollama = start_ollama();
+    let [file, log] = [JOIN_FILE, "laptop.db"].map(|name| event.file(name));
+    let (file, log) = (file.to_str().unwrap(), log.to_str().unwrap());
+    let join = format!("join --consent --duration-secs 5 --file \"{file}\" --log \"{log}\"");
     let mut window = Command::new("cmd")
-        .args(["/c", "start", "/wait", "", PROGRAM, "join", "--consent"])
-        .args(["--duration-secs", "5", "--file"])
-        .arg(event.file(JOIN_FILE))
-        .arg("--log")
-        .arg(event.file("laptop.db"))
+        .raw_arg(format!(
+            "/c start /wait \"\" cmd /c \"\"{PROGRAM}\" {join}\""
+        ))
         .spawn()
         .unwrap();
     let end = Instant::now() + Duration::from_secs(60);

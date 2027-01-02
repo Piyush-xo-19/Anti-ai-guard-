@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M7.1 to M7.3 are implemented. The other chunks are not built yet.
+State: accepted 2027-01-01. M7.1 to M7.4 are implemented. The other chunks are not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -22,7 +22,7 @@ program changed after them, they would have to be run again.
 | [M7.1](#m71-seats) Seats | One command for each participant. The organizers write down who has which ID and look it up when an alert comes | **Implemented.** One command makes the join files of a room. The page shows the seat | If a step fails, nothing stays behind, not even a new database. A seat is a number, so that no name gets in |
 | [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | **Implemented.** A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
 | [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | **Implemented.** A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
-| [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
+| [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | **Implemented.** A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
 | [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
 | [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
 
@@ -132,17 +132,25 @@ flowchart TD
     ask -->|"anything but yes"| nothing["Reads nothing, ends"]
     ask -->|"yes, typed"| rights["Starts itself again.<br/>Windows asks for the rights"]
     rights -->|"refused"| how["Says that it cannot<br/>monitor without them"]
-    rights -->|"allowed"| join["join --consent --include-path<br/>--file seat-012.json --log seat-012.db"]
+    rights -->|"allowed"| join["join --consent --include-path<br/>--file seat-012.json"]
 ```
 
 | Where | Change |
 | --- | --- |
 | `lib.rs` | `Command::Start` when there are no options |
-| `main.rs` | The questions above. `ShellExecuteW` with `runas` starts the same file as `join`, with full paths. If a window belongs only to this program, it waits for Enter before it closes, so that the last lines can be read |
+| `start.rs`, `main.rs` | The questions above. `ShellExecuteW` with `runas` starts the same file as `join`, with full paths. If a window belongs only to this program, it waits for Enter before it closes, so that the last lines can be read |
+| `lib.rs`, `main.rs` | `join` needs no `--log` any more. Without it, the log is beside the join file, under the session's ID |
 | [`privacy.md`](privacy.md) | "Starts no other program" gets one exception: the program starts itself, because Windows gives these rights only to a new start. `ShellExecuteW` comes into the list of functions |
 
-- It looks only in its own folder. A second double-click goes on with the same log, like
-  today's command.
+- It looks only in its own folder, and only at names: `seat-`, anything, `.json`. So a copy
+  that a browser saved as `seat-012 (1).json` counts too, and no other document is opened.
+- A second double-click goes on with the same log, and so does the typed command. The log has
+  the session's ID in its name and not the seat, because someone who is enrolled again gets
+  a join file with the same seat. That one needs a new log, and the old one has to stay.
+- A program that already has these rights, for example after "Run as administrator", goes on
+  in the same window.
+- Keys that were pressed in the window during the event do not close it at the end. If the
+  person closes the window or Windows shuts down, the program does not wait for Enter.
 - **Why not a program that always asks for these rights?** The organizers' commands would no
   longer work in a normal terminal.
 - If Windows asks for the password of another account, the list of installed tools is the one

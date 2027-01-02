@@ -1,10 +1,11 @@
 use anti_ai_guard::alert::show_in_front;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{Client, Join};
+use anti_ai_guard::model::InspectionMode;
 use anti_ai_guard::organizer::{now_ms, Organizer};
 use anti_ai_guard::runtime::{etw::EtwSource, session::Config, SourceError};
 use anti_ai_guard::session::SessionStatus;
-use anti_ai_guard::{connection, participant, scan, screen, watch};
+use anti_ai_guard::{cancellation, connection, participant, platform, scan, screen, start, watch};
 use anti_ai_guard::{
     parse_args, Command, EnrollOptions, JoinOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
 };
@@ -17,11 +18,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 fn main() -> ExitCode {
     let (output, code) = match parse_args(std::env::args_os().skip(1)) {
+        Ok(Command::Start) => match start() {
+            Some(code) => return code,
+            None => (HELP.to_owned(), 0),
+        },
         Ok(Command::Help) => (HELP.to_owned(), 0),
         Ok(Command::Version) => (format!("anti-ai-guard {VERSION}\n"), 0),
         Ok(Command::Organizer(options)) => return organizer(options),
         Ok(Command::Enroll(options)) => return enroll(options),
-        Ok(Command::Join(options)) => return join(options),
+        Ok(Command::Join(options)) => return keep_window(join(options)),
         Ok(Command::Monitor(options)) => {
             let cancellation = anti_ai_guard::cancellation::Session::start();
             let mut source = EtwSource::new(true).expect("monitor consent validated by parser");
@@ -112,11 +117,95 @@ fn database(path: &Path, new: bool, made: &mut Made) -> Option<Organizer> {
     Organizer::create(path).ok()
 }
 
+fn say(line: &str) {
+    let _ = writeln!(io::stdout(), "{line}");
+}
+
+/// If the window would close with the program, its last lines have to be read first.
+fn keep_window(code: ExitCode) -> ExitCode {
+    if start::own_window() {
+        say("Press Enter to close this window.");
+        let enter = std::thread::spawn(start::wait_for_enter);
+        // Someone can also close it with the mouse, now or already during the event.
+        while !enter.is_finished() && !cancellation::window_closes() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    code
+}
+
+/// What a double-click on the program does. Before the yes, it looks only at the names of the
+/// files beside it. None if there is nothing to start, and someone typed the program's name.
+fn start() -> Option<ExitCode> {
+    // Linux follows: docs/m8-plan.md#m83-the-participants-program.
+    if !cfg!(windows) {
+        return None;
+    }
+    let done = |message: &str| Some(keep_window(fail(message)));
+    let Ok(program) = std::env::current_exe() else {
+        return done("could not find the folder of this program");
+    };
+    let files = program.parent().map(start::join_files);
+    let Some(Ok(files)) = files else {
+        return done("could not look into the folder of this program");
+    };
+    let file = match &files[..] {
+        [file] => file,
+        [] if !start::own_window() => return None,
+        [] => return done(NO_FILE),
+        _ => return done(SEVERAL_FILES),
+    };
+    say(CONSENT);
+    if !start::agrees(io::stdin().lock()) {
+        say("You did not agree, so nothing was read or sent.");
+        return Some(keep_window(ExitCode::SUCCESS));
+    }
+    if Join::read(file).is_err() {
+        return done("could not read the file from the organizers");
+    }
+    let options = start::options(file);
+    if platform::current().inspection_mode == InspectionMode::ElevatedDiagnostic {
+        return match parse_args(options) {
+            Ok(Command::Join(options)) => Some(keep_window(join(options))),
+            _ => done("could not use the options"),
+        };
+    }
+    say("Windows now asks whether to allow this program. Choose Yes. It goes on in a new window.");
+    if start::with_full_rights(&program, &options) {
+        return Some(ExitCode::SUCCESS);
+    }
+    done(
+        "without administrator rights, Windows does not tell this program which programs start, \
+         so it did nothing. Open it again and choose Yes",
+    )
+}
+
+const NO_FILE: &str = "your file from the organizers, such as seat-012.json, is not here. \
+    Put it into the folder of this program and open the program again. If the program is still \
+    in a zip file, choose \"Extract all\" first";
+const SEVERAL_FILES: &str = "there are several files from the organizers beside this program. \
+    Leave only yours there, and open the program again";
+/// docs/privacy.md in short.
+const CONSENT: &str = "\
+AI help is not allowed in this competition. If you agree, this program tells the organizers
+when an AI tool runs on this laptop.
+
+It reads    which programs run, in every Windows account, and whether Codex, Claude Code or
+            OpenCode is installed. Everything about other programs is dropped at once.
+It keeps    a record beside this program: which AI tool it found and when, and whether
+            monitoring worked.
+It sends    that record to the organizers, encrypted. For them you are the seat in the name
+            of your file. Your own name is not in it.
+It never    reads what you type elsewhere, your screen, your documents or your browser. It
+            closes and changes nothing.
+
+More: https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/privacy.md
+
+Close AI tools first. You can stop at any time with Ctrl+C.
+Type yes and press Enter if you agree:";
+
 /// Runs a participant's side of an event.
 fn join(options: JoinOptions) -> ExitCode {
-    let say = |line: &str| {
-        let _ = writeln!(io::stdout(), "{line}");
-    };
     let client = Join::read(&options.file).and_then(|join| {
         let client = Client::new(&join)?;
         Ok((join.session_id, client))
@@ -124,14 +213,20 @@ fn join(options: JoinOptions) -> ExitCode {
     let Ok((id, client)) = client else {
         return fail("could not read the join file");
     };
+    // A new join file for the same seat is another session, and so gets another log.
+    let beside = || options.file.with_file_name(format!("{id}.db"));
+    let log = options.log.clone().unwrap_or_else(beside);
     // The same log continues a session that stopped. It is told as a restart.
-    let session = if options.log.exists() {
-        watch::reopen(&options.log, &id)
+    let session = if log.exists() {
+        watch::reopen(&log, &id)
     } else {
-        AuditedSession::create(&options.log, &id).map(|session| (session, None))
+        AuditedSession::create(&log, &id).map(|session| (session, None))
     };
     let Ok((mut session, restarted)) = session else {
-        return fail("could not use the session log, or it belongs to another session");
+        return fail(
+            "could not use the session log. It is open in another window, or it belongs to \
+             another session",
+        );
     };
     if let Some(alert) = restarted {
         say(&alert);

@@ -105,7 +105,7 @@ one before:
 | Run | Needs | What it shows |
 | --- | --- | --- |
 | 1. The tests as administrator, below | One Windows 11 computer on which no AI tool runs | Live events, the whole run and the measurements on Windows 11 |
-| 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, and a real connection that breaks and returns |
+| 2. [Two computers](test-cases/m5.md#m5-on-two-computers), with the zip and both guides | A second Windows 11 computer and one Wi-Fi network | That people can use it, from the double-click and the questions of Windows to the end, and a real connection that breaks and returns |
 | 3. Real AI tools: start an event again as the guides say and grant verification. Then start each one that is at hand, look at the alert, close it. Start one of them in a second Windows account too, and switch back to the first | The two computers of run 2 | That the [known names](process-snapshots.md#known-program-names) are the real ones, and that every account counts |
 | 4. A code editor with AI features | The same | What the program sees of it, for the decision on editors (V1-D05) |
 | 5. The open cases of the [M2 checklist](m2-completion.md) and the [M3 plan](m3-plan.md) | A computer that may be restarted | Boot identity and the remaining variants |
