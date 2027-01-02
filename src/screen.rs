@@ -37,6 +37,7 @@ const START: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-
 body{font-family:system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}\
 section{border:1px solid #bbb;border-radius:6px;padding:0 1rem 1rem;margin:1rem 0}\
 section.attention{border:2px solid #b00020}.warn{color:#b00020}\
+h2 small{font-weight:normal;color:#555}\
 form{display:inline-block;margin:0 .5rem .5rem 0}table{border-collapse:collapse;width:100%}\
 td,th{border-top:1px solid #ddd;padding:.25rem .5rem;text-align:left}tr.alert{background:#fdecee}\
 </style>";
@@ -180,10 +181,16 @@ fn decide(organizer: &mut Organizer, form: &str, key: &str, now_ms: u64) -> Stri
     };
     // The list moves when it reloads, so a click can land beside the button that was meant.
     if field(form, "sure").is_none() {
+        let Ok(sessions) = organizer.sessions(now_ms) else {
+            return error("500 Internal Server Error");
+        };
+        let Some(view) = sessions.iter().find(|view| view.id == session) else {
+            return error("400 Bad Request");
+        };
         let page = format!(
-            "{START}</head><body><h1>Is this the right participant?</h1><h2>{}</h2>{} \
+            "{START}</head><body><h1>Is this the right participant?</h1>{}{} \
              <a href=\"/?key={}\">Back, decide nothing</a></body></html>",
-            escape(&session),
+            heading(view),
             button(key, &session, seen, decision, true),
             escape(key)
         );
@@ -266,17 +273,85 @@ fn needs_attention(session: &SessionView) -> bool {
 
 /// Whether the status or the record itself is a reason to look.
 fn has_problem(session: &SessionView) -> bool {
+    is_flagged(session) || troubles(session).next().is_some()
+}
+
+fn is_flagged(session: &SessionView) -> bool {
     use SessionStatus::*;
     matches!(
         session.status,
         Some(ActionRequired | Suspended | UnderReview)
-    ) || session.log_failed
-        || session.failed_before
-        || session.log_lost
-        || session.gap
-        || session.altered
-        // A verified laptop that stops reporting is a reason to look.
-        || (session.status == Some(Verified) && !session.current)
+    )
+}
+
+/// The reasons to look that are not in the status, in a few words each.
+fn troubles(session: &SessionView) -> impl Iterator<Item = &'static str> {
+    let away = session.status == Some(SessionStatus::Verified) && session.silent;
+    let unsaved = session.log_failed || session.failed_before;
+    [
+        (away, "No message for 30 seconds or more"),
+        (unsaved, "The laptop could not save a change"),
+        (
+            session.log_lost,
+            "The laptop's log is behind what it sent before",
+        ),
+        (session.gap, "Some changes never arrived"),
+        (
+            session.altered,
+            "The laptop contradicts what it sent before",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(found, trouble)| found.then_some(trouble))
+}
+
+/// What the organizers' terminal has to say since the last call: a line for each new reason
+/// to look at a laptop. `told` holds the reasons of that call, so that each is said once for
+/// as long as it lasts.
+pub fn news(
+    organizer: &Organizer,
+    now_ms: u64,
+    told: &mut Vec<String>,
+) -> Result<Vec<String>, OrganizerError> {
+    let before = std::mem::replace(told, reasons(organizer, now_ms)?);
+    let new = told.iter().filter(|line| !before.contains(line));
+    Ok(new.cloned().collect())
+}
+
+/// Every reason to look at a laptop now, for the same laptops as on the page.
+fn reasons(organizer: &Organizer, now_ms: u64) -> Result<Vec<String>, OrganizerError> {
+    let mut lines = Vec::new();
+    for session in organizer.sessions(now_ms)? {
+        let mut why = Vec::new();
+        if is_flagged(&session) || session.unanswered {
+            let newest = organizer.newest_changes(&session.id, 1)?;
+            why.push(match newest.iter().find(|change| change.alert) {
+                Some(alert) => {
+                    let tool = alert.tool_id.as_deref().unwrap_or_default();
+                    // A laptop can claim any text, and a terminal obeys control characters.
+                    let tool = tool.chars().filter(char::is_ascii_graphic).take(60);
+                    let what = words(&alert.cause) + ", " + &tool.collect::<String>();
+                    what.trim_end_matches(", ").to_owned()
+                }
+                // The change behind the status is still on its way, or it was not saved.
+                None => status_words(&session),
+            });
+        }
+        why.extend(troubles(&session).map(str::to_owned));
+        let place = match session.seat {
+            Some(seat) => format!("Seat {seat} ({})", session.id),
+            None => session.id,
+        };
+        lines.extend(why.iter().map(|why| format!("{place}: {why}")));
+    }
+    Ok(lines)
+}
+
+fn status_words(session: &SessionView) -> String {
+    match session.status {
+        None => "No message yet".into(),
+        Some(status) => words(&format!("{status:?}")),
+    }
 }
 
 fn page(
@@ -287,10 +362,14 @@ fn page(
 ) -> Result<String, OrganizerError> {
     let mut sessions = organizer.sessions(now_ms)?;
     // Those who need a person now come first. Someone who left with an open alert must not
-    // hide them. Then laptops that were away. Otherwise the order of enrollment stays.
+    // hide them. Then laptops that were away. Otherwise the order of the seats stays.
     sessions.sort_by_key(|s| (!has_problem(s), !s.unanswered, s.silent_ms == 0));
     let attention = sessions.iter().filter(|s| needs_attention(s)).count();
     let mut page = String::from(START);
+    if attention > 0 {
+        // For organizers who have another tab in front.
+        page = page.replacen("<title>", &format!("<title>({attention}) "), 1);
+    }
     // Reload the plain address, so that a note does not stay. The key is hex digits.
     let _ = write!(
         page,
@@ -316,6 +395,16 @@ fn page(
     Ok(page)
 }
 
+/// How the organizers find a participant: by the seat, if there is one. The ID is also in the
+/// window of the laptop, so that they can compare it there.
+fn heading(session: &SessionView) -> String {
+    let id = escape(&session.id);
+    match session.seat {
+        Some(seat) => format!("<h2>Seat {seat} <small>{id}</small></h2>"),
+        None => format!("<h2>{id}</h2>"),
+    }
+}
+
 fn participant(
     page: &mut String,
     organizer: &Organizer,
@@ -328,10 +417,7 @@ fn participant(
     } else {
         ""
     };
-    let status = match session.status {
-        None => "No message yet".into(),
-        Some(status) => words(&format!("{status:?}")),
-    };
+    let status = status_words(session);
     let reporting = if session.current {
         "reporting"
     } else {
@@ -339,14 +425,14 @@ fn participant(
     };
     let _ = write!(
         page,
-        "<section{class}><h2>{}</h2><p><strong>{status}</strong> ({reporting})</p>",
-        escape(&session.id)
+        "<section{class}>{}<p><strong>{status}</strong> ({reporting})</p>",
+        heading(session)
     );
     let other_catalog = session.catalog_version.as_deref();
     let other_catalog = other_catalog.is_some_and(|version| Some(version) != own_catalog());
     for (shown, warning) in [
         (
-            !session.current && session.status.is_some(),
+            session.silent && session.status.is_some(),
             "No message for 30 seconds or more, so this status may no longer be true.",
         ),
         (

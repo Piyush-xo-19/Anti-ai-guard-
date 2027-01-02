@@ -67,7 +67,8 @@ log still holds its changes.
 
 ## M5.2 rules
 
-`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant.
+`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant, and
+with [`--seats`](m7-plan.md#m71-seats) a whole room.
 `organizer --database PATH --listen IP:PORT` takes their laptops' messages beside the
 screen. The code is in `src/connection.rs`: TLS 1.3 with rustls and a certificate made
 for each event.
@@ -172,11 +173,11 @@ runs beside the watch, so a slow network delays neither the watch nor an alert o
 
 ## Still open
 
-- How long the organizers keep the data, and who may read it (V1-D07).
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
-- The 30 seconds were chosen for testing (V1-D04), and a long network failure during
-  a competition has no rule yet.
+- The 30 seconds were chosen for testing (V1-D04). How long an event's data is kept, and
+  what a longer silence means, was decided on 2027-01-01 in the
+  [M7 plan](m7-plan.md#decisions-in-this-plan).
 - After a gap in the watch, the session cannot be verified again before the next run, because
   only the start of a run does the check that this needs.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.

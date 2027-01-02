@@ -184,3 +184,72 @@ fn the_commands_enroll_a_laptop_and_take_its_message() {
     organizer.wait().unwrap();
     assert!(ready && reply.unwrap().contains(&join.session_id));
 }
+
+/// A second try would find what a failed one left behind.
+#[test]
+fn one_command_enrolls_a_room_and_a_failed_one_leaves_nothing() {
+    let (_folder, log) = new_log();
+    let at = |name: &str| log.with_file_name(name);
+    let run = |args: &[&str], out: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"));
+        command.arg(args[0]).args(["--new", "--database"]);
+        command.arg(at("event.db")).args(&args[1..]);
+        if !out.is_empty() {
+            command.arg("--out").arg(at(out));
+        }
+        command.output().unwrap()
+    };
+    let room = |out| {
+        run(
+            &["enroll", "--address", "127.0.0.1:8471", "--seats", "1-3"],
+            out,
+        )
+    };
+    let left = || {
+        let mut left: Vec<_> = std::fs::read_dir(log.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        left
+    };
+    let before = left();
+
+    // The name of the last seat is taken.
+    std::fs::create_dir(at("taken")).unwrap();
+    let mine = at("taken").join("seat-003.json");
+    std::fs::write(&mine, "mine").unwrap();
+    assert_eq!(room("taken").status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&mine).unwrap(), "mine");
+    assert_eq!(std::fs::read_dir(at("taken")).unwrap().count(), 1);
+    std::fs::remove_dir_all(at("taken")).unwrap();
+    // One file cannot be the event and a join file.
+    let both = ["enroll", "--address", "127.0.0.1:8471"];
+    assert_eq!(run(&both, "event.db").status.code(), Some(2));
+    // The port is in use.
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    assert_eq!(
+        run(&["organizer", "--port", &port], "").status.code(),
+        Some(2)
+    );
+    // An event that is there already stays as it is, and the new folder goes.
+    std::fs::write(at("event.db"), "").unwrap();
+    assert_eq!(room("seats").status.code(), Some(2));
+    std::fs::remove_file(at("event.db")).unwrap();
+    assert_eq!(left(), before);
+
+    let enrolled = room("seats");
+    assert!(enrolled.status.success(), "{enrolled:?}");
+    assert!(enrolled.stdout.starts_with(b"Enrolled seats 1 to 3."));
+    let known = Organizer::open(&at("event.db"))
+        .unwrap()
+        .sessions(0)
+        .unwrap();
+    assert_eq!(known.len(), 3);
+    for (session, seat) in known.iter().zip(1..) {
+        let file = at("seats").join(format!("seat-{seat:03}.json"));
+        let join = Join::read(&file).unwrap();
+        assert_eq!((&join.session_id, Some(seat)), (&session.id, session.seat));
+    }
+}

@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
+/// The join file of the participant, beside the event's file.
+pub const JOIN_FILE: &str = "seats/seat-012.json";
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -127,8 +129,8 @@ impl Event {
         let enrolled = Command::new(PROGRAM)
             .args(["enroll", "--new", "--address", &laptops, "--database"])
             .arg(&database)
-            .arg("--out")
-            .arg(log.with_file_name("join.json"))
+            .args(["--seats", "12", "--out"])
+            .arg(log.with_file_name("seats"))
             .output()
             .unwrap();
         assert!(enrolled.status.success(), "{enrolled:?}");
@@ -168,7 +170,7 @@ impl Event {
         Running::spawn(
             Command::new(PROGRAM)
                 .args(["join", "--consent", "--include-path", "--file"])
-                .arg(self.file("join.json"))
+                .arg(self.file(JOIN_FILE))
                 .arg("--log")
                 .arg(self.file("laptop.db"))
                 .env("PATH", &self.path),

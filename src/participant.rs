@@ -19,8 +19,8 @@ const UNREACHABLE: &str = "The organizers cannot be reached. Monitoring continue
 const REACHED: &str = "The organizers can be reached again.";
 const UNSENT: &str = "Part of your record has not reached the organizers. Show them this laptop.";
 
-/// Shows the participant one line.
-pub type Tell<'a> = dyn FnMut(&str) + Send + 'a;
+/// Shows the participant one line. The flag says whether it is an alert.
+pub type Tell<'a> = dyn FnMut(&str, bool) + Send + 'a;
 
 /// The way to the organizers, and to the person at the laptop. Both functions must return
 /// within a bounded time, also when they fail: `run` waits for them before it ends.
@@ -51,8 +51,8 @@ pub fn run(
     } = link;
     // Selecting text in a console window can hold up whoever writes to it. A thread of its
     // own writes, so that this cannot hold up the reports.
-    let (lines, shown) = mpsc::channel::<String>();
-    let mut say = move |line: &str| drop(lines.send(line.to_owned()));
+    let (lines, shown) = mpsc::channel::<(String, bool)>();
+    let mut say = move |line: &str, alert| drop(lines.send((line.to_owned(), alert)));
     for signal in check {
         record(session, signal, &mut say);
     }
@@ -60,7 +60,7 @@ pub fn run(
     // One waiting notice is enough: the next message carries everything new.
     let (notice, news) = mpsc::sync_channel(1);
     std::thread::scope(|scope| {
-        scope.spawn(move || shown.iter().for_each(|line| tell(&line)));
+        scope.spawn(move || shown.iter().for_each(|(line, alert)| tell(&line, alert)));
         // A message can hang for many seconds. The monitor stays on this thread and records
         // what it finds, so that neither the watch nor an alert waits for that.
         let mut say_too = say.clone();
@@ -131,7 +131,7 @@ fn keep(session: &Mutex<&mut AuditedSession>, news: Receiver<()>, mut link: Link
             pause *= 2;
         }
     }
-    (link.tell)(UNSENT);
+    (link.tell)(UNSENT, false);
 }
 
 /// Saves one finding, tells the participant what they need to know, and says whether the
@@ -142,11 +142,11 @@ fn record(session: &mut AuditedSession, signal: Signal, tell: &mut Tell) -> bool
     let alert = watch::observe(session, signal);
     let changed = session.session().revision() != revision;
     match alert {
-        Some(alert) => tell(&alert),
+        Some(alert) => tell(&alert, true),
         // A passed check is no alert, but the participant waits for its result.
         None if passed && changed => {
             if let Some(entry) = session.pending().last() {
-                tell(&participant_text(&entry.transition));
+                tell(&participant_text(&entry.transition), false);
             }
         }
         None => {}
@@ -171,16 +171,16 @@ fn sync(session: &Mutex<&mut AuditedSession>, link: &mut Link, reachable: &mut b
     let answered = !matches!(answer, None | Some(Err(SyncError::Rejected)));
     if answered != *reachable {
         *reachable = answered;
-        (link.tell)(if answered { REACHED } else { UNREACHABLE });
+        (link.tell)(if answered { REACHED } else { UNREACHABLE }, false);
     }
     let mut changed = false;
     // A decision that the laptop took is news for the participant.
     if let Some(Ok(Some(Outcome::Applied(change)))) = answer {
-        (link.tell)(&participant_text(&change));
+        (link.tell)(&participant_text(&change), false);
         changed = true;
     }
     if !failed && session.failed() {
-        (link.tell)(&watch::unsaved(&session));
+        (link.tell)(&watch::unsaved(&session), true);
         changed = true;
     }
     let left = oldest(&session);

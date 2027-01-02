@@ -3,8 +3,8 @@ mod support;
 
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::model::ProcessInstance;
-use anti_ai_guard::organizer::Organizer;
-use anti_ai_guard::screen::{new_key, respond, serve};
+use anti_ai_guard::organizer::{Organizer, LEASE_MS};
+use anti_ai_guard::screen::{new_key, news, respond, serve};
 use anti_ai_guard::session::{OrganizerDecision, SessionStatus, Signal};
 use anti_ai_guard::sync::{message, receive};
 use serde_json::json;
@@ -18,8 +18,12 @@ const KEY: &str = "0123456789abcdef";
 const NOW: u64 = 1_000_000;
 
 fn get(organizer: &mut Organizer, path: &str) -> String {
+    get_at(organizer, path, NOW)
+}
+
+fn get_at(organizer: &mut Organizer, path: &str, now: u64) -> String {
     let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:8470\r\n\r\n");
-    respond(organizer, &request, KEY, 8470, NOW)
+    respond(organizer, &request, KEY, 8470, now)
 }
 
 /// Presses a button and says yes on the page that asks.
@@ -54,6 +58,7 @@ fn only_this_computer_with_the_key_gets_in() {
     assert!(page.starts_with("HTTP/1.1 200 OK"), "{page}");
     assert!(page.contains("Content-Security-Policy: default-src 'none'"));
     assert!(page.contains("example &lt;session&gt;") && !page.contains(ID));
+    assert!(page.contains("<title>Anti-AI Guard: organizer</title>"));
     for path in ["/", "/?key=", "/?key=wrong"] {
         assert!(
             get(&mut organizer, path).starts_with("HTTP/1.1 403"),
@@ -71,6 +76,148 @@ fn only_this_computer_with_the_key_gets_in() {
     assert!(get(&mut organizer, &format!("/decide?key={KEY}")).starts_with("HTTP/1.1 404"));
     let key = new_key().unwrap();
     assert!(key.len() == 32 && key != new_key().unwrap());
+}
+
+/// One alert, one sound: the organizers' terminal rings when this says something.
+#[test]
+fn each_reason_is_told_once_and_again_only_after_it_was_settled() {
+    let (_folder, path) = new_log();
+    let database = path.with_file_name("event.db");
+    let mut organizer = Organizer::create(&database).unwrap();
+    organizer.enroll(ID).unwrap();
+    organizer.seat(ID, 12).unwrap();
+    let mut laptop = AuditedSession::create(&path, ID).unwrap();
+    let mut told = Vec::new();
+    // What is new, asked twice, as the page is loaded again and again.
+    let mut new = |organizer: &Organizer, now| {
+        let lines = news(organizer, now, &mut told).unwrap();
+        assert!(news(organizer, now, &mut told).unwrap().is_empty());
+        let start = format!("Seat 12 ({ID}): ");
+        let what = |line: &String| line.strip_prefix(&start).expect(line).to_owned();
+        lines.iter().map(what).collect::<Vec<_>>()
+    };
+    // The laptop takes the decision with one message and reports it with the next.
+    let decide = |organizer: &mut Organizer, laptop: &mut AuditedSession, decision| {
+        let seen = organizer.sessions(NOW).unwrap()[0].stored;
+        organizer.decide(ID, seen, decision, NOW).unwrap();
+        exchange(organizer, laptop);
+        exchange(organizer, laptop);
+    };
+    let nothing: [&str; 0] = [];
+    assert_eq!(new(&organizer, NOW), nothing);
+    for _ in 0..2 {
+        let passed = Signal::PreflightPassed { installed: vec![] };
+        laptop.observe(passed).unwrap();
+        exchange(&mut organizer, &mut laptop);
+        let grant = OrganizerDecision::GrantVerification;
+        decide(&mut organizer, &mut laptop, grant);
+        assert_eq!(new(&organizer, NOW), nothing);
+        // The second process of an app is no alert of its own.
+        for (tool, pid, first) in [("ollama", 1, true), ("ollama", 2, false), ("jan", 3, true)] {
+            let found = Signal::AmbiguousExecution {
+                tool_id: tool.into(),
+                rule_id: "example.rule".into(),
+                instance: ProcessInstance {
+                    boot_id: None,
+                    pid,
+                    start_time: None,
+                },
+            };
+            laptop.observe(found).unwrap();
+            exchange(&mut organizer, &mut laptop);
+            let line = format!("Ambiguous execution, {tool}");
+            let expected = if first { vec![line] } else { vec![] };
+            assert_eq!(new(&organizer, NOW), expected);
+        }
+        // The organizers know their own decisions.
+        for decision in [OrganizerDecision::OpenReview, OrganizerDecision::Reinstate] {
+            decide(&mut organizer, &mut laptop, decision);
+            assert_eq!(new(&organizer, NOW), nothing);
+        }
+    }
+    // A verified laptop that turns silent.
+    let passed = Signal::PreflightPassed { installed: vec![] };
+    laptop.observe(passed).unwrap();
+    exchange(&mut organizer, &mut laptop);
+    let grant = OrganizerDecision::GrantVerification;
+    decide(&mut organizer, &mut laptop, grant);
+    let silent = "No message for 30 seconds or more";
+    assert_eq!(new(&organizer, NOW + LEASE_MS - 1), nothing);
+    assert_eq!(new(&organizer, NOW + LEASE_MS), [silent]);
+    // The time counts from zero when the organizers' program starts again. No laptop has been
+    // silent for long then, for the sound and for the page.
+    drop(organizer);
+    let mut organizer = Organizer::open(&database).unwrap();
+    let mut told = Vec::new();
+    for (now, lines, attention) in [
+        (LEASE_MS - 1, 0, "attention: 0"),
+        (LEASE_MS, 1, "attention: 1"),
+    ] {
+        let page = get_at(&mut organizer, &format!("/?key={KEY}"), now);
+        assert_eq!(news(&organizer, now, &mut told).unwrap().len(), lines);
+        assert!(
+            page.contains(attention) && page.contains("(silent)"),
+            "{page}"
+        );
+        assert_eq!(page.contains(silent), lines == 1, "{page}");
+    }
+}
+
+/// A modified program on a laptop can claim any name for a tool.
+#[test]
+fn a_laptop_cannot_steer_the_terminal() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    organizer.enroll(ID).unwrap();
+    let mut told = Vec::new();
+    let mut new = |changes: serde_json::Value, revision| {
+        let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
+            "revision": revision, "log_failed": false, "status": "ActionRequired",
+            "changes": changes});
+        organizer.receive(ID, &message.to_string(), NOW).unwrap();
+        news(&organizer, NOW, &mut told).unwrap()
+    };
+    // The change behind the status is still on its way.
+    assert_eq!(new(json!([]), 0), [format!("{ID}: Action required")]);
+    let tool = "\u{1b}]0;title\u{7}\nSeat 1\u{9b}2J\u{202e}".to_owned() + &"x".repeat(100);
+    let change = json!([{"revision": 1, "at_ms": 1, "status": "ActionRequired",
+        "cause": "AmbiguousExecution", "alert": true, "tool_id": tool,
+        "rule_id": "example.rule", "installed": null}]);
+    let shown = format!("]0;titleSeat12J{}", "x".repeat(45));
+    assert_eq!(shown.len(), 60);
+    let line = format!("{ID}: Ambiguous execution, {shown}");
+    assert_eq!(new(change, 1), [line]);
+}
+
+/// An alert has to lead to a chair, not to a code.
+#[test]
+fn a_participant_is_found_by_their_seat() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    for (id, seat) in [("without", None), ("back", Some(101)), (ID, Some(7))] {
+        organizer.enroll(id).unwrap();
+        if let Some(seat) = seat {
+            organizer.seat(id, seat).unwrap();
+        }
+    }
+    // Enrolled again, on the same chair. The older entry stays.
+    organizer.enroll("again").unwrap();
+    organizer.seat("again", 7).unwrap();
+    let front = "<h2>Seat 7 <small>example &lt;session&gt;</small></h2>";
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    let headings = [
+        front,
+        "<h2>Seat 7 <small>again</small></h2>",
+        "<h2>Seat 101 <small>back</small></h2>",
+        "<h2>without</h2>",
+    ];
+    let places = headings.map(|heading| page.find(heading).expect(heading));
+    assert!(places.is_sorted(), "{places:?}");
+    // The question before a decision names the seat too.
+    let grant = |session| format!("key={KEY}&seen=0&decision=GrantVerification&session={session}");
+    let question = press(&mut organizer, &grant("example+%3Csession%3E"));
+    assert!(question.contains(front), "{question}");
+    assert!(press(&mut organizer, &grant("nobody")).starts_with("HTTP/1.1 400"));
 }
 
 #[test]
@@ -138,6 +285,12 @@ fn the_page_keeps_the_warning_after_the_laptop_starts_again() {
     }
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("could not save a change"), "{page}");
+    let lines = [
+        "The laptop could not save a change",
+        "Some changes never arrived",
+    ];
+    let lines = lines.map(|line| format!("{ID}: {line}"));
+    assert_eq!(news(&organizer, NOW, &mut vec![]).unwrap(), lines);
 }
 
 #[test]
@@ -162,6 +315,8 @@ fn a_laptop_with_a_new_log_has_no_button_but_a_way_to_go_on() {
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("enroll them again"), "{page}");
     assert!(!page.contains("<button"), "{page}");
+    let lines = news(&organizer, NOW, &mut vec![]).unwrap();
+    assert!(lines[1].ends_with(": The laptop's log is behind what it sent before"));
 }
 
 #[test]
@@ -181,6 +336,8 @@ fn a_button_counts_only_for_what_its_page_showed() {
         }]});
         organizer.receive(ID, &message.to_string(), NOW).unwrap();
     }
+    let lines = news(&organizer, NOW, &mut vec![]).unwrap();
+    assert!(lines[1].ends_with(": The laptop contradicts what it sent before"));
     assert!(post(&mut organizer, &review(1)).contains("&note=stale"));
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("name=\"seen\" value=\"2\""), "{page}");
@@ -208,6 +365,7 @@ fn a_prohibited_tool_is_shown_first_and_its_words_stay_text() {
     exchange(&mut organizer, &mut laptop);
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("Needing attention: 1"));
+    assert!(page.contains("<title>(1) Anti-AI Guard: organizer</title>"));
     assert!(page.find("example &lt;session&gt;").unwrap() < page.find("quiet").unwrap());
     assert!(page.contains("class=\"alert\"") && page.contains("Ambiguous execution"));
     assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;") && !page.contains("<script"));
@@ -239,6 +397,9 @@ fn an_alert_stays_marked_until_the_laptop_takes_a_decision() {
             marked,
             page.contains("An alert is still waiting for a decision.")
         );
+        // The terminal and the page agree on who needs someone.
+        let told = news(organizer, NOW, &mut vec![]).unwrap();
+        assert_eq!(marked, !told.is_empty());
         marked
     };
     let found = Signal::AmbiguousExecution {
