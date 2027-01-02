@@ -21,3 +21,10 @@
 In the first of these runs, M8.3-FILES failed on Ubuntu 26.04 because of the test itself.
 `strace` writes a call in two lines if another thread interrupts it, and the test took the
 second line for a file. It leaves these lines out now.
+
+After the review, `adb0330` corrected three mistakes of the program. A tool was not found if
+its first thread had ended and others went on. If listening could not start again, programs
+that were too short to read counted twice. And an alert that had left the newest hundred
+could ring again. Each has a test, and the same checks
+[passed again](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/53305217813) on
+both versions of Ubuntu. Four more deliberate mistakes in these places were all noticed.
