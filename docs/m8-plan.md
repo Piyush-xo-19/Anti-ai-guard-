@@ -22,7 +22,7 @@ systems may work, but nobody checks them.
 | Chunk | Deliverable | Acceptance |
 | --- | --- | --- |
 | [M8.1](#m81-running-programs) Running programs | `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
-| [M8.2](#m82-live-events) Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool is missing. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
+| [M8.2](#m82-live-events) Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool that ran for a second or longer is missing. One that ends sooner may be missed, and is counted. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
 | [M8.3](#m83-the-participants-program) The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
 | [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
 | [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
@@ -155,9 +155,9 @@ flowchart TD
 - **Too short to read.** The message has no name in it, and an ordinary command is often gone
   before its name is read. Nobody can use an AI tool that quickly. So such a start is no gap
   if the program lived for less than a second, by the times that the kernel writes into the
-  messages for its start and its end. The report says how many there were. If it lived
-  longer, or if that is not known, this program was too slow. Then it counts as a lost
-  message, as on Windows.
+  messages for its start and its end. The report says how many there were, and the guide for
+  organizers will say that such a start can be missed. If it lived longer, or if that is not
+  known, this program was too slow. Then it counts as a lost message, as on Windows.
 - **Which source.** `join` and `monitor` name `EtwSource` today. They get one name for "the
   live source of this system".
 - **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and, between them, two
