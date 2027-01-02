@@ -48,8 +48,13 @@ Toolchain installation and the first locked dependency fetch need network access
 
 | Arguments | Behavior | Exit status |
 | --- | --- | --- |
-| No arguments | Print help to stdout | 0 |
-| `--help` or `-h` | Print help to stdout | 0 |
+| No arguments, one join file beside the program, on Windows | Ask for consent, then start `join` [with administrator rights](m7-plan.md#m74-start-with-a-double-click) in a new window | 0 once that window opens, or after a no; otherwise 2. With these rights already, that of `join` |
+| The same on Linux, with `sudo` | Ask for consent, then run `join` in the same terminal | 0 after a no, otherwise that of `join` |
+| The same on Linux, without `sudo` | Say on stderr how to start it with `sudo` | 2 |
+| No arguments, several join files beside it | Say on stderr what to do | 2 |
+| No arguments and no join file, in a window that closes with the program, or on Linux with `sudo` | Say on stderr that the join file is missing | 2 |
+| No arguments and no join file otherwise | Print help to stdout | 0 |
+| `--help` or `-h` | Print help to stdout, whatever is beside the program | 0 |
 | `--version` or `-V` | Print `anti-ai-guard 0.1.0-alpha.1` to stdout | 0 |
 | Unsupported option or bare `scan` without consent/scope | Print a generic usage error to stderr, without echoing the arguments | 2 |
 | Extra global help/version arguments, duplicate flags or invalid collection scope | Reject before collection | 2 |
@@ -77,14 +82,40 @@ The GitHub workflow runs for each pull request and for each change of `main`. A 
 
 A second workflow, the library audit, compares `Cargo.lock` with the [RustSec list](https://rustsec.org/) of known flaws. It runs once a week and for each pull request that changes the file. If it fails, update the library that it names: `cargo update -p NAME --precise VERSION`. It knows only what was reported there. SQLite is C code inside `libsqlite3-sys`, so look at [its own list](https://www.sqlite.org/cves.html) before a release. GitHub stops the weekly run after 60 days without activity in the repository; the Actions page starts it again.
 
-Both workflows name the exact commit of each action that they use, because someone can move a tag. To update one, take the commit of the new release, and write its version behind it.
+All workflows name the exact commit of each action that they use, because someone can move a tag. To update one, take the commit of the new release, and write its version behind it.
 
 ## Build the package
 
-`./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
-program, both guides and all licenses, and starts the program from an unpacked copy. CI does
-the same with Visual C++ and keeps the zip with the run. Hand out the zip of a run of `main`
-only: a run for a pull request builds code that nobody has approved yet.
+`./scripts/package.ps1` builds the package for the system that it runs on, in
+`target/package`: `anti-ai-guard-VERSION-windows.zip` or `anti-ai-guard-VERSION-linux.tar.gz`.
+It has the program, both guides and all licenses, and the program is started from an unpacked
+copy. On Linux, this needs
+[PowerShell](https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu).
+CI does the same with Visual C++, and on the oldest supported Ubuntu, and keeps both packages
+with the run. Hand out the packages of a run of `main` only: a run for a pull request builds
+code that nobody has approved yet.
+
+## Release a version
+
+Only the draft is private until the last step. Everyone can see the tag of step 3 and, with a
+GitHub account, download the packages that the run of step 4 keeps, as for every run.
+
+1. Look at the tools again, because they change every week: the
+   [known names](process-snapshots.md#known-program-names) and the
+   [exact versions](artifact-identity.md).
+2. In one pull request: the new `version` in `Cargo.toml` and `Cargo.lock`, and
+   [the text of the release](release-notes.md) with what was tested and what was not.
+3. Once it is on `main`, and the library audit passes there, tag that commit, for example
+   `git tag v0.1.0`, and push the tag.
+4. The workflow "Release draft" runs all checks for the tag. Then it puts the two packages
+   that they made and tested, their SHA-256 and the text in a draft, which only maintainers
+   see. If the tag is not the version that the program says, it stops.
+5. Open the draft under "Releases", and read it as an organizer would. Download both packages,
+   compare their fingerprints, and start the program from each.
+6. Press "Publish release".
+
+If something is wrong before the last step, delete the draft, the tag and the packages of the
+run, and begin again. After it, never change a version: make the next one.
 
 ## Local tooling and the rustup crash observed during setup
 
@@ -147,10 +178,10 @@ Choose only approved roots. See the [report guide](diagnostic-reports.md),
 Hosted server fixtures do not establish Windows 10/11 desktop support.
 
 The organizers' screen is `organizer --database PATH [--new]`; `--listen IP:PORT` on it
-lets laptops reach it. `enroll --database PATH --address IP:PORT --out FILE` writes one
-laptop's join file. See the [M5.2](m5-plan.md#m52-rules) and
-[M5.3 rules](m5-plan.md#m53-rules). A participant runs `join` as administrator
-([M5.5 rules](m5-plan.md#m55-rules)).
+lets laptops reach it. `enroll --database PATH --address IP:PORT --seats 1-40 --out FOLDER`
+writes the join file of each seat. See the [M5.2](m5-plan.md#m52-rules),
+[M5.3](m5-plan.md#m53-rules) and [M7.1 rules](m7-plan.md#m71-seats). A participant runs
+`join` as administrator ([M5.5 rules](m5-plan.md#m55-rules)).
 
 ## Issue maintenance checks (2026-10-30)
 

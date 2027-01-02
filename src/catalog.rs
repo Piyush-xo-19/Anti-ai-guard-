@@ -16,12 +16,23 @@ pub(crate) struct Pin {
     pub tool_version: String,
     pub rule_id: String,
     pub rule_version: String,
-    pub architecture: String,
+    /// As Rust calls it.
+    os: String,
+    architecture: String,
     pub bytes: u64,
     pub sha256: String,
     acquisition_url: String,
     release_url: String,
     approval: String,
+}
+impl Catalog {
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    /// The versions for this computer that a program with the name of `tool` can be.
+    pub fn pins<'a>(&'a self, tool: &'a str) -> impl Iterator<Item = &'a Pin> {
+        let here = |pin: &&Pin| cfg!(target_arch = "x86_64") && pin.os == std::env::consts::OS;
+        let pins = self.artifacts.iter().filter(here);
+        pins.filter(move |pin| selector_matches(tool, &pin.tool_id))
+    }
 }
 fn identifier(s: &str) -> bool {
     !s.is_empty()
@@ -30,23 +41,43 @@ fn identifier(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 fn official_source(p: &Pin) -> bool {
+    let (version, windows) = (&p.tool_version, p.os == "windows");
+    let file = |on_windows, on_linux| if windows { on_windows } else { on_linux };
     let (download, release) = match p.tool_id.as_str() {
-        "codex-cli" => (
-            format!("https://github.com/openai/codex/releases/download/rust-v{}/codex-x86_64-pc-windows-msvc.exe", p.tool_version),
-            format!("https://github.com/openai/codex/releases/tag/rust-v{}", p.tool_version),
-        ),
-        "claude-code" => (
-            format!("https://downloads.claude.ai/claude-code-releases/{}/win32-x64/claude.exe", p.tool_version),
-            format!("https://downloads.claude.ai/claude-code-releases/{}/manifest.json", p.tool_version),
-        ),
-        "opencode-v1" if p.tool_version.starts_with("1.") => (
-            format!("https://github.com/anomalyco/opencode/releases/download/v{}/opencode-windows-x64.zip", p.tool_version),
-            format!("https://github.com/anomalyco/opencode/releases/tag/v{}", p.tool_version),
-        ),
-        "opencode-v2" if p.tool_version.starts_with("2.") => (
-            format!("https://opencode.ai/files/bin/{}/opencode-windows-x64.zip", p.tool_version),
-            "https://opencode.ai/v2/docs/".into(),
-        ),
+        "codex-cli" => {
+            let file = file(
+                "codex-x86_64-pc-windows-msvc.exe",
+                "codex-x86_64-unknown-linux-musl.tar.gz",
+            );
+            let releases = "https://github.com/openai/codex/releases";
+            (
+                format!("{releases}/download/rust-v{version}/{file}"),
+                format!("{releases}/tag/rust-v{version}"),
+            )
+        }
+        "claude-code" => {
+            let file = file("win32-x64/claude.exe", "linux-x64/claude");
+            let release = format!("https://downloads.claude.ai/claude-code-releases/{version}");
+            (
+                format!("{release}/{file}"),
+                format!("{release}/manifest.json"),
+            )
+        }
+        "opencode-v1" if version.starts_with("1.") => {
+            let file = file("opencode-windows-x64.zip", "opencode-linux-x64.tar.gz");
+            let releases = "https://github.com/anomalyco/opencode/releases";
+            (
+                format!("{releases}/download/v{version}/{file}"),
+                format!("{releases}/tag/v{version}"),
+            )
+        }
+        "opencode-v2" if version.starts_with("2.") => {
+            let file = file("opencode-windows-x64.zip", "opencode-linux-x64.tar.gz");
+            (
+                format!("https://opencode.ai/files/bin/{version}/{file}"),
+                "https://opencode.ai/v2/docs/".into(),
+            )
+        }
         _ => return false,
     };
     p.acquisition_url == download && p.release_url == release
@@ -56,7 +87,7 @@ fn parse(input: &str) -> Result<Catalog, GapReason> {
         return Err(GapReason::InvalidMetadata);
     }
     let c: Catalog = serde_json::from_str(input).map_err(|_| GapReason::InvalidMetadata)?;
-    if c.schema_version != 1
+    if c.schema_version != 2
         || !identifier(&c.catalog_version)
         || c.artifacts.is_empty()
         || c.artifacts.len() > 32
@@ -65,6 +96,7 @@ fn parse(input: &str) -> Result<Catalog, GapReason> {
     }
     for (index, p) in c.artifacts.iter().enumerate() {
         if !official_source(p)
+            || !matches!(p.os.as_str(), "windows" | "linux")
             || p.architecture != "x64"
             || !matches!(
                 p.approval.as_str(),
@@ -92,7 +124,7 @@ fn parse(input: &str) -> Result<Catalog, GapReason> {
 pub(crate) fn get() -> Result<&'static Catalog, GapReason> {
     static VALUE: OnceLock<Result<Catalog, GapReason>> = OnceLock::new();
     VALUE
-        .get_or_init(|| parse(include_str!("../catalog/windows-artifacts.json")))
+        .get_or_init(|| parse(include_str!("../catalog/artifacts.json")))
         .as_ref()
         .map_err(|e| *e)
 }
@@ -117,7 +149,7 @@ pub(crate) fn public_match(identity: &IdentityAssessment) -> Option<(&'static st
         })
         .map(|p| (p.rule_id.as_str(), catalog.catalog_version.as_str()))
 }
-#[cfg(windows)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) fn assessment(pin: &Pin, catalog: &Catalog) -> IdentityAssessment {
     IdentityAssessment {
         tool: Some(ToolIdentity {
@@ -136,8 +168,7 @@ pub(crate) fn assessment(pin: &Pin, catalog: &Catalog) -> IdentityAssessment {
         }),
     }
 }
-#[cfg(any(windows, test))]
-pub(crate) fn selector_matches(selected: &str, pin_tool: &str) -> bool {
+fn selector_matches(selected: &str, pin_tool: &str) -> bool {
     selected == pin_tool
         || (selected == "opencode-unknown-generation"
             && matches!(pin_tool, "opencode-v1" | "opencode-v2"))
@@ -149,32 +180,57 @@ mod tests {
     #[test]
     fn bundled_pins_are_bounded_distinct_and_from_the_named_upstream() {
         assert!(get().is_ok());
-        let original = include_str!("../catalog/windows-artifacts.json");
+        let original = include_str!("../catalog/artifacts.json");
         for invalid in [
             original.replace("https://github.com/openai/", "https://untrusted.invalid/"),
             original.replace("session-evidence", "unreviewed"),
+            original.replace("\"linux\"", "\"windows\""),
+            original.replace("\"linux\"", "\"plan9\""),
         ] {
             assert!(parse(&invalid).is_err());
         }
         let mut value: serde_json::Value = serde_json::from_str(original).unwrap();
-        value["schema_version"] = 2.into();
+        value["schema_version"] = 1.into();
         assert!(parse(&value.to_string()).is_err());
     }
-    /// The maintainer decided on 2026-12-27 that an exact version match counts as proof. A
-    /// new pin needs the same decision before it may suspend a participant.
+    /// The maintainer decided on 2026-12-27 that an exact version match counts as proof. That
+    /// was about the four versions for Windows. A new pin needs the same decision before it may
+    /// suspend a participant.
     #[test]
-    fn every_built_in_rule_is_approved_as_session_evidence() {
+    fn only_the_rules_that_the_maintainer_approved_are_session_evidence() {
         let catalog = get().unwrap_or_else(|_| panic!("the built-in catalog is valid"));
-        assert!(catalog
-            .artifacts
-            .iter()
-            .all(|pin| pin.approval == "session-evidence"));
-        assert_eq!(catalog.artifacts.len(), 4);
+        let approved = catalog.artifacts.iter();
+        let approved = approved.filter(|pin| pin.approval == "session-evidence");
+        let rules: Vec<_> = approved.map(|pin| pin.rule_id.as_str()).collect();
+        let expected = [
+            "codex-win-x64-0.166.0-sha256-v1",
+            "claude-win-x64-2.1.316-sha256-v1",
+            "opencode-v1-win-x64-1.19.5-sha256-v1",
+            "opencode-v2-win-x64-2.2.5-sha256-v1",
+        ];
+        assert_eq!(rules, expected);
     }
-    #[cfg(windows)]
+    #[test]
+    fn a_program_is_compared_with_the_versions_for_its_system_only() {
+        let catalog = get().unwrap_or_else(|_| panic!("the built-in catalog is valid"));
+        let here = if cfg!(windows) { "-win-" } else { "-linux-" };
+        for (name, tools) in [
+            ("codex-cli", vec!["codex-cli"]),
+            (
+                "opencode-unknown-generation",
+                vec!["opencode-v1", "opencode-v2"],
+            ),
+            ("ollama", vec![]),
+        ] {
+            let pins: Vec<_> = catalog.pins(name).collect();
+            assert!(pins.iter().all(|pin| pin.rule_id.contains(here)));
+            let found: Vec<_> = pins.iter().map(|pin| pin.tool_id.as_str()).collect();
+            assert_eq!(found, tools);
+        }
+    }
     #[test]
     fn the_approval_in_the_catalog_reaches_the_assessment() {
-        let original = include_str!("../catalog/windows-artifacts.json");
+        let original = include_str!("../catalog/artifacts.json");
         let lower = original.replace("session-evidence", "diagnostic-closure");
         for (text, expected) in [
             (original, RuleApproval::SessionEvidence),
@@ -189,7 +245,7 @@ mod tests {
     }
     #[test]
     fn pins_cannot_cross_tool_or_generation_boundaries() {
-        let original = include_str!("../catalog/windows-artifacts.json");
+        let original = include_str!("../catalog/artifacts.json");
         for id in ["codex-cli", "claude-code", "opencode-v1", "opencode-v2"] {
             let mut value: serde_json::Value = serde_json::from_str(original).unwrap();
             let pin = value["artifacts"]

@@ -1,0 +1,52 @@
+name: Temporary look at Linux
+on:
+  pull_request:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  run:
+    name: run ${{ matrix.part }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 'look24', system: ubuntu-24.04 }
+          - { part: 'look26', system: ubuntu-latest }
+          - { part: '0', system: ubuntu-24.04 }
+          - { part: '1', system: ubuntu-24.04 }
+          - { part: '2', system: ubuntu-24.04 }
+          - { part: '3', system: ubuntu-24.04 }
+          - { part: 'package24', system: ubuntu-24.04 }
+          - { part: 'package26', system: ubuntu-latest }
+    outputs:
+      plook24: ${{ steps.read.outputs.plook24 }}
+      plook26: ${{ steps.read.outputs.plook26 }}
+      p0: ${{ steps.read.outputs.p0 }}
+      p1: ${{ steps.read.outputs.p1 }}
+      p2: ${{ steps.read.outputs.p2 }}
+      p3: ${{ steps.read.outputs.p3 }}
+      ppackage24: ${{ steps.read.outputs.ppackage24 }}
+      ppackage26: ${{ steps.read.outputs.ppackage26 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo fetch --locked
+      - run: bash .github/try/try.sh "${{ matrix.part }}" > out.txt 2>&1 || true
+      - id: read
+        run: python3 .github/try/say.py "${{ matrix.part }}"
+  line:
+    name: "${{ matrix.line }}"
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ${{ fromJson(format('[{0},{1},{2},{3},{4},{5},{6},{7}]', needs.run.outputs.plook24, needs.run.outputs.plook26, needs.run.outputs.p0, needs.run.outputs.p1, needs.run.outputs.p2, needs.run.outputs.p3, needs.run.outputs.ppackage24, needs.run.outputs.ppackage26)) }}
+    steps:
+      - run: "true"

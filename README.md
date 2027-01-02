@@ -12,9 +12,9 @@ Each participant starts the program on their own laptop and can stop it at any t
 
 > **Current stage: built and tested, not released, and not used in a competition yet.**
 >
-> - One Windows program does both sides: the [check and the monitoring](docs/guide-participant.md) on a laptop and the [organizers' page](docs/guide-organizer.md), with an [encrypted connection](docs/m5-plan.md#m52-rules) between them. It finds AI tools by their [program names](docs/process-snapshots.md#known-program-names), in every Windows account.
-> - Automated tests run both sides from start to end on Windows Server, as administrator, with harmless programs under the names of AI tools. [Measured there](docs/m6-plan.md#m63-measurements), an alert usually takes about two seconds.
-> - Not done yet: a run on two computers, live monitoring on Windows 11, and a run with real AI tools. See [what is left to run](docs/m6-plan.md#m64-what-is-left-to-run).
+> - One program does both sides: the [check and the monitoring](docs/guide-participant.md) on a laptop with Windows or Ubuntu, and the [organizers' page](docs/guide-organizer.md) on a computer with Windows, with an [encrypted connection](docs/m5-plan.md#m52-rules) between them. It finds AI tools by their [program names](docs/process-snapshots.md#known-program-names), in every account of the laptop.
+> - Automated tests run both sides from start to end on Windows Server and on Ubuntu, as administrator, with harmless programs under the names of AI tools. There, an alert usually takes about [two seconds on Windows](docs/m6-plan.md#m63-measurements) and [less than a tenth of a second on Ubuntu](docs/m8-plan.md#m85-package-guide-measurements).
+> - Not done yet: a run on two computers, live monitoring on Windows 11, a laptop with Ubuntu, and an event with real AI tools. See [what is left to run](docs/m6-plan.md#m64-what-is-left-to-run).
 
 ## Try it on one computer
 
@@ -23,14 +23,14 @@ You need the [build tools](docs/development.md#prerequisites), and no AI tool ma
 ```powershell
 cargo build --release --locked
 cd target\release
-.\anti-ai-guard.exe enroll --new --database event.db --address 127.0.0.1:8471 --out laptop.json
+.\anti-ai-guard.exe enroll --new --database event.db --address 127.0.0.1:8471 --seats 12 --out seats
 .\anti-ai-guard.exe organizer --database event.db --listen 127.0.0.1:8471
 ```
 
 Open the printed address in a browser. Then join as a participant, in a second terminal in the same folder, opened as administrator:
 
 ```powershell
-.\anti-ai-guard.exe join --consent --include-path --file laptop.json --log laptop.db
+.\anti-ai-guard.exe join --consent --include-path --file seats\seat-012.json
 ```
 
 Press "Grant verification" on the page, and once more on the page that asks. Then start a harmless stand-in for an AI tool in a third terminal in that folder. It is a copy of this program under another name:
@@ -45,6 +45,7 @@ Both sides show the alert. Ctrl+C ends each program. The guides for [organizers]
 ## Explore the project
 
 - [Guide for organizers](docs/guide-organizer.md) and [guide for participants](docs/guide-participant.md)
+- [How the program is built](docs/structure.md): its parts, what passes between them, and how to take part
 - [What the program reads, keeps and sends](docs/privacy.md)
 - [Diagnostic monitor command and runtime report](docs/runtime-monitor.md)
 - [Current status and milestone plan](PROJECT_STATUS.md)
@@ -55,6 +56,7 @@ Both sides show the alert. Ctrl+C ends each program. The guides for [organizers]
 - [M3 runtime plan](docs/m3-plan.md)
 - [M3 source research and experiment checklist](docs/m3-source-review.md)
 - [M4](docs/m4-plan.md), [M5](docs/m5-plan.md) and [M6 plan](docs/m6-plan.md)
+- Next, each step with its design: [M7, an easier event day](docs/m7-plan.md), and [M8, Linux](docs/m8-plan.md)
 - [Project handoff](docs/handoff/PROJECT-HANDOFF.md) and [PDF](docs/handoff/Anti-AI-Guard-Handoff.pdf): the plan and diagrams as of 7 December 2026
 - [Build, run and test the CLI](docs/development.md)
 - [Shared contracts and synthetic diagnostic example](docs/shared-contracts.md)
@@ -121,15 +123,15 @@ This is **detection followed by competition-session enforcement**. It is not gua
 
 ## Architecture
 
-The program on the laptop is a **Rust agent running in user mode**. It has collectors for Windows, and those for Linux are planned. A custom kernel driver is outside v1.
+The program on the laptop is a **Rust agent running in user mode**. It finds running and installed AI tools on Windows and on [Linux](docs/process-snapshots.md#on-linux). A custom kernel driver is outside v1.
 
-The first prototype targets **native Windows 11**; Windows 10 is best-effort after its end of support, and Linux follows later in v1. A scan works for a standard user and says what it could not see. The participant's command needs administrator rights, because Windows tells only administrators which programs start. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
+The first version is for **Windows 11 and Ubuntu 24.04 or newer** ([decision](docs/decisions.md#one-first-version-for-windows-and-linux-2027-01-02)); Windows 10 is best-effort after its end of support. A scan works for a standard user and says what it could not see. The participant's command needs administrator rights, because Windows tells only administrators which programs start, and Linux tells only them which file each program is. These are implementation targets, not validated platform support. See the [coverage contract](docs/coverage-matrix.md) and [acceptance plan](docs/acceptance-plan.md).
 
-Read the [detailed v1 architecture draft](docs/architecture-v1.md) for module contracts, admission and runtime flows, evidence handling, verification leases, permission boundaries, recovery behavior, and decisions awaiting review.
+[How the program is built](docs/structure.md) shows the code as it is, with diagrams. The [detailed v1 architecture draft](docs/architecture-v1.md) is the older proposal for the whole product: module contracts, admission and runtime flows, evidence handling, verification leases, permission boundaries, recovery behavior, and decisions awaiting review.
 
 ```mermaid
 flowchart LR
-    os["Windows observations (Linux later)"] --> agent["Participant's laptop: join"]
+    os["Observations of Windows or Linux"] --> agent["Participant's laptop: join"]
     agent <--> participant["Participant's window"]
     agent --> local[("Record on the laptop")]
     agent <-->|"Encrypted, authenticated"| backend["Organizers' computer: organizer"]
@@ -161,7 +163,7 @@ Both sides are one program. The organizers' side keeps an event in one SQLite fi
 | **Suspended** | Confirmed prohibited execution or essential monitoring loss ended verified status |
 | **Under Review** | An authorized organizer is evaluating evidence and context |
 
-Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. The organizers' page shows a laptop as silent after 30 seconds without a message, and the laptop sends what it kept once it is connected again. The page then says for how long a verified laptop was silent. What a longer silence means for the verification still needs agreement.
+Monitoring health and network connectivity are tracked separately from eligibility. An offline queue does not, by itself, authorize offline participation. The organizers' page shows a laptop as silent after 30 seconds without a message, and the laptop sends what it kept once it is connected again. The page then says for how long a verified laptop was silent. A longer silence does not end the verification by itself: a person goes and looks ([decision](docs/decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01)).
 
 ## Scope and privacy
 
@@ -217,6 +219,10 @@ Each milestone will be split further into reviewable changes. The status column 
 | **M4 — Session and audit** | Policy transitions, bounded local persistence, notifications, and synchronization contract | [In progress](docs/m4-plan.md): session state machine, local audit log, alert rules, the agent's side of the [sync contract](docs/sync-contract-v1.md) and the connection to the monitor are implemented, and the participant's command of M5 uses them. [Some decisions](docs/m4-plan.md#still-open) are open. |
 | **M5 — Organizer workflow** | Enrollment, heartbeats, evidence review, and participant/organizer interfaces | [Started](docs/m5-plan.md): the organizers' side of the sync contract, their screen (`organizer`), enrollment and an encrypted connection (`enroll`, `--listen`), an event source that counts lost process events and the participant's command (`join`) are implemented. No run with two computers yet. |
 | **M6 — Controlled validation** | Windows/Linux acceptance results, measured performance, privacy checks, and release documentation | [Started](docs/m6-plan.md): checks that hold the program to [what it says it reads, keeps and sends](docs/privacy.md), a [package](docs/m6-plan.md#m62-package-and-guides) with guides for [organizers](docs/guide-organizer.md) and [participants](docs/guide-participant.md) and [measurements](docs/m6-plan.md#m63-measurements) are implemented. The runs on real computers are not done, and nothing is released. |
+| **M7 — Easier event day** | Seat numbers, alerts that nobody misses, a page for a full room, a start with a double-click, a summary, and a step that prepares a release | [Started, with the design of each step](docs/m7-plan.md): one command enrolls a whole room, and the organizers' page shows the seat. An alert rings on the organizers' computer and comes in front of the participant's other windows. On the page, those who need someone come first, and everyone else takes one line. Participants start with a double-click. After the event, one command writes a page with every alert and decision by seat |
+| **M8 — Linux laptops** | The participant's program for Ubuntu | [Started, with the design of each step](docs/m8-plan.md): a participant's session works from start to end on GitHub's Ubuntu, with the same messages as on Windows. In a trial there, the real Codex, Claude Code and OpenCode were recognized by their exact version. There is a package, and the guide for participants has both systems. A run on a real laptop is missing |
+
+The first version, **0.1**, will be for Windows 11 and Ubuntu. It comes after M8 and the [runs on real computers](docs/m6-plan.md#m64-what-is-left-to-run). AI features in code editors, a signed program and Mac come later and have no plan yet.
 
 Windows 11 is the required first-prototype desktop platform; Windows 10 is best-effort. M2.3 uses the current token without elevation, explicit bounded roots and candidate-only identity. Desktop lab releases, x64 validation, process privilege coverage and strong-identity predicates remain review/validation gates for those capabilities. Exact validated builds, later Linux configurations, offline verification rules, backend release scope and whole-application versus feature-level IDE restrictions remain open at their relevant milestones.
 
@@ -249,7 +255,7 @@ To exercise M2.2 with hard-coded synthetic data and no device inspection, run `c
 
 ## Contributing
 
-Architecture feedback, platform research, acceptance scenarios, and documentation improvements are welcome now. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change.
+Code, architecture feedback, platform research, acceptance scenarios, and documentation improvements are welcome. [How to take part](docs/structure.md#how-to-take-part) says how to choose a piece of work. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change.
 
 Use synthetic or redacted examples in public issues. Do not upload participant inventories, private command lines, credentials, model prompts, or personal files.
 

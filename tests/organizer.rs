@@ -111,6 +111,22 @@ fn send(organizer: &mut Organizer, message: &Value, now: u64) -> Value {
     serde_json::from_str(&reply).unwrap()
 }
 
+/// Otherwise the organizers' terminal would ring for it once more.
+#[test]
+fn an_alert_that_fell_out_of_the_newest_hundred_does_not_come_back() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let tools: Vec<_> = (0..=100).map(|number| format!("tool-{number}")).collect();
+    for (revision, tool) in (1..).zip(tools.iter().chain(&tools[..1])) {
+        let message = report(revision, false, &[(revision, tool.as_str())]);
+        send(&mut organizer, &message, 0);
+        let open = organizer.open_alerts(ID).unwrap();
+        let open: Vec<_> = open.iter().map(|(_, tool, _)| tool.as_ref()).collect();
+        let newest = tools[..revision.min(101) as usize].iter().rev().take(100);
+        assert_eq!(open, newest.map(Some).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn a_failed_save_stays_on_record_after_the_laptop_starts_again() {
     let (_folder, path) = new_log();
@@ -773,6 +789,38 @@ fn only_long_silences_of_a_verified_laptop_are_added_up() {
         exchange(&mut organizer, &mut laptop, back);
         assert_eq!(view(&organizer, back).silent_ms, counted);
     }
+}
+
+/// The power goes off in the middle of a write. What was stored before it still counts.
+#[test]
+fn an_event_can_be_read_after_a_crash() {
+    let (_folder, path) = new_log();
+    let file = |name| path.with_file_name(name);
+    let database = file("event.db");
+    Organizer::create(&database).unwrap().enroll(ID).unwrap();
+    let whole = std::fs::read(&database).unwrap();
+    // More than SQLite keeps in memory, so that a part is in the file before it counts.
+    let writing = Connection::open(&database).unwrap();
+    let half = "BEGIN; DELETE FROM session; CREATE TABLE filler AS
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+        SELECT randomblob(1000) FROM n";
+    writing.execute_batch(half).unwrap();
+    std::fs::copy(&database, file("crashed.db")).unwrap();
+    std::fs::copy(file("event.db-journal"), file("crashed.db-journal")).unwrap();
+    assert_ne!(std::fs::read(file("crashed.db")).unwrap(), whole);
+    let event = Organizer::read(&file("crashed.db")).unwrap();
+    assert_eq!(event.sessions(0).unwrap()[0].id, ID);
+}
+
+#[test]
+fn the_file_of_another_version_is_refused() {
+    let (_folder, path) = new_log();
+    Organizer::create(&path).unwrap();
+    assert!(Organizer::open(&path).is_ok() && Organizer::read(&path).is_ok());
+    let other = Connection::open(&path).unwrap();
+    other.pragma_update(None, "user_version", 4).unwrap();
+    drop(other);
+    assert!(Organizer::open(&path).is_err() && Organizer::read(&path).is_err());
 }
 
 #[test]

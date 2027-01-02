@@ -253,7 +253,8 @@ mod native {
                 .unwrap_or(entry.exe.len());
             Ok(Some(Row {
                 pid: entry.pid,
-                basename: OsString::from_wide(&entry.exe[..len]),
+                names: vec![OsString::from_wide(&entry.exe[..len])],
+                gap: None,
             }))
         }
         fn metadata(
@@ -265,11 +266,8 @@ mod native {
             // terminate, suspend, injection or write rights are ever requested.
             // QUERY_INFORMATION enables the native image-file binding check;
             // denied access falls back to the existing limited-query path.
-            let pinned_selector = crate::catalog::get().is_ok_and(|c| {
-                c.artifacts
-                    .iter()
-                    .any(|p| crate::catalog::selector_matches(budget.selected_tool_id, &p.tool_id))
-            });
+            let pinned_selector = crate::catalog::get()
+                .is_ok_and(|catalog| catalog.pins(budget.selected_tool_id).next().is_some());
             let access = (if pinned_selector { 0x1400 } else { 0x1000 }) | 0x100000;
             let mut handle = unsafe { OpenProcess(access, 0, pid) };
             if handle.is_null() && pinned_selector {
@@ -338,14 +336,7 @@ mod native {
             let alive = state == ProcessState::AliveAtSnapshot;
             let identity = match (start.filter(|_| alive), &image) {
                 (Some(started), Some(path)) => remembered(&SEEN, (pid, started), || {
-                    crate::artifact::inspect(
-                        handle.0,
-                        path,
-                        budget.selected_tool_id,
-                        budget.cancelled,
-                        budget.deadline,
-                        budget.remaining_artifact_bytes,
-                    )
+                    crate::artifact::inspect(handle.0, path, budget)
                 })
                 .unwrap_or_else(|reason| {
                     gaps.push(reason);

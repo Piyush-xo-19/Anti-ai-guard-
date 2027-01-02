@@ -3,7 +3,7 @@
 //! The AI programs are stand-ins: harmless copies of this file under the names that the
 //! program knows. They show that a known name is noticed, and how fast. They do not show
 //! that a real tool has that name.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 #[path = "support/program.rs"]
 mod program;
 mod support;
@@ -11,9 +11,11 @@ mod support;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{enroll, Client, Join};
 use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::screen::{respond, summary};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::sync::{message, receive};
-use program::{free, Event, Running, PROGRAM};
+use program::{done_with_sudo, Event, Running, PROGRAM};
+use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -21,7 +23,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Every name in docs/process-snapshots.md#known-program-names, by tool.
+/// Every name in docs/process-snapshots.md#known-program-names for this system, by tool.
+#[cfg(windows)]
 const AI: [(&str, &[&str]); 12] = [
     (
         "codex-cli",
@@ -54,8 +57,40 @@ const AI: [(&str, &[&str]); 12] = [
         ],
     ),
 ];
-/// 60 starts, twelve in each: enough that one miss in twenty would rarely stay unseen.
-const ROUNDS: usize = 5;
+#[cfg(target_os = "linux")]
+const AI: [(&str, &[&str]); 10] = [
+    (
+        "codex-cli",
+        &[
+            "codex",
+            "codex-x86_64-unknown-linux-musl",
+            "codex-aarch64-unknown-linux-musl",
+        ],
+    ),
+    ("claude-code", &["claude", "claude-desktop"]),
+    (
+        "opencode-unknown-generation",
+        &["opencode", ".opencode", "opencode2-node", ".opencode-node"],
+    ),
+    ("chatgpt", &["ChatGPT"]),
+    ("copilot", &["copilot"]),
+    ("ollama", &["ollama"]),
+    ("lm-studio", &["lm-studio", "llmster"]),
+    ("llama-cpp", &["llama-server", "llama-cli", "llama"]),
+    ("jan", &["Jan-Desktop", "jan", "jan-cli"]),
+    (
+        "koboldcpp",
+        &[
+            "koboldcpp.sh",
+            "koboldcpp-linux-x64",
+            "koboldcpp-linux-x64-nocuda",
+            "koboldcpp-linux-x64-oldpc",
+            "koboldcpp-linux-x64-rocm",
+        ],
+    ),
+];
+/// 60 starts: enough that one miss in twenty would rarely stay unseen.
+const ROUNDS: usize = 60 / AI.len();
 /// What people start while they program. One line names AI tools without starting one.
 const ORDINARY: [&str; 27] = [
     "git --version",
@@ -127,6 +162,11 @@ impl Drop for StandIn {
 /// Starts ordinary programs, eight at a time, until enough ran. Returns how many did. A
 /// computer needs only some of them.
 fn ordinary_work() -> usize {
+    let [shell, option] = if cfg!(windows) {
+        ["cmd", "/c"]
+    } else {
+        ["sh", "-c"]
+    };
     let (next, ran) = (AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|scope| {
         for _ in 0..8 {
@@ -136,8 +176,8 @@ fn ordinary_work() -> usize {
                 if enough || line >= 50 * ORDINARY.len() {
                     return;
                 }
-                let mut command = Command::new("cmd");
-                command.args(["/c", ORDINARY[line % ORDINARY.len()]]);
+                let mut command = Command::new(shell);
+                command.args([option, ORDINARY[line % ORDINARY.len()]]);
                 command.stdin(Stdio::null());
                 if command.output().unwrap().status.success() {
                     ran.fetch_add(1, Ordering::Relaxed);
@@ -149,6 +189,7 @@ fn ordinary_work() -> usize {
 }
 
 /// Milliseconds of processor time so far, and the most memory in KB.
+#[cfg(windows)]
 fn cost(program: &Running) -> [u64; 2] {
     let script = format!(
         "$p = Get-Process -Id {}; [long]$p.TotalProcessorTime.TotalMilliseconds; \
@@ -164,6 +205,22 @@ fn cost(program: &Running) -> [u64; 2] {
     [numbers.next().unwrap(), numbers.next().unwrap()]
 }
 
+/// The same from `/proc`: https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html
+#[cfg(target_os = "linux")]
+fn cost(program: &Running) -> [u64; 2] {
+    let id = program.child.id();
+    let [stat, status] = ["stat", "status"]
+        .map(|name| std::fs::read_to_string(format!("/proc/{id}/{name}")).unwrap());
+    // Behind the name in brackets comes the third field. The 14th and 15th are the time in
+    // the program and in the kernel, in hundredths of a second.
+    let (_, fields) = stat.rsplit_once(") ").unwrap();
+    let times = fields.split(' ').skip(11).take(2);
+    let hundredths: u64 = times.map(|time| time.parse::<u64>().unwrap()).sum();
+    let most = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+    let most = most.unwrap().trim().trim_end_matches(" kB");
+    [10 * hundredths, most.parse().unwrap()]
+}
+
 #[test]
 fn the_participant_program_is_quick_exact_and_small() {
     // Live process events need administrator rights and a grant needs a computer without
@@ -172,6 +229,9 @@ fn the_participant_program_is_quick_exact_and_small() {
         return;
     }
     let _alone = ONE_AT_A_TIME.lock();
+    if done_with_sudo("the_participant_program_is_quick_exact_and_small") {
+        return;
+    }
     let event = Event::new();
     let sizes =
         || ["laptop.db", "event.db"].map(|name| std::fs::metadata(event.file(name)).unwrap().len());
@@ -275,18 +335,19 @@ fn one_organizer_serves_a_full_hall() {
     let _alone = ONE_AT_A_TIME.lock();
     let (_folder, log) = support::new_log();
     let database = log.with_file_name("event.db");
-    let address = free();
+    let address = support::free();
     let mut organizer = Organizer::create(&database).unwrap();
     let mut laptops: Vec<_> = (0..LAPTOPS)
         .map(|laptop| {
             let file = log.with_file_name(format!("{laptop}.json"));
-            let id = enroll(&mut organizer, address, &file).unwrap();
+            let places = [(None, File::create_new(&file).unwrap())];
+            let id = enroll(&mut organizer, address, places).unwrap().remove(0);
             let session = AuditedSession::create(&file.with_extension("db"), &id).unwrap();
             (Client::new(&Join::read(&file).unwrap()).unwrap(), session)
         })
         .collect();
     drop(organizer);
-    let port = free().port().to_string();
+    let port = support::free().port().to_string();
     let listen = address.to_string();
     let program = Running::start(
         PROGRAM,
@@ -331,4 +392,59 @@ fn one_organizer_serves_a_full_hall() {
     let served = (LAPTOPS * MESSAGES) as f64 / began.elapsed().as_secs_f64() * 5.0;
     println!("MEASURED one organizer serves {served:.0} laptops, slowest reply {slowest:.1?}");
     assert!(served >= 200.0 || cfg!(debug_assertions), "too few");
+}
+
+/// 100 laptops with 1,000 changes each. An alert must not get lost among those who are fine.
+#[test]
+fn the_page_of_a_full_hall_is_quick_and_starts_with_the_alerts() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let _alone = ONE_AT_A_TIME.lock();
+    let (_folder, path) = support::new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    for laptop in 0..100 {
+        let id = format!("laptop-{laptop}");
+        organizer.enroll(&id).unwrap();
+        let flagged = laptop % 10 == 9;
+        let (status, cause) = if flagged {
+            ("ActionRequired", "AmbiguousExecution")
+        } else {
+            ("NotVerified", "PreflightPassed")
+        };
+        for before in (0..1000).step_by(100) {
+            let changes: Vec<_> = (before + 1..=before + 100)
+                .map(|revision| {
+                    // Other tools by turns, so that the rows cannot be counted as one.
+                    let tool = flagged.then(|| format!("tool-{}", revision % 7));
+                    serde_json::json!({
+                        "revision": revision, "at_ms": revision * 1000, "status": status,
+                        "cause": cause, "alert": flagged && revision % 100 == 1,
+                        "tool_id": tool, "rule_id": tool, "installed": null,
+                    })
+                })
+                .collect();
+            let message = serde_json::json!({
+                "version": 1, "session_id": id, "catalog_version": null,
+                "revision": before + 100, "log_failed": false, "status": status,
+                "changes": changes,
+            });
+            organizer.receive(&id, &message.to_string(), 1).unwrap();
+        }
+    }
+    let request = "GET /?key=k HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n";
+    let began = Instant::now();
+    let page = respond(&mut organizer, request, "k", 1, 1000);
+    let took = began.elapsed();
+    let size = page.len() / 1024;
+    println!("MEASURED the page of 100 laptops takes {took:.1?} and has {size} KB");
+    let (top, rest) = page.split_once("<h2>Not verified: 90</h2>").expect(&page);
+    assert_eq!(top.matches("<section class=\"attention\">").count(), 10);
+    assert!(!rest.contains("<section"));
+    assert!(took < Duration::from_secs(1), "too slow");
+    let began = Instant::now();
+    let page = summary(&organizer).unwrap();
+    let (took, size) = (began.elapsed(), page.len() / 1024);
+    println!("MEASURED the summary of these laptops takes {took:.1?} and has {size} KB");
+    assert_eq!(page.matches("<section").count(), 100);
 }
