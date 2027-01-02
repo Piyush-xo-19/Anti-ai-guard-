@@ -13,11 +13,20 @@ The [M4 case index](m4.md) covers the session state, the audit log, the alerts, 
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 The [M6 case index](m6.md) covers the privacy checks, the package, the measurements, every Windows account and the libraries.
+The [M7 case index](m7.md) covers the seats, the alerts, the page for a full room, the start with a double-click, the page after the event and the release step.
+The [M8 case index](m8.md) covers Linux.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-02 | [M8.1 running programs on Linux](runs/2027-01-02-m8-1-running-programs.md) | On Ubuntu 24.04 and 26.04 a scan finds stand-ins under every known name, in another account and in a container, and says so where it cannot see everything, PASS in CI. No real AI tool and no real laptop |
+| 2027-01-02 | [M7.6 release rehearsal](runs/2027-01-02-m7-6-release.md) | The zip that passed the checks would go into the draft, PASS in CI. No tag and no draft was made |
+| 2027-01-02 | [M7.5 summary page](runs/2027-01-02-m7-5-summary.md) | One page has every change and every decision of an event, PASS locally and in CI. Nobody has used it after a real event, and it was not printed |
+| 2027-01-02 | [M7.4 double-click](runs/2027-01-02-m7-4-double-click.md) | A yes and the join file beside the program lead to monitoring, PASS in CI as administrator. Without the yes nothing is read, PASS locally and in CI. No real double-click on Windows 11 and no question of Windows |
+| 2027-01-02 | [M7.3 full room](runs/2027-01-02-m7-3-full-room.md) | With 100 laptops, the alerts are at the top and the page answers in 0.1 seconds, PASS locally and in CI, also with 40 made-up laptops on one computer. No real room and no real screen reader |
+| 2027-01-02 | [M7.2 alerts](runs/2027-01-02-m7-2-alerts.md) | An alert rings once for the organizers and comes in front for the participant, PASS locally and in CI as administrator. No real run on Windows 11 and no real room |
+| 2027-01-01 | [M7.1 seats](runs/2027-01-01-m7-1-seats.md) | One command enrolls a room and the page shows the seats, PASS locally and in CI, also with 40 made-up laptops on one computer. No second computer and no real room |
 | 2026-12-27 | [M6.7 audit fixes](runs/2026-12-27-m6-7-audit-fixes.md) | 5,000 programs in ten made-up minutes are no loss, and messages without news write nothing, PASS locally and in CI. The real `monitor` command ends with a complete report as administrator in CI. No long event with real programs was run |
 | 2026-12-26 | [M6.6 libraries](runs/2026-12-26-m6-6-libraries.md) | The audit fails with the old serde_json and passes with the new one, PASS in CI. The weekly run starts once it is on main |
 | 2026-12-26 | [M6.5 every Windows account](runs/2026-12-26-m6-5-every-account.md) | A known name in another Windows session is found, live and by a scan, PASS as administrator on Windows Server in CI. No second person signed in, and no Windows 11 as administrator |

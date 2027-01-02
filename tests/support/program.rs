@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
+/// The join file of the participant, beside the event's file.
+pub const JOIN_FILE: &str = "seats/seat-012.json";
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -28,15 +30,15 @@ pub struct Running {
 
 impl Running {
     pub fn start(program: impl AsRef<OsStr>, args: &[impl AsRef<OsStr>]) -> Self {
-        Self::spawn(Command::new(program).args(args))
+        Self::spawn(Command::new(program).args(args), 0)
     }
 
-    fn spawn(command: &mut Command) -> Self {
+    pub fn spawn(command: &mut Command, window: u32) -> Self {
         let mut child = command
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             // A group of its own, so that `stop` reaches nothing else.
-            .creation_flags(0x200)
+            .creation_flags(0x200 | window)
             .spawn()
             .unwrap();
         let (send, lines) = mpsc::channel();
@@ -127,8 +129,8 @@ impl Event {
         let enrolled = Command::new(PROGRAM)
             .args(["enroll", "--new", "--address", &laptops, "--database"])
             .arg(&database)
-            .arg("--out")
-            .arg(log.with_file_name("join.json"))
+            .args(["--seats", "12", "--out"])
+            .arg(log.with_file_name("seats"))
             .output()
             .unwrap();
         assert!(enrolled.status.success(), "{enrolled:?}");
@@ -162,16 +164,17 @@ impl Event {
         self.log.with_file_name(name).into()
     }
 
-    /// Starts the participant's program as the guide does. The same call again continues the
-    /// session.
+    /// Starts the participant's program with the guide's command, and with a log of a known
+    /// name. The same call again continues the session.
     pub fn join(&self) -> Running {
         Running::spawn(
             Command::new(PROGRAM)
                 .args(["join", "--consent", "--include-path", "--file"])
-                .arg(self.file("join.json"))
+                .arg(self.file(JOIN_FILE))
                 .arg("--log")
                 .arg(self.file("laptop.db"))
                 .env("PATH", &self.path),
+            0,
         )
     }
 

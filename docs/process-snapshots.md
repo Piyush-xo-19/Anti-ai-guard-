@@ -16,7 +16,7 @@ Full image paths are used transiently, then discarded. An optional link to an in
 
 The pre-snapshot checkpoint uses GetSystemTimePreciseAsFileTime to avoid coarse-clock false races. An image basename differing from its snapshot entry, or creation after that checkpoint while the image cannot be read, yields `ProcessIdentityChanged`; that row cannot inherit the old snapshot identity. A process launched in the capture window whose own image has the known name is reported with its own creation time. Access denied, exiting processes, unavailable start identity and enumeration failures remain distinct gaps. While a process ends, Windows refuses questions about it as if rights were missing; once it has an exit code, only `ProcessExited` is reported for it. These checks do not claim perfect snapshot atomicity.
 
-Defaults bound enumeration to 4096 rows, findings to 512 and elapsed time to two cooperative seconds. Fingerprints are not part of those two seconds; they have ten seconds of their own. Library hard bounds are 16384 rows, 512 findings and ten seconds. Native snapshot construction and synchronous OS calls are not hard time-limited. Cancellation and limits prevent further queries and remain explicit in execution/coverage status. Linux is unsupported.
+Defaults bound enumeration to 4096 rows, findings to 512 and elapsed time to two cooperative seconds. Fingerprints are not part of those two seconds; they have ten seconds of their own. Library hard bounds are 16384 rows, 512 findings and ten seconds. Native snapshot construction and synchronous OS calls are not hard time-limited. Cancellation and limits prevent further queries and remain explicit in execution/coverage status. All this is about Windows; the scan [on Linux](#on-linux) has a section of its own.
 
 **Identity limitations:** names alone stay candidates. Strong identity is limited to the four reviewed native artifact pins in the [artifact identity pilot](artifact-identity.md); all other variants remain candidates. Renamed/custom assistants and script-hosted agents hidden behind a generic interpreter name remain outside this native-name selector. No command-line substring inference is added to fill that gap.
 
@@ -35,12 +35,35 @@ Provider-driven tests cover consent/cancellation/budgets before capture, interpr
 
 Artifact enrichment uses [guarded SHA-256 and native image binding](artifact-identity.md), never a path hash alone. A pinned live instance may receive a diagnostic closure-and-rescan suggestion; unpinned/ambiguous evidence remains under review. All eligibility stays NotIssued. Default process fixtures are self-built; the separate real-artifact lab is opt-in and deliberately paused for deterministic image observation.
 
+## On Linux
+
+Since 2027-01-02 the scan also works on Linux, as the first part of the
+[M8 plan](m8-plan.md#m81-running-programs). It reads the folder `/proc`, in which every
+running program has a folder, and opens only the files that
+[Privacy](privacy.md#what-the-scan-reads-on-linux) names.
+
+- **Two names count.** The name that a program was started with, and the name of its file.
+  The command `claude`, for example, is a link to a file that is named after its version.
+  Linux cuts the first name to 15 letters, so a longer known name also counts in this form.
+- **It needs `sudo` to see everything.** Linux tells only administrators which file a
+  program of another account is. Without that, the scan is
+  [not complete](#complete-scans), but it still finds tools by the name that they were
+  started with.
+- **It says where it cannot see the computer.** In a container and in WSL it reports
+  `Unsupported`, and where Linux hides the programs of other accounts `AccessDenied`. Then
+  it lists nothing.
+- **Never two programs mixed up.** The start time is read before and after the names. If it
+  changed, the number belongs to another program by now. Linux counts it from the start of
+  the computer, so it is no time of day, and the report leaves `creation_filetime` empty.
+- **Every finding is a candidate.** There are no fingerprints for Linux yet.
+
 ## Complete scans
 
-A scan is complete if it read Windows' whole list and skipped no
-[known name](#known-program-names) in it, except for programs that had ended. A scan that
-is not complete fails the check before an event and counts as a gap of the watch. A
-complete scan can fail the check too, because an AI tool runs.
+A scan is complete if it read the system's whole list and skipped no
+[known name](#known-program-names) in it, except for programs that had ended. On Linux, a
+program also counts as skipped if one of its names could not be read and the other is not
+known. A scan that is not complete fails the check before an event and counts as a gap of
+the watch. A complete scan can fail the check too, because an AI tool runs.
 
 A detail that is missing about a tool does not make a scan incomplete, for example because
 the tool runs from a USB stick or a network drive. The tool is reported all the same, and
@@ -48,9 +71,10 @@ the report still lists the missing detail as a gap. The same goes for a missing 
 
 ## Known program names
 
-The scan compares the file name of each running program with this list. A name has to
-match as a whole, but upper and lower case do not matter. The sources were checked on
-2026-12-23. No real app was run.
+The scan compares the name of each running program with this list. A name has to match as a
+whole, but upper and lower case do not matter. No real app was run.
+
+On Windows, checked on 2026-12-23:
 
 | Tool ID | Program names | Source |
 | --- | --- | --- |
@@ -64,6 +88,21 @@ match as a whole, but upper and lower case do not matter. The sources were check
 | `llama-cpp` | `llama-server.exe`, `llama-cli.exe`, `llama.exe` | Build files of the [server](https://github.com/ggml-org/llama.cpp/blob/4aec11771dacb1bb4cdd03a37cfc5021bef799da/tools/server/CMakeLists.txt), the [command line](https://github.com/ggml-org/llama.cpp/blob/868803eb50d0c014f8c68a6ab94a877e90920416/tools/cli/CMakeLists.txt) and the [app](https://github.com/ggml-org/llama.cpp/blob/868803eb50d0c014f8c68a6ab94a877e90920416/app/CMakeLists.txt) |
 | `jan` | `Jan-Desktop.exe`, `jan.exe`, `jan-cli.exe` | [App settings](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tauri.conf.json); [release notes](https://github.com/janhq/jan/releases/tag/v0.8.5); [installer test](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tests/windows_installer_resources.rs) |
 | `koboldcpp` | `koboldcpp.exe`, `koboldcpp-nocuda.exe`, `koboldcpp-oldpc.exe`, `koboldcpp-arm64.exe` | [Build script](https://github.com/LostRuins/koboldcpp/blob/e44117d70a35033d38ba231ba7930f167ead5358/make_pyinstaller.bat); [release notes](https://github.com/LostRuins/koboldcpp/releases/tag/v1.127) |
+
+On Linux, checked on 2027-01-02. For Gemini and Perplexity, no app for Linux was found:
+
+| Tool ID | Program names | Source |
+| --- | --- | --- |
+| `codex-cli` | `codex`, `codex-x86_64-unknown-linux-musl`, `codex-aarch64-unknown-linux-musl` | [Guide](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/README.md) |
+| `claude-code` | `claude`, `claude-desktop` | [Setup](https://code.claude.com/docs/en/setup); desktop app: [guide](https://code.claude.com/docs/en/desktop-linux), [bug report](https://github.com/anthropics/claude-code/issues/121561) |
+| `opencode-unknown-generation` | `opencode`, `.opencode`, `opencode2-node`, `.opencode-node` | Start scripts of [version 1](https://github.com/anomalyco/opencode/blob/c618499abc63a8f3006ab640c698e45b1e77ccf8/packages/opencode/bin/opencode) and [version 2](https://github.com/anomalyco/opencode/blob/e869cc92902b6be7ec0b74362819e0572a8ae7bf/packages/cli/bin/opencode.cjs) |
+| `chatgpt` | `ChatGPT` | [Bug report](https://github.com/openai/codex/issues/70990); [guide](https://learn.chatgpt.com/docs/linux/linux-app) |
+| `copilot` | `copilot` | [Bug report](https://github.com/github/copilot-cli/issues/5424) |
+| `ollama` | `ollama` | [Installer script](https://github.com/ollama/ollama/blob/968b8f9f975b499a9dc03ead0d45443593c5eff0/scripts/install.sh) |
+| `lm-studio` | `lm-studio`, `llmster` | Bug reports [1161](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1161), [1610](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1610) and [1885](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1885) |
+| `llama-cpp` | `llama-server`, `llama-cli`, `llama` | The same build files as for Windows |
+| `jan` | `Jan-Desktop`, `jan`, `jan-cli` | [App settings](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tauri.conf.json), and [those for Linux](https://github.com/janhq/jan/blob/49a84bdeaebdfc0f36c00f252eb638f516a48432/src-tauri/tauri.linux.conf.json) |
+| `koboldcpp` | `koboldcpp.sh`, `koboldcpp-linux-x64`, and the last one with `-nocuda`, `-oldpc` or `-rocm` | [Guide](https://github.com/LostRuins/koboldcpp/blob/e44117d70a35033d38ba231ba7930f167ead5358/README.md); [build script](https://github.com/LostRuins/koboldcpp/blob/e44117d70a35033d38ba231ba7930f167ead5358/koboldcpp.sh); [release notes](https://github.com/LostRuins/koboldcpp/releases/tag/v1.127.1) |
 
 What a match means:
 
@@ -84,8 +123,8 @@ Left out on purpose:
   itself is found by the names in the table.
 - `main.exe` and `server.exe`, the old names of llama.cpp programs, are too common.
 
-Also not found: renamed programs, a model that runs inside Python or another program, AI
-editors such as Cursor (V1-D05), AI browsers, the Microsoft 365 Copilot app, and any app
+Also not found: renamed programs, a model that runs inside Python or another program, a tool
+that runs inside Node such as Gemini's command line, AI editors such as Cursor (V1-D05), AI browsers, the Microsoft 365 Copilot app, and any app
 that is not in the table. AI websites have to be blocked on the venue's network. An
 installed chat app or local runtime that is not running is not listed either.
 

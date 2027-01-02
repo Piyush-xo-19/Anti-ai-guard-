@@ -1,6 +1,10 @@
-//! Bounded native selectors for the programs of every Windows session, with a reviewed
-//! artifact identity pilot. Never reads command lines, environment, memory, modules or
+//! Bounded native selectors for the programs of every account, with a reviewed artifact
+//! identity pilot for Windows. Never reads command lines, environment, memory, modules or
 //! terminal contents; never controls processes.
+#[cfg(any(target_os = "linux", all(windows, test)))]
+#[cfg_attr(windows, allow(dead_code))]
+mod linux;
+#[cfg(not(target_os = "linux"))]
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::listed_name;
@@ -85,7 +89,10 @@ pub struct ProcessResult {
 
 struct Row {
     pid: u32,
-    basename: OsString,
+    /// Windows gives a program one name, Linux up to two.
+    names: Vec<OsString>,
+    /// Why another name of it could not be read.
+    gap: Option<GapReason>,
 }
 struct Context {
     checkpoint: u64,
@@ -134,11 +141,12 @@ trait Provider {
 }
 
 /// The rule behind a finding by program name. Change it together with `KNOWN_TOOLS`, or
-/// with where these names are looked for. Version 3 looks in every Windows session.
-pub(crate) const NAME_RULE_ID: &str = "process-basename-indicators-v3";
-/// Tool, category and program names, compared without regard to case. A name proves
-/// nothing, so it only asks an organizer to look. The sources, and the names that were
-/// left out on purpose, are in docs/process-snapshots.md.
+/// with where these names are looked for. Version 4 knows the names on Linux.
+pub(crate) const NAME_RULE_ID: &str = "process-basename-indicators-v4";
+/// Tool, category and program names, compared without regard to case. Those with `.exe` are
+/// for Windows, the others for Linux. A name proves nothing, so it only asks an organizer to
+/// look. The sources, and the names that were left out on purpose, are in
+/// docs/process-snapshots.md.
 pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
     (
         "codex-cli",
@@ -147,23 +155,36 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
             "codex.exe",
             "codex-x86_64-pc-windows-msvc.exe",
             "codex-aarch64-pc-windows-msvc.exe",
+            "codex",
+            "codex-x86_64-unknown-linux-musl",
+            "codex-aarch64-unknown-linux-musl",
         ],
     ),
     (
         "claude-code",
         ToolCategory::CodingAssistant,
-        &["claude.exe"],
+        &["claude.exe", "claude", "claude-desktop"],
     ),
     (
         "opencode-unknown-generation",
         ToolCategory::CodingAssistant,
-        &["opencode.exe"],
+        &[
+            "opencode.exe",
+            "opencode",
+            ".opencode",
+            "opencode2-node",
+            ".opencode-node",
+        ],
     ),
-    ("chatgpt", ToolCategory::ChatAssistant, &["ChatGPT.exe"]),
+    (
+        "chatgpt",
+        ToolCategory::ChatAssistant,
+        &["ChatGPT.exe", "ChatGPT"],
+    ),
     (
         "copilot",
         ToolCategory::ChatAssistant,
-        &["Copilot.exe", "mscopilot.exe"],
+        &["Copilot.exe", "mscopilot.exe", "copilot"],
     ),
     ("gemini", ToolCategory::ChatAssistant, &["Gemini.exe"]),
     (
@@ -174,22 +195,36 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
     (
         "ollama",
         ToolCategory::LocalInferenceRuntime,
-        &["ollama.exe", "ollama app.exe"],
+        &["ollama.exe", "ollama app.exe", "ollama"],
     ),
     (
         "lm-studio",
         ToolCategory::LocalInferenceRuntime,
-        &["LM Studio.exe", "llmster.exe"],
+        &["LM Studio.exe", "llmster.exe", "lm-studio", "llmster"],
     ),
     (
         "llama-cpp",
         ToolCategory::LocalInferenceRuntime,
-        &["llama-server.exe", "llama-cli.exe", "llama.exe"],
+        &[
+            "llama-server.exe",
+            "llama-cli.exe",
+            "llama.exe",
+            "llama-server",
+            "llama-cli",
+            "llama",
+        ],
     ),
     (
         "jan",
         ToolCategory::LocalInferenceRuntime,
-        &["Jan-Desktop.exe", "jan.exe", "jan-cli.exe"],
+        &[
+            "Jan-Desktop.exe",
+            "jan.exe",
+            "jan-cli.exe",
+            "Jan-Desktop",
+            "jan",
+            "jan-cli",
+        ],
     ),
     (
         "koboldcpp",
@@ -199,13 +234,23 @@ pub(crate) const KNOWN_TOOLS: [(&str, ToolCategory, &[&str]); 12] = [
             "koboldcpp-nocuda.exe",
             "koboldcpp-oldpc.exe",
             "koboldcpp-arm64.exe",
+            "koboldcpp.sh",
+            "koboldcpp-linux-x64",
+            "koboldcpp-linux-x64-nocuda",
+            "koboldcpp-linux-x64-oldpc",
+            "koboldcpp-linux-x64-rocm",
         ],
     ),
 ];
 pub(crate) fn known_tool(name: &OsStr) -> Option<(&'static str, ToolCategory)> {
+    // Linux cuts the name that a program was started with to 15 letters.
+    let fits = |known: &&str| {
+        let short = known.get(..15).unwrap_or(known);
+        name.eq_ignore_ascii_case(known) || name.eq_ignore_ascii_case(short)
+    };
     KNOWN_TOOLS
         .iter()
-        .find(|(.., names)| names.iter().any(|known| name.eq_ignore_ascii_case(known)))
+        .find(|(.., names)| names.iter().any(fits))
         .map(|(id, category, _)| (*id, *category))
 }
 /// Answers from `seen`, or asks `read` and remembers what it recognized. Everything else,
@@ -261,7 +306,7 @@ fn collect_selected(
         scope: DeclaredScope {
             id: request.scope,
             kind: ScopeKind::AllSessionProcesses,
-            label: "every Windows session; known native name indicators".into(),
+            label: "every account; known native name indicators".into(),
         },
         coverage: CollectorCoverage {
             target: CoverageTarget {
@@ -344,7 +389,13 @@ fn collect_selected(
                 if !selected(row.pid) {
                     continue;
                 }
-                let Some((id, category)) = known_tool(&row.basename) else {
+                let known = |name| known_tool(name).map(|tool| (name, tool));
+                let Some((name, (id, category))) = row.names.iter().find_map(|name| known(name))
+                else {
+                    if let Some(reason) = row.gap {
+                        add_gap(&mut result, reason);
+                        missed = true;
+                    }
                     continue;
                 };
                 if row.pid == 0 {
@@ -358,7 +409,7 @@ fn collect_selected(
                     cancelled,
                     deadline: asked + FINGERPRINT_TIME.saturating_sub(enriching),
                     selected_tool_id: id,
-                    expected_basename: &row.basename,
+                    expected_basename: name,
                     checkpoint: context.checkpoint,
                     remaining_artifact_bytes: &mut remaining_artifact_bytes,
                 };
@@ -453,11 +504,15 @@ pub fn collect(
     cancelled: &AtomicBool,
     inventory: Option<InventoryLink<'_>>,
 ) -> ProcessResult {
+    #[cfg(target_os = "linux")]
+    use linux::NativeProvider;
+    #[cfg(not(target_os = "linux"))]
+    use windows::NativeProvider;
     collect_with(
         request,
         cancelled,
         inventory,
-        &mut windows::NativeProvider::default(),
+        &mut NativeProvider::default(),
     )
 }
 

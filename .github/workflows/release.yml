@@ -1,0 +1,48 @@
+name: Release draft
+
+on:
+  # Only maintainers see a draft, until one of them publishes it.
+  push:
+    tags: ["v*"]
+  # A rehearsal. It does everything but the last step.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - docs/release-notes.md
+
+permissions:
+  contents: read
+
+jobs:
+  # The zip of the release is the one that these checks made and tested.
+  checks:
+    uses: ./.github/workflows/rust.yml
+  draft:
+    name: Draft with the tested package
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The only job that may write, so nothing of the project or its libraries runs in it.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: package
+          merge-multiple: true
+          skip-decompress: true
+      - name: Write down the fingerprints
+        working-directory: package
+        run: sha256sum -- *.zip | tee SHA256SUMS.txt
+      - name: Make the draft
+        if: github.ref_type == 'tag'
+        working-directory: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The zip is named after the version that the program itself says.
+          test -f "anti-ai-guard-${TAG#v}-windows.zip"
+          gh release create "$TAG" --draft --verify-tag --title "Anti-AI Guard ${TAG#v}" \
+            --notes-file ../docs/release-notes.md -- *
