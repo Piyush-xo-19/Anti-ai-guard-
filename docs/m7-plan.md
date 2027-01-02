@@ -1,7 +1,7 @@
 # M7 plan: an easier event day
 
 Updated: 2027-01-01 (Asia/Calcutta)
-State: accepted 2027-01-01. M7.1 is implemented. The other chunks are not built yet.
+State: accepted 2027-01-01. M7.1 and M7.2 are implemented. The other chunks are not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
 
@@ -20,7 +20,7 @@ program changed after them, they would have to be run again.
 | Chunk | Today | Deliverable | Acceptance |
 | --- | --- | --- | --- |
 | [M7.1](#m71-seats) Seats | One command for each participant. The organizers write down who has which ID and look it up when an alert comes | **Implemented.** One command makes the join files of a room. The page shows the seat | If a step fails, nothing stays behind, not even a new database. A seat is a number, so that no name gets in |
-| [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
+| [M7.2](#m72-alerts-that-nobody-misses) Alerts that nobody misses | The organizers' page changes without a sound. A participant sees an alert only if they look at the program's window | **Implemented.** A sound for the organizers. A message in front of the other windows for the participant | One alert, one sound, although the page reloads every five seconds. Monitoring goes on while the message is open |
 | [M7.3](#m73-a-page-for-a-full-room) A page for a full room | Every laptop takes a whole section, also if all is well | A laptop that is fine takes one line. Those that need someone come first, with what helps to decide | With 100 laptops, every alert is at the top and the page answers within a second. It works with a keyboard and a screen reader |
 | [M7.4](#m74-start-with-a-double-click) Start with a double-click | A participant opens a terminal as administrator and types two commands | A double-click on the program, in a folder with a join file. It says what it reads, asks for a yes, lets Windows ask for administrator rights, and starts | Without a yes, it reads nothing. Without a join file, or with several, it says what to do. Today's commands keep working |
 | [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
@@ -83,14 +83,22 @@ program runs, because only one program can use the event's file.
 
 | Where | Change |
 | --- | --- |
-| `screen.rs` | The title of the page starts with the number of laptops that need someone. The rule for that, `needs_attention`, exists already |
-| `main.rs`, `organizer` | A thread applies the same rule every second. When a laptop starts to need someone, it prints one line with the seat and the reason, and rings the terminal's bell once. Several in the same second ring once |
+| `screen.rs` | The title of the page starts with the number of laptops that need someone. `news` gives a line with the seat for each new reason to look at a laptop. Both use the rule that already puts these laptops at the top of the page |
+| `main.rs`, `organizer` | A thread asks for `news` every second, prints it, and rings the terminal's bell once for all of it |
+| `organizer.rs` | `silent` in `SessionView`. After a restart of the organizers' program, silence counts from its start. Otherwise every laptop would ring then |
 | `participant.rs` | The person at the laptop gets a line together with whether it is an alert |
-| `main.rs`, `join` | For an alert on Windows, `MessageBoxW` shows the text in front of the other windows, on a thread of its own. While one is open, the next alerts appear only as text, so that messages cannot pile up |
-| [`privacy.md`](privacy.md) | `MessageBoxW` in the list of Windows functions, which a test compares with the code |
+| `alert.rs` | For an alert, `WTSSendMessageW` lets Windows show the text in front of the other windows until the person presses OK. The program does not wait for that. Only `join` in a window of its own does this, not one whose output goes to a file |
+| [`privacy.md`](privacy.md) | The new function in the list, which a test compares with the code |
 
-The sound and the page must not have two rules for who needs someone, or they will
-disagree one day.
+A reason is told once for as long as it lasts: the same tool does not ring twice, another
+one does, and after an organizer settled the case, the same one rings again. The
+organizers' own decisions do not ring.
+
+`WTSSendMessageW` instead of the usual `MessageBoxW`: that one is in `user32.dll`, with which
+a program could also read keys and other windows. The
+[privacy test](privacy.md#how-this-is-checked) fails if this library is in the program, and
+that stays so. The message does not take the keyboard, so nobody closes it by typing on. An
+alert comes once for each tool, so messages do not pile up.
 
 ### M7.3: a page for a full room
 

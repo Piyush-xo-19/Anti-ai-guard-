@@ -1,6 +1,6 @@
 # What the program reads, keeps and sends
 
-Updated: 2026-12-27 (Asia/Calcutta)
+Updated: 2027-01-01 (Asia/Calcutta)
 
 For participants and organizers. It describes the `join`, `enroll` and `organizer`
 commands.
@@ -74,6 +74,7 @@ source.
 | Hearing of programs that start and stop, and whether one runs in the same Windows session | `ProcessIdToSessionId`, `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
 | The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
 | Whether a folder is on a disk of this computer | `GetDriveTypeW` |
+| Showing an alert in front of the other windows. The program hands Windows the text and gets nothing back. It cannot see those windows | `WTSSendMessageW` |
 | The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary` |
 
 Files, the console and the network are used through Rust's standard library. The library

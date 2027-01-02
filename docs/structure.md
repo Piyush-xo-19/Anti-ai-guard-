@@ -53,10 +53,11 @@ sequenceDiagram
     Note over E: Not a known name: dropped at once
     E->>S: signal with tool, rule and process
     Note over S: The new status counts only once it is saved
-    S-->>S: the participant reads the alert
+    S-->>S: the alert comes in front of the participant's other windows
     S->>O: every change that is not confirmed yet
     Note over O: Checks secret, order and status, then stores
     O-->>S: what is stored, and a decision if one waits
+    Note over O: Within a second: a sound, and a line with the seat
     P->>O: loads again every 5 seconds
     O-->>P: this laptop needs someone
 ```
@@ -81,12 +82,12 @@ another name is given.
 | `watch.rs` | Turns findings into signals |
 | `session.rs` | The status and its rules. No files, no clock, no network |
 | `audit.rs` | The laptop's log. A change takes effect only once it is saved |
-| `alert.rs` | What the participant reads |
+| `alert.rs` | What the participant reads, and the message in front of the other windows |
 | `participant.rs` | A whole run on the laptop. One thread watches, one talks to the organizers, one writes to the window, so that none has to wait for another |
 | `sync.rs` | The text of messages and replies |
 | `connection.rs` | Join files, and both ends of the encrypted connection |
 | `organizer.rs` | The event's file, and the rules for every message and decision |
-| `screen.rs` | The organizers' page. It has no scripts, and only their own computer can open it |
+| `screen.rs` | Who needs someone, and why: the organizers' page and the lines in their terminal. The page has no scripts, and only their own computer can open it |
 | `lab.rs` | Helpers for tests. Not part of the finished program |
 
 `tests/end_to_end.rs`, `tests/privacy.rs` and `tests/measurements.rs` run the finished

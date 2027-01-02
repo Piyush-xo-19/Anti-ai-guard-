@@ -126,6 +126,9 @@ pub struct SessionView {
     pub revision: u64,
     /// Heard from within `LEASE_MS`. Without this the status is no longer true.
     pub current: bool,
+    /// No message for `LEASE_MS`. After a restart of this program, that counts from its start,
+    /// or every laptop would look silent then.
+    pub silent: bool,
     /// The laptop cannot save changes now, so it would take no decision.
     pub log_failed: bool,
     /// It could not save one earlier, and its program has started again since.
@@ -579,6 +582,7 @@ impl Organizer {
             };
             let overruled = status != claimed;
             let id: String = row.get(0)?;
+            let seen = seen.get(&id).copied();
             let behind = row.get::<_, Option<i64>>(6)?;
             let waiting = row.get::<_, Option<String>>(9)?;
             Ok(SessionView {
@@ -590,9 +594,8 @@ impl Organizer {
                     && saved.is_none()
                     && (claimed != Some(Verified) || (granted && !log_failed)),
                 revision: row.get::<_, i64>(2)? as u64,
-                current: seen
-                    .get(&id)
-                    .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
+                current: seen.is_some_and(|seen| now_ms.saturating_sub(seen) < LEASE_MS),
+                silent: now_ms.saturating_sub(seen.unwrap_or(0)) >= LEASE_MS,
                 id,
                 seat: row.get(15)?,
                 log_failed,

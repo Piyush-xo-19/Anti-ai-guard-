@@ -63,6 +63,10 @@ So you still need people in the room.
    compare the ID beside the seat with the first line of the participant's window.
 4. Keep the page in view. Those who need someone are at the top, with a red border.
    Laptops that were silent for a while come next.
+5. Turn the sound of this computer on. When a laptop starts to need someone, the terminal
+   rings once and says the seat and why, such as "Seat 12 (laptop-...): Ambiguous execution,
+   ollama". The name of the browser tab then starts with the number of such laptops. Try the
+   sound before the day: with a participant's laptop that you verified, press Ctrl+C there.
 
 ## What you see, and what to do
 

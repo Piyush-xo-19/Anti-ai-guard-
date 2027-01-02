@@ -119,7 +119,8 @@ cargo test --release --locked --test processes --test end_to_end --test measurem
 
 With `CI` set, the tests do not skip what needs an administrator. They take about three
 minutes and start harmless programs under the names of AI tools. One of them runs as a
-temporary scheduled task, which the test deletes. Windows starts it only on mains power.
+temporary scheduled task, which the test deletes. Windows starts it only on mains power. At
+the end of the full run, a message about "ollama" comes in front: press OK.
 
 After these runs, the exact tested setups and the known limits are published.
 

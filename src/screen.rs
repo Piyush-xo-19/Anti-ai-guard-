@@ -273,17 +273,85 @@ fn needs_attention(session: &SessionView) -> bool {
 
 /// Whether the status or the record itself is a reason to look.
 fn has_problem(session: &SessionView) -> bool {
+    is_flagged(session) || troubles(session).next().is_some()
+}
+
+fn is_flagged(session: &SessionView) -> bool {
     use SessionStatus::*;
     matches!(
         session.status,
         Some(ActionRequired | Suspended | UnderReview)
-    ) || session.log_failed
-        || session.failed_before
-        || session.log_lost
-        || session.gap
-        || session.altered
-        // A verified laptop that stops reporting is a reason to look.
-        || (session.status == Some(Verified) && !session.current)
+    )
+}
+
+/// The reasons to look that are not in the status, in a few words each.
+fn troubles(session: &SessionView) -> impl Iterator<Item = &'static str> {
+    let away = session.status == Some(SessionStatus::Verified) && session.silent;
+    let unsaved = session.log_failed || session.failed_before;
+    [
+        (away, "No message for 30 seconds or more"),
+        (unsaved, "The laptop could not save a change"),
+        (
+            session.log_lost,
+            "The laptop's log is behind what it sent before",
+        ),
+        (session.gap, "Some changes never arrived"),
+        (
+            session.altered,
+            "The laptop contradicts what it sent before",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(found, trouble)| found.then_some(trouble))
+}
+
+/// What the organizers' terminal has to say since the last call: a line for each new reason
+/// to look at a laptop. `told` holds the reasons of that call, so that each is said once for
+/// as long as it lasts.
+pub fn news(
+    organizer: &Organizer,
+    now_ms: u64,
+    told: &mut Vec<String>,
+) -> Result<Vec<String>, OrganizerError> {
+    let before = std::mem::replace(told, reasons(organizer, now_ms)?);
+    let new = told.iter().filter(|line| !before.contains(line));
+    Ok(new.cloned().collect())
+}
+
+/// Every reason to look at a laptop now, for the same laptops as on the page.
+fn reasons(organizer: &Organizer, now_ms: u64) -> Result<Vec<String>, OrganizerError> {
+    let mut lines = Vec::new();
+    for session in organizer.sessions(now_ms)? {
+        let mut why = Vec::new();
+        if is_flagged(&session) || session.unanswered {
+            let newest = organizer.newest_changes(&session.id, 1)?;
+            why.push(match newest.iter().find(|change| change.alert) {
+                Some(alert) => {
+                    let tool = alert.tool_id.as_deref().unwrap_or_default();
+                    // A laptop can claim any text, and a terminal obeys control characters.
+                    let tool = tool.chars().filter(char::is_ascii_graphic).take(60);
+                    let what = words(&alert.cause) + ", " + &tool.collect::<String>();
+                    what.trim_end_matches(", ").to_owned()
+                }
+                // The change behind the status is still on its way, or it was not saved.
+                None => status_words(&session),
+            });
+        }
+        why.extend(troubles(&session).map(str::to_owned));
+        let place = match session.seat {
+            Some(seat) => format!("Seat {seat} ({})", session.id),
+            None => session.id,
+        };
+        lines.extend(why.iter().map(|why| format!("{place}: {why}")));
+    }
+    Ok(lines)
+}
+
+fn status_words(session: &SessionView) -> String {
+    match session.status {
+        None => "No message yet".into(),
+        Some(status) => words(&format!("{status:?}")),
+    }
 }
 
 fn page(
@@ -298,6 +366,10 @@ fn page(
     sessions.sort_by_key(|s| (!has_problem(s), !s.unanswered, s.silent_ms == 0));
     let attention = sessions.iter().filter(|s| needs_attention(s)).count();
     let mut page = String::from(START);
+    if attention > 0 {
+        // For organizers who have another tab in front.
+        page = page.replacen("<title>", &format!("<title>({attention}) "), 1);
+    }
     // Reload the plain address, so that a note does not stay. The key is hex digits.
     let _ = write!(
         page,
@@ -345,10 +417,7 @@ fn participant(
     } else {
         ""
     };
-    let status = match session.status {
-        None => "No message yet".into(),
-        Some(status) => words(&format!("{status:?}")),
-    };
+    let status = status_words(session);
     let reporting = if session.current {
         "reporting"
     } else {
@@ -363,7 +432,7 @@ fn participant(
     let other_catalog = other_catalog.is_some_and(|version| Some(version) != own_catalog());
     for (shown, warning) in [
         (
-            !session.current && session.status.is_some(),
+            session.silent && session.status.is_some(),
             "No message for 30 seconds or more, so this status may no longer be true.",
         ),
         (

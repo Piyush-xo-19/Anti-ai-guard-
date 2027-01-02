@@ -1,6 +1,7 @@
+use anti_ai_guard::alert::show_in_front;
 use anti_ai_guard::audit::AuditedSession;
 use anti_ai_guard::connection::{Client, Join};
-use anti_ai_guard::organizer::Organizer;
+use anti_ai_guard::organizer::{now_ms, Organizer};
 use anti_ai_guard::runtime::{etw::EtwSource, session::Config, SourceError};
 use anti_ai_guard::session::SessionStatus;
 use anti_ai_guard::{connection, participant, scan, screen, watch};
@@ -8,7 +9,7 @@ use anti_ai_guard::{
     parse_args, Command, EnrollOptions, JoinOptions, OrganizerOptions, OutputFormat, HELP, VERSION,
 };
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -156,7 +157,14 @@ fn join(options: JoinOptions) -> ExitCode {
         return fail("could not set up monitoring");
     };
     let mut exchange = |message: &str| client.exchange(message);
-    let mut tell = |line: &str| say(line);
+    let mut tell = |line: &str, alert| {
+        // First, because selected text can hold up the window. Whoever reads the lines from a
+        // file or a pipe, such as a test, gets no window.
+        if alert && io::stdout().is_terminal() {
+            show_in_front(line);
+        }
+        say(line);
+    };
     let link = participant::Link {
         exchange: &mut exchange,
         tell: &mut tell,
@@ -246,7 +254,8 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
     let address = format!("http://127.0.0.1:{}/?key={key}", options.port);
     let shown = writeln!(
         io::stdout(),
-        "Organizer screen: {address}\nOnly this computer can open it. Press Ctrl+C to stop."
+        "Organizer screen: {address}\nOnly this computer can open it. New alerts also appear \
+         here, with a sound. Press Ctrl+C to stop."
     );
     // Nobody could open it, and the database would stay in use.
     if shown.is_err() {
@@ -266,9 +275,30 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
             "Laptops connect to {address}. If Windows asks, allow it on private networks only."
         );
     }
+    let shared = database.clone();
+    std::thread::spawn(move || ring(&shared));
     match screen::serve(listener, database, key) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => fail("the screen stopped working"),
+    }
+}
+
+/// Says in the organizers' terminal, with a sound, which laptop needs someone and why.
+fn ring(database: &Mutex<Organizer>) {
+    let mut told = Vec::new();
+    loop {
+        let news = match database.lock() {
+            Ok(organizer) => screen::news(&organizer, now_ms(), &mut told),
+            // Another thread failed while it had the event's file. The page shows an error now.
+            Err(_) => return,
+        };
+        // What could not be read now is told in the next round.
+        let lines = news.unwrap_or_default();
+        if !lines.is_empty() {
+            // One bell for all of them.
+            let _ = writeln!(io::stdout(), "{}\x07", lines.join("\n"));
+        }
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 

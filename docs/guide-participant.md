@@ -57,6 +57,9 @@ Do not change your security settings for it.
 
 ## What it tells you
 
+All of it is in the program's window. An alert also comes in front of your other windows,
+and stays there until you press OK. That only closes the message.
+
 - "An organizer verified your session. Monitoring is on." All is well.
 - "... is running", or "A program that looks like ... is running". Close that program. If
   you do not see it, sign out every other Windows account, or restart the laptop. If you
