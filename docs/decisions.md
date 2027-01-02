@@ -13,7 +13,7 @@ This log makes project direction understandable without access to private notes.
 | ADR-001: v1 execution environment | Ring 3/user mode; no custom kernel driver in v1 | Use supported OS observations; disclose limits rather than promise kernel-level prevention |
 | ADR-002: Policy A | Inactive installed AI tools may remain; running any AI tool is prohibited during verified events (scope widened 2026-12-20) | Separate inventory, execution evidence, eligibility and organizer penalties |
 | Endpoint language | Rust | Rust supplies bounded installation/process candidates and diagnostic reports; strong identity and desktop acceptance remain open |
-| First prototype platforms | Native Windows 11 required; Windows 10 best-effort (revised 2026-12-19) | Windows 11 desktop evidence gates M2/M3; Windows 10 results are optional and never a support claim; Linux remains a later v1 target |
+| First prototype platforms | Native Windows 11 required; Windows 10 best-effort (revised 2026-12-19) | Windows 11 desktop evidence gates M2/M3; Windows 10 results are optional and never a support claim; Linux came later, and the [first version is for both](#one-first-version-for-windows-and-linux-2027-01-02) |
 | Open-source license | MIT | Public contributions follow the repository license |
 | Delivery workflow | Small, reviewable chunks with relevant checks and descriptive commits | Do not build the full product in one unreviewable change |
 | Milestone ordering | Review scope before the affected implementation chunk | M2.1 foundation and M2.2 synthetic shared contracts authorized on 2026-10-29; inspection-specific privilege/lab/identity decisions remain pending before collection |
