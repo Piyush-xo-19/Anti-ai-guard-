@@ -20,6 +20,7 @@ The [M8 case index](m8.md) covers Linux.
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-02 | [M8.1 running programs on Linux](runs/2027-01-02-m8-1-running-programs.md) | On Ubuntu 24.04 and 26.04 a scan finds stand-ins under every known name, in another account and in a container, and says so where it cannot see everything, PASS in CI. No real AI tool and no real laptop |
 | 2027-01-02 | [M7.6 release rehearsal](runs/2027-01-02-m7-6-release.md) | The zip that passed the checks would go into the draft, PASS in CI. No tag and no draft was made |
 | 2027-01-02 | [M7.5 summary page](runs/2027-01-02-m7-5-summary.md) | One page has every change and every decision of an event, PASS locally and in CI. Nobody has used it after a real event, and it was not printed |
 | 2027-01-02 | [M7.4 double-click](runs/2027-01-02-m7-4-double-click.md) | A yes and the join file beside the program lead to monitoring, PASS in CI as administrator. Without the yes nothing is read, PASS locally and in CI. No real double-click on Windows 11 and no question of Windows |

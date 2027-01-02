@@ -17,11 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The rule for main requires these names.
+        # The rule for main requires these names, except the last one.
         include:
           - { os: windows-2022, name: Windows fixtures (windows-2022) }
           - { os: windows-2025, name: Windows fixtures (windows-2025) }
           - { os: ubuntu-latest, name: Shared contracts (Linux; no collector support claim) }
+          - { os: ubuntu-24.04, name: Oldest supported Ubuntu (24.04) }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
