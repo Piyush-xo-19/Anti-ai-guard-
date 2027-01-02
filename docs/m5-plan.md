@@ -67,7 +67,8 @@ log still holds its changes.
 
 ## M5.2 rules
 
-`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant.
+`enroll --database PATH [--new] --address IP:PORT --out FILE` adds one participant, and
+with [`--seats`](m7-plan.md#m71-seats) a whole room.
 `organizer --database PATH --listen IP:PORT` takes their laptops' messages beside the
 screen. The code is in `src/connection.rs`: TLS 1.3 with rustls and a certificate made
 for each event.
@@ -110,6 +111,9 @@ must exist. The code is in `src/screen.rs`.
 | A long history | The 20 newest lines, and every older alert. After 1,000 alerts only the newest 1,000 are shown, with a sentence that says so |
 | Text from a laptop | Shown as text, never as part of the page |
 
+Since [M7.3](m7-plan.md#m73-a-page-for-a-full-room), only those who need someone are shown in
+full. Everyone else takes one line, with a link to the rest.
+
 The page has no scripts and reloads every 5 seconds. It listens on `127.0.0.1` only, for
 at most 16 connections at once. A request has 5 seconds to arrive.
 The key changes each time the organizer command starts; anyone who can read this
@@ -140,9 +144,11 @@ trace; not every kind of tampering is noticed.
 
 ## M5.5 rules
 
-`join --consent --file FILE --log PATH` is the participant's command, and it needs
-administrator rights. Its loop is `src/participant.rs`, with the check of
-`watch::preflight`, the live events of M5.4 and the connection of M5.2. The check covers
+`join --consent --file FILE` is the participant's command, and it needs administrator
+rights. The log is beside the join file, or at `--log PATH`. Since
+[M7.4](m7-plan.md#m74-start-with-a-double-click), a double-click starts the same. Its loop
+is `src/participant.rs`, with the check of `watch::preflight`, the live events of M5.4 and
+the connection of M5.2. The check covers
 the running programs, and the installation places given with `--bin-root`,
 `--npm-prefix` or `--include-path`. The last one means the folders in PATH, at most the
 last 32. An entry that cannot be searched is skipped and stops nobody from joining,
@@ -164,7 +170,7 @@ because installed tools are only information.
 
 One run lasts 8 hours unless `--duration-secs` says otherwise, at most 24, or until
 Ctrl+C. Closing the window counts as Ctrl+C, but Windows then allows only about five
-seconds to send the rest. Starting it again with the same `--log` continues the session,
+seconds to send the rest. Starting it again with the same log continues the session,
 and the restart is reported. It scans the processes every 10 seconds. A failed event source
 is started again up to three times in a row. One that then works for a minute after its first scan gets all three
 back, so failures that are hours apart do not end the watch. Every gap is reported, and `join` then ends with exit code 3. The connection
@@ -172,11 +178,11 @@ runs beside the watch, so a slow network delays neither the watch nor an alert o
 
 ## Still open
 
-- How long the organizers keep the data, and who may read it (V1-D07).
 - Organizer accounts, and a reason for each decision. The first screen is for one
   organizer on their own computer.
-- The 30 seconds were chosen for testing (V1-D04), and a long network failure during
-  a competition has no rule yet.
+- The 30 seconds were chosen for testing (V1-D04). How long an event's data is kept, and
+  what a longer silence means, was decided on 2027-01-01 in the
+  [M7 plan](m7-plan.md#decisions-in-this-plan).
 - After a gap in the watch, the session cannot be verified again before the next run, because
   only the start of a run does the check that this needs.
 - Everything that the [M4 plan](m4-plan.md#still-open) lists as open.

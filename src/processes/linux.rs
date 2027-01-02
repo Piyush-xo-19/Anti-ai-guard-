@@ -1,0 +1,274 @@
+//! The programs of every account, from `/proc`. Of each one it reads what it is called
+//! (`comm`), which file it is (`exe`) and when it started (`stat`). Its command line,
+//! environment and memory are never opened.
+use super::*;
+use std::{fs, io};
+
+/// The processes of the whole computer, as a constant of the kernel (`PROC_PID_INIT_INO`).
+/// In a container there is another number here, and `/proc` has only what runs in there.
+const WHOLE_COMPUTER: &str = "pid:[4026531836]";
+
+#[derive(Default)]
+pub(super) struct NativeProvider {
+    entries: Option<fs::ReadDir>,
+}
+
+impl Provider for NativeProvider {
+    fn capture(&mut self) -> Result<Context, GapReason> {
+        sees_all()?;
+        self.entries = Some(fs::read_dir("/proc").map_err(reason)?);
+        Ok(Context {
+            // Not needed: every name is read again together with the start time.
+            checkpoint: 0,
+            boot_id: crate::boot::current().ok(),
+        })
+    }
+    fn next(&mut self) -> Result<Option<Row>, GapReason> {
+        while let Some(entry) = self.entries.as_mut().and_then(Iterator::next) {
+            let name = entry.map_err(reason)?.file_name();
+            // What has no number is about the system.
+            if let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) {
+                return Ok(Some(row(pid)));
+            }
+        }
+        Ok(None)
+    }
+    fn metadata(
+        &mut self,
+        pid: u32,
+        budget: &mut EnrichmentBudget<'_>,
+    ) -> Result<Metadata, GapReason> {
+        // The number can belong to another program by now. If the start is the same before and
+        // after, the names between are those of the program that started then.
+        let start = started(pid)?;
+        let names = row(pid).names;
+        if started(pid)? != start || !names.iter().any(|name| name == budget.expected_basename) {
+            return Err(GapReason::ProcessIdentityChanged);
+        }
+        Ok(Metadata {
+            start: Some(start),
+            // Its folder is not kept.
+            image: Some(budget.expected_basename.into()),
+            state: ProcessState::AliveAtSnapshot,
+            gaps: vec![],
+            identity: None,
+        })
+    }
+}
+
+/// Whether `/proc` has every program of the computer.
+pub(crate) fn sees_all() -> Result<(), GapReason> {
+    let here = fs::read_link("/proc/self/ns/pid");
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    // WSL is Linux inside Windows. It does not see the programs of Windows.
+    let wsl = kernel.to_ascii_lowercase().contains("microsoft");
+    if wsl || !here.is_ok_and(|here| here == Path::new(WHOLE_COMPUTER)) {
+        return Err(GapReason::Unsupported);
+    }
+    // The first program always runs. If it is not there, others are hidden too.
+    started(1).map_err(|_| GapReason::AccessDenied)?;
+    Ok(())
+}
+
+/// Which known tool a program is, by either of its names. `ProcessExited` if it was gone
+/// before both were read.
+pub(crate) fn tool(pid: u32) -> Result<Option<&'static str>, GapReason> {
+    let Row { names, gap, .. } = row(pid);
+    match (names.iter().find_map(|name| known_tool(name)), gap) {
+        (Some((tool, _)), _) => Ok(Some(tool)),
+        (None, Some(reason)) => Err(reason),
+        (None, None) if names.len() < 2 => Err(GapReason::ProcessExited),
+        (None, None) => Ok(None),
+    }
+}
+
+fn row(pid: u32) -> Row {
+    let called = fs::read(format!("/proc/{pid}/comm"));
+    let called = called.map(|name| String::from_utf8_lossy(&name).trim_end().into());
+    let file = fs::read_link(format!("/proc/{pid}/exe")).map(|path| file_name(&path));
+    let (mut names, mut gap) = (vec![], None);
+    for name in [called, file] {
+        match name.map_err(reason) {
+            Ok(name) => names.push(name),
+            // It has ended, or it is a part of the kernel, which has no file.
+            Err(GapReason::ProcessExited) => {}
+            Err(reason) => gap = Some(reason),
+        }
+    }
+    Row { pid, names, gap }
+}
+
+/// The name of a program's file, which an update can have deleted since the start.
+fn file_name(path: &Path) -> OsString {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.strip_suffix(" (deleted)").unwrap_or(&name).into()
+}
+
+pub(crate) fn started(pid: u32) -> Result<u64, GapReason> {
+    start_time(&fs::read(format!("/proc/{pid}/stat")).map_err(reason)?)
+}
+
+/// Field 22 of proc_pid_stat(5), in ticks since the computer started.
+fn start_time(stat: &[u8]) -> Result<u64, GapReason> {
+    let stat = String::from_utf8_lossy(stat);
+    // The name before it can have spaces and brackets.
+    let (_, fields) = stat.rsplit_once(')').ok_or(GapReason::InvalidMetadata)?;
+    let mut fields = fields.split_ascii_whitespace();
+    // It has ended, and only its number is left until its parent takes note.
+    if matches!(fields.next(), Some("Z" | "X")) {
+        return Err(GapReason::ProcessExited);
+    }
+    let start = fields.nth(18).and_then(|start| start.parse().ok());
+    start.ok_or(GapReason::InvalidMetadata)
+}
+
+fn reason(error: io::Error) -> GapReason {
+    /// The program ended between opening and reading.
+    const ESRCH: i32 = 3;
+    match error.kind() {
+        io::ErrorKind::NotFound => GapReason::ProcessExited,
+        io::ErrorKind::PermissionDenied => GapReason::AccessDenied,
+        _ if error.raw_os_error() == Some(ESRCH) => GapReason::ProcessExited,
+        _ => GapReason::CollectorFailed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_is_read_behind_any_name_and_only_while_the_program_runs() {
+        let stat = |name: &str, state: &str| {
+            let text = format!(
+                "77 ({name}) {state} 1 77 77 34816 77 4194304 1040 0 5 0 2 1 0 0 20 0 7 0 \
+                 918273 2703360 501 18446744073709551615"
+            );
+            start_time(text.as_bytes())
+        };
+        for name in ["claude", "a b", "x) S 1 (y", ") R", ""] {
+            assert_eq!(stat(name, "S"), Ok(918273), "{name}");
+            assert_eq!(stat(name, "Z"), Err(GapReason::ProcessExited), "{name}");
+        }
+        for broken in ["", "77 (claude", "77 (claude) S 1 77", "77 (claude) S"] {
+            let start = start_time(broken.as_bytes());
+            assert_eq!(start, Err(GapReason::InvalidMetadata), "{broken}");
+        }
+    }
+
+    #[test]
+    fn an_updated_program_keeps_the_name_of_its_file() {
+        for (path, name) in [
+            ("/usr/bin/ollama", "ollama"),
+            ("/usr/bin/ollama (deleted)", "ollama"),
+            ("/opt/a (deleted)/LM Studio", "LM Studio"),
+            ("/", ""),
+        ] {
+            assert_eq!(file_name(Path::new(path)), name);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_ends_while_it_is_read_is_no_gap() {
+        use std::io::Read;
+        let mut child = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let mut stat = fs::File::open(format!("/proc/{}/stat", child.id())).unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let error = stat.read_to_string(&mut String::new()).unwrap_err();
+        assert_eq!(reason(error), GapReason::ProcessExited);
+        assert_eq!(started(child.id()), Err(GapReason::ProcessExited));
+        let row = row(child.id());
+        assert!(row.names.is_empty() && row.gap.is_none());
+    }
+
+    /// The number of a tool that has ended can belong to any other program.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn another_program_with_the_number_is_not_the_tool() {
+        let mut budget = EnrichmentBudget {
+            cancelled: &AtomicBool::new(false),
+            deadline: Instant::now(),
+            selected_tool_id: "ollama",
+            expected_basename: "ollama".as_ref(),
+            checkpoint: 0,
+            remaining_artifact_bytes: &mut 0,
+        };
+        let answer = NativeProvider::default().metadata(std::process::id(), &mut budget);
+        assert_eq!(answer.err(), Some(GapReason::ProcessIdentityChanged));
+    }
+
+    /// Stands in for a tool until its input ends. It never is one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "only started as a program by the test below"]
+    fn stand_in() {
+        use std::io::{Read, Write};
+        if let Ok(name) = std::env::var("GUARD_STAND_IN") {
+            if !name.is_empty() {
+                fs::write("/proc/self/comm", name).unwrap();
+            }
+            io::stdout().write_all(b"READY\n").unwrap();
+            let _ = io::stdin().read(&mut [0]);
+        }
+    }
+
+    /// A tool is known by the name it was started with, which Linux cuts to 15 letters, and
+    /// also by the name of its file.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn every_known_name_is_found_through_a_link_and_by_its_file() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        let folder = std::env::temp_dir().join(format!("guard-names-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        // Like Claude Code, whose command is a link to a file that is named after its version.
+        let file = folder.join("2.1.34");
+        fs::copy(std::env::current_exe().unwrap(), &file).unwrap();
+        let mut programs = vec![];
+        for (kind, linked) in [("links", true), ("files", false)] {
+            fs::create_dir(folder.join(kind)).unwrap();
+            for name in KNOWN_TOOLS.iter().flat_map(|(.., names)| *names) {
+                let path = folder.join(kind).join(name);
+                if linked {
+                    std::os::unix::fs::symlink(&file, &path).unwrap();
+                } else {
+                    fs::hard_link(&file, &path).unwrap();
+                }
+                let mut child = Command::new(path)
+                    .args(["--ignored", "--exact", "processes::linux::tests::stand_in"])
+                    .arg("--nocapture")
+                    // Started through the link, it keeps the name that Linux gave it.
+                    .env("GUARD_STAND_IN", if linked { "" } else { "other" })
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+                let ready = |line: io::Result<String>| line.unwrap().ends_with("READY");
+                assert!(lines.any(ready), "{name}");
+                programs.push((*name, child, lines));
+            }
+        }
+        let request = ProcessRequest::new(true, ScopeId(1), Limits::default()).unwrap();
+        let result = collect(&request, &AtomicBool::new(false), None);
+        for (name, mut child, _lines) in programs {
+            let found = result.findings.iter().find(|finding| {
+                let ObservationKind::Process { instance, .. } = &finding.observation.kind else {
+                    return false;
+                };
+                instance.pid == child.id() && instance.has_stable_identity()
+            });
+            let found = found.unwrap_or_else(|| panic!("{name} was not found"));
+            let tool = found.observation.identity.tool.as_ref().unwrap();
+            assert_eq!(Some(&*tool.id), known_tool(name.as_ref()).map(|(id, _)| id));
+            drop(child.stdin.take());
+            child.wait().unwrap();
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

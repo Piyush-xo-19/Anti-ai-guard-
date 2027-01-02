@@ -326,10 +326,11 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
     let result = session::run_with(config(2, 0), &mut source, &mut clock, &cancel);
     let public = report::project(&result);
     let json: serde_json::Value = serde_json::from_str(&public.json()).unwrap();
-    assert_eq!(json["schema_version"], 2);
+    assert_eq!(json["schema_version"], 3);
     assert_eq!(json["report_kind"], "runtime-diagnostic");
     assert_eq!(json["eligibility"], "NotIssued");
     assert_eq!(json["received_events"], "1");
+    assert_eq!(json["too_short_to_read"], "0");
     for body in [public.json(), public.text()] {
         assert!(!body.contains("synthetic-private-token"));
         assert!(!body.contains("987654"));
@@ -338,7 +339,7 @@ fn runtime_projection_omits_raw_identity_and_preserves_its_own_schema() {
 
 #[test]
 fn monitor_arguments_require_consent_scope_and_bounded_duration() {
-    assert!(anti_ai_guard::runtime::etw::EtwSource::new(false).is_err());
+    assert!(anti_ai_guard::runtime::LiveSource::new(false).is_err());
     use anti_ai_guard::{parse_args, Command};
     let args = [
         "monitor",

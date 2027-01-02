@@ -1,6 +1,8 @@
 # Contributing to Anti-AI Guard
 
-M2 now includes shared contracts, bounded candidate collectors and [integrated diagnostic reports](docs/diagnostic-reports.md). The [M2.6 validation review](docs/validation/README.md) keeps fixture evidence separate from incomplete desktop/strong-identity acceptance. Start with the [README](README.md), [public status](PROJECT_STATUS.md), [decision log](docs/decisions.md), [M2 plan](docs/m2-plan.md), and [development instructions](docs/development.md). Agree on a bounded outcome before implementing a subsystem.
+The program checks a Windows laptop, watches it during an event, and shows the organizers who needs a person. [How the program is built](docs/structure.md) explains its parts, and [how to take part](docs/structure.md#how-to-take-part) says where to begin. The open work is in the [M7 plan](docs/m7-plan.md) and the [M8 plan](docs/m8-plan.md), each step with its design.
+
+The [README](README.md), [public status](PROJECT_STATUS.md), [decision log](docs/decisions.md) and [development instructions](docs/development.md) have the rest. The [validation review](docs/validation/README.md) keeps what tests show separate from what still needs a run on real computers. Agree on a bounded outcome before implementing a subsystem.
 
 ## One reviewable chunk at a time
 

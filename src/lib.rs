@@ -3,7 +3,7 @@ pub mod alert;
 #[cfg(windows)]
 mod artifact;
 pub mod audit;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod boot;
 pub mod cancellation;
 mod catalog;
@@ -22,6 +22,7 @@ pub mod runtime;
 pub mod scan;
 pub mod screen;
 pub mod session;
+pub mod start;
 pub mod sync;
 pub mod watch;
 use std::ffi::{OsStr, OsString};
@@ -36,37 +37,48 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
        anti-ai-guard monitor --consent --processes --duration-secs N [--rescan-secs N] [--retries N] [--json]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
+       anti-ai-guard enroll --database PATH [--new] --address IP:PORT --seats N-M --out FOLDER
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
-       anti-ai-guard join --consent --file FILE --log PATH [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
+       anti-ai-guard summary --database PATH --out FILE
+       anti-ai-guard join --consent --file FILE [--log PATH] [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
 
 Options:
   -h, --help       Show this help
   -V, --version    Show the program version
 
+Without an option, the program looks for a join file such as seat-012.json in its own folder.
+If there is one, it asks for consent and then joins, with administrator rights from Windows.
+
 Inventory requires at least one of --bin-root, --npm-prefix or --include-path.
 Scan requires at least one of those scope options or --processes.
 Inventory checks fixed executable names and npm manifests in approved roots.
-Processes checks known native name indicators in every Windows session. Names alone require review.
+Processes checks known native name indicators in every account. Names alone require review.
 Scan combines only the scopes explicitly selected; no default disk/PATH/process inspection.
 --include-path opts into PATH directories; empty segments are ignored, relative/network roots are rejected.
 No discovered assistant is executed, no command lines or memory are read, and no eligibility is issued.
-Monitor looks for the same names, and Windows tells it when such a program starts or stops.
+Monitor looks for the same names, and the system tells it when a program starts or stops.
 It needs administrator rights and a duration of 1-3600 seconds. Rescans use 1-60 seconds
-and retries use 0-3. Only one monitor or join can watch a computer at a time: the later one
+and retries use 0-3. On Windows only one monitor or join can watch at a time: the later one
 takes over.
 Organizer shows one event's participants on a page that only this computer can open.
 --new starts the event's database; without it the database must exist.
 --listen also takes the laptops' encrypted messages on this computer's network address.
-Enroll adds one participant and writes the join file for their laptop.
+Enroll adds a participant for each seat, such as --seats 1-40 or --seats 7, and writes the
+join files seat-001.json, seat-002.json and so on for their laptops. The organizers' page
+then shows the seat. Without --seats it adds one participant and writes one file.
+Summary writes one page about an event that is over, with every alert and decision by seat.
+It only reads the database, and it never replaces a file.
 Join checks this laptop, watches its programs live and reports to the organizer until
-the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights, and the
-same --log file continues a session that stopped. Its --include-path skips PATH entries
-that cannot be searched.
+the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights. Its log is
+beside FILE, named after the session, or at --log. The same log continues a session that
+stopped. Its --include-path skips PATH entries that cannot be searched.
 Help/version do not inspect installations, processes, or files.
 JSON and text derive from the same minimized, bounded diagnostic report.
 ";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
+    /// No option was given, as after a double-click.
+    Start,
     Help,
     Version,
     Collect(ScanOptions),
@@ -74,13 +86,19 @@ pub enum Command {
     Organizer(OrganizerOptions),
     Enroll(EnrollOptions),
     Join(JoinOptions),
+    /// A page about the event in `database`, in the new file `out`.
+    Summary {
+        database: std::path::PathBuf,
+        out: std::path::PathBuf,
+    },
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct JoinOptions {
     /// The check before monitoring: processes, and any installation places given.
     pub scan: ScanOptions,
     pub file: std::path::PathBuf,
-    pub log: std::path::PathBuf,
+    /// None puts it beside `file`, named after the session.
+    pub log: Option<std::path::PathBuf>,
     pub seconds: u64,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -89,6 +107,9 @@ pub struct EnrollOptions {
     pub new: bool,
     /// Where the laptop will find the organizer.
     pub address: std::net::SocketAddr,
+    /// One participant for each seat. None adds one without a seat.
+    pub seats: Option<std::ops::RangeInclusive<u16>>,
+    /// The folder for the join files of the seats, or the one file.
     pub out: std::path::PathBuf,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -351,11 +372,23 @@ fn address(value: Option<OsString>) -> Result<std::net::SocketAddr, ArgumentErro
         .ok_or(ArgumentError::Unsupported)
 }
 
+/// One seat (`7`) or several (`1-40`). Only numbers, so that no name gets into the event.
+fn seats(value: Option<OsString>) -> Result<std::ops::RangeInclusive<u16>, ArgumentError> {
+    let value = value.and_then(|value| value.into_string().ok());
+    let value = value.ok_or(ArgumentError::Unsupported)?;
+    let (first, last) = value.split_once('-').unwrap_or((&value, &value));
+    match (first.parse(), last.parse()) {
+        (Ok(first), Ok(last)) if 1 <= first && first <= last && last <= 999 => Ok(first..=last),
+        _ => Err(ArgumentError::Unsupported),
+    }
+}
+
 fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         return Ok(Command::Help);
     }
-    let (mut database, mut new, mut to, mut out) = (None, false, None, None);
+    let (mut database, mut new, mut to) = (None, false, None);
+    let (mut places, mut out) = (None, None);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--database" && database.is_none() {
@@ -364,6 +397,8 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             new = true;
         } else if arg == "--address" && to.is_none() {
             to = Some(address(args.next())?);
+        } else if arg == "--seats" && places.is_none() {
+            places = Some(seats(args.next())?);
         } else if arg == "--out" && out.is_none() {
             out = Some(path(args.next())?);
         } else {
@@ -377,8 +412,30 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
         address: to
             .filter(|address| !address.ip().is_unspecified())
             .ok_or(ArgumentError::Unsupported)?,
+        seats: places,
         out: out.ok_or(ArgumentError::Unsupported)?,
     }))
+}
+
+fn parse_summary(args: Vec<OsString>) -> Result<Command, ArgumentError> {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        return Ok(Command::Help);
+    }
+    let (mut database, mut out) = (None, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        if arg == "--database" && database.is_none() {
+            database = Some(path(args.next())?);
+        } else if arg == "--out" && out.is_none() {
+            out = Some(path(args.next())?);
+        } else {
+            return Err(ArgumentError::Unsupported);
+        }
+    }
+    Ok(Command::Summary {
+        database: database.ok_or(ArgumentError::Unsupported)?,
+        out: out.ok_or(ArgumentError::Unsupported)?,
+    })
 }
 
 fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
@@ -422,7 +479,7 @@ fn parse_join(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             consent,
         },
         file: file.ok_or(ArgumentError::Unsupported)?,
-        log: log.ok_or(ArgumentError::Unsupported)?,
+        log,
         seconds: seconds.unwrap_or(8 * 3600),
     }))
 }
@@ -435,7 +492,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     }
     let mut args = bounded.into_iter();
     let Some(first) = args.next() else {
-        return Ok(Command::Help);
+        return Ok(Command::Start);
     };
     if first == "monitor" {
         return parse_monitor(args.collect());
@@ -445,6 +502,9 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Command, A
     }
     if first == "enroll" {
         return parse_enroll(args.collect());
+    }
+    if first == "summary" {
+        return parse_summary(args.collect());
     }
     if first == "join" {
         return parse_join(args.collect());

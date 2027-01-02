@@ -1,6 +1,6 @@
 # What the program reads, keeps and sends
 
-Updated: 2026-12-27 (Asia/Calcutta)
+Updated: 2027-01-02 (Asia/Calcutta)
 
 For participants and organizers. It describes the `join`, `enroll` and `organizer`
 commands.
@@ -9,8 +9,9 @@ commands.
 
 ## In short
 
-- It looks for running AI tools on a participant's laptop, only after `--consent` and
-  only while its window is open. Nothing is installed, and nothing starts by itself.
+- It looks for running AI tools on a participant's laptop, only after they typed "yes" or
+  `--consent`, and only while its window is open. Nothing is installed, and nothing starts
+  by itself.
 - It never reads what you type, your screen, your clipboard, your documents, your
   browser, or what a program was started with.
 - It closes, blocks and changes nothing.
@@ -22,6 +23,7 @@ commands.
 
 | What | Why |
 | --- | --- |
+| After a double-click: the names of the files in its own folder. Before the yes, this is all that it reads | To find the join file |
 | The names of the running programs, in every Windows account that is signed in and of Windows itself. As administrator, also the file path of each program that starts, as Windows reports it | To find known AI tools. Everything about other programs is dropped at once |
 | Of a program with the name of a known AI tool: its file path, when it started, and for Codex, Claude Code and OpenCode the program file itself. Where Windows refuses this, as for most programs of another account, only when it started | To tell the real tool from another program with that name |
 | In the folders that you name with `--bin-root` or `--npm-prefix`, and with `--include-path` in those in which Windows looks for programs (PATH): whether Codex, Claude Code or OpenCode is there, and the name and version in its package description | To list installed AI tools. This is information, not an alert |
@@ -31,20 +33,22 @@ commands.
 
 | Where | What |
 | --- | --- |
-| The session log on the laptop, at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
+| The session log on the laptop, beside the join file or at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
 | The messages to the organizers, encrypted | The random ID of the session, the version of the tool list, and for each change: the time, the status, the cause, the AI tool, the rule and the installed AI tools of a passed check |
-| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, and the secrets that let the laptops connect |
-| The join file | The random ID, a secret, the organizer's address and the event's certificate |
+| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, the numbers of the seats, and the secrets that let the laptops connect |
+| The page that `summary` writes after the event | For each participant: the number of the seat, the random ID, every change with its time, the status, the cause and the AI tool, for how long a verified laptop was silent, what is missing in its record, and the organizers' decisions. No secret, network address or certificate |
+| The join file | The random ID, a secret, the organizer's address and the event's certificate. The number of the seat is only in its name, and the laptop does not send it |
 
 None of these holds a name of a person or computer, a file path, a command line, or the
-Windows account in which a tool ran. The organizers need their own list of who got which
-join file, and that list is not part of the program. While a laptop is connected, the
+Windows account in which a tool ran. The organizers need their own list of who sits at
+which seat, and that list is not part of the program. While a laptop is connected, the
 organizer's computer sees its network address. The program uses it only to limit the
 connections of one address, and does not save it.
 
-The program deletes nothing. The log and the database stay until someone deletes the
-files. How long the organizers may keep them has
-[no rule yet](decisions.md#open-architecture-decisions).
+The program deletes nothing. The log, the database and the page stay until someone deletes
+the files. The rule for the organizers: they delete the database and the page
+[30 days after the event](decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01),
+unless they told the participants otherwise.
 
 ## How this is checked
 
@@ -52,7 +56,8 @@ files. How long the organizers may keep them has
   clipboard, other windows, the screen, or another program's memory or command line
   needs a Windows function or field that would be in it by name. None is.
 - The same test compares the source with the list below, so that a new Windows function
-  is noticed and reviewed. It also fails if the source starts another program.
+  is noticed and reviewed. It also fails if a file of the source other than `start.rs`
+  can start a program. What that one starts is described below.
 - `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
   program in folders with a marked name, the program also with a marked option, and then
   searches everything that was stored and shown for the marks, the user name and the
@@ -73,8 +78,35 @@ source.
 | Hearing of programs that start and stop, and whether one runs in the same Windows session | `ProcessIdToSessionId`, `StartTraceW`, `EnableTraceEx2`, `OpenTraceW`, `ProcessTrace`, `ControlTraceW`, `CloseTrace`, `TdhGetPropertySize`, `TdhGetProperty` |
 | The version of Windows, and the program's own rights | `RtlGetVersion`, `OpenProcessToken`, `GetTokenInformation` |
 | Whether a folder is on a disk of this computer | `GetDriveTypeW` |
+| Showing an alert in front of the other windows. The program hands Windows the text and gets nothing back. It cannot see those windows | `WTSSendMessageW` |
+| Starting itself once more as administrator, after a double-click and the yes. Windows asks the person first | `ShellExecuteW` |
+| Whether its window closes together with it. Then it waits for Enter at the end, and keys that were pressed in that window before do not count | `GetConsoleProcessList`, `FlushConsoleInputBuffer` |
 | The time, Ctrl+C, errors, and finding the functions above | `GetSystemTimePreciseAsFileTime`, `SetConsoleCtrlHandler`, `GetLastError`, `GetModuleHandleW`, `GetProcAddress`, `LoadLibraryExW`, `FreeLibrary` |
 
 Files, the console and the network are used through Rust's standard library. The library
 `ring`, which also encrypts the connection, computes the fingerprints of program files and
-gets the random numbers from Windows. The program starts no other program.
+gets the random numbers from Windows.
+
+The program starts no other program. After a double-click it starts only itself once more,
+because Windows gives administrator rights only to a new start.
+
+## What it reads on Linux
+
+The participant's command does not work on Linux yet ([M8 plan](m8-plan.md)). Only the
+[scan for running programs](process-snapshots.md#on-linux) and the
+[monitor](runtime-monitor.md) do. `tests/linux.rs` watches both with `strace` and compares
+the files that they open with this list. N is the number of a running program.
+
+| File | Why |
+| --- | --- |
+| `/proc` | Which programs run |
+| `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. The file itself is not opened. Everything about other programs is dropped at once |
+| `/proc/N/stat` | Of a program with the name of a known AI tool: when it started. Of the first program of the computer: whether Linux hides the programs of other accounts |
+| `/proc/self/ns/pid`, `/proc/sys/kernel/osrelease` | Whether it runs in a container or in WSL, where it cannot see every program |
+| `/proc/sys/kernel/random/boot_id` | Linux' own number for its last start |
+| `/etc/os-release` | The version of Ubuntu |
+| `/proc/self/maps` | The C library looks where the program's own memory is |
+
+The monitor also listens to the messages that the kernel sends about all programs. It uses
+the number of a program, the time, whether it started or ended, and a new name that it gave
+itself. Everything else in the messages is dropped at once.
