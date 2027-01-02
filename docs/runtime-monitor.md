@@ -77,6 +77,8 @@ The first loss survives shutdown:
 
 On Linux, a program that ends within a second can be gone before its name is read. Nobody
 uses an AI tool that quickly, so this is no loss. `too_short_to_read` counts these programs.
+A tool can also make a copy of itself (`fork`), which is no start of a program and no event.
+The tool has been reported by then, and the next full look finds the copy.
 
 A trace that cannot be stopped marks cleanup incomplete and ends the run. The monitor never
 ends an observed program.

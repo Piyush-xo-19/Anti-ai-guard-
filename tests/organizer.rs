@@ -111,6 +111,22 @@ fn send(organizer: &mut Organizer, message: &Value, now: u64) -> Value {
     serde_json::from_str(&reply).unwrap()
 }
 
+/// Otherwise the organizers' terminal would ring for it once more.
+#[test]
+fn an_alert_that_fell_out_of_the_newest_hundred_does_not_come_back() {
+    let (_folder, path) = new_log();
+    let mut organizer = event(&path);
+    let tools: Vec<_> = (0..=100).map(|number| format!("tool-{number}")).collect();
+    for (revision, tool) in (1..).zip(tools.iter().chain(&tools[..1])) {
+        let message = report(revision, false, &[(revision, tool.as_str())]);
+        send(&mut organizer, &message, 0);
+        let open = organizer.open_alerts(ID).unwrap();
+        let open: Vec<_> = open.iter().map(|(_, tool, _)| tool.as_ref()).collect();
+        let newest = tools[..revision.min(101) as usize].iter().rev().take(100);
+        assert_eq!(open, newest.map(Some).collect::<Vec<_>>());
+    }
+}
+
 #[test]
 fn a_failed_save_stays_on_record_after_the_laptop_starts_again() {
     let (_folder, path) = new_log();

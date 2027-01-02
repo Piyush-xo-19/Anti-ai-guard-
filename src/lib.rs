@@ -24,6 +24,8 @@ pub mod screen;
 pub mod session;
 pub mod start;
 pub mod sync;
+#[cfg(all(target_os = "linux", test))]
+mod test_folder;
 pub mod watch;
 use std::ffi::{OsStr, OsString};
 use std::fmt;

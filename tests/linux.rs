@@ -149,6 +149,29 @@ fn programs_of_another_account_and_in_a_container_are_found() {
     }
 }
 
+/// A program has the number of its first thread, which can end before the others.
+#[test]
+fn a_tool_runs_until_its_last_thread_ends() {
+    let Some(folder) = Folder::new(&[]) else {
+        return;
+    };
+    let tool = "import ctypes, threading, time\n\
+        threading.Thread(target=time.sleep, args=[60]).start()\n\
+        open('/proc/self/comm', 'w').write('codex')\n\
+        ctypes.CDLL(None).pthread_exit(None)";
+    let mut tool = Command::new("python3").args(["-c", tool]).spawn().unwrap();
+    let stat = format!("/proc/{}/stat", tool.id());
+    assert!((0..500).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        fs::read_to_string(&stat).unwrap().contains("(codex) Z ")
+    }));
+    let report = folder.report("sudo", "processes");
+    tool.kill().unwrap();
+    tool.wait().unwrap();
+    assert_eq!(tools(&report), ["codex-cli"].into(), "{report}");
+    assert_eq!(report["findings"][0]["action"], "RequestReview", "{report}");
+}
+
 #[test]
 fn where_programs_are_hidden_it_does_not_say_that_it_saw_all() {
     let Some(folder) = Folder::new(&[]) else {

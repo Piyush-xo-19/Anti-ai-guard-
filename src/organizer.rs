@@ -660,7 +660,8 @@ impl Organizer {
 
     /// What was found since the organizers last settled the case: the cause and the tool, each
     /// pair once, newest first, and the place of its first change. All known tools together
-    /// have fewer than a hundred. A modified program can claim any number.
+    /// have fewer than a hundred. A modified program can claim any number, and then a pair that
+    /// fell out of the newest hundred does not come back.
     pub fn open_alerts(
         &self,
         session_id: &str,
@@ -669,7 +670,7 @@ impl Organizer {
             "SELECT cause, tool_id, min(place) FROM change WHERE session_id = ?1 AND alert
                  AND place > coalesce((SELECT max(last_change) FROM decision
                      WHERE session_id = ?1 AND taken AND action <> 'OpenReview'), 0)
-             GROUP BY cause, tool_id ORDER BY max(place) DESC LIMIT 100",
+             GROUP BY cause, tool_id ORDER BY min(place) DESC LIMIT 100",
         )?;
         let rows = query.query_map([session_id], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))

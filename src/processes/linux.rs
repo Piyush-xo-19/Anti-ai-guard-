@@ -108,17 +108,19 @@ pub(crate) fn started(pid: u32) -> Result<u64, GapReason> {
     start_time(&fs::read(format!("/proc/{pid}/stat")).map_err(reason)?)
 }
 
-/// Field 22 of proc_pid_stat(5), in ticks since the computer started.
+/// Field 22 of proc_pid_stat(5), in ticks since the computer started. The fields before it say
+/// whether the program still runs: 3 is the state of its first thread, and 20 counts all.
 fn start_time(stat: &[u8]) -> Result<u64, GapReason> {
     let stat = String::from_utf8_lossy(stat);
     // The name before it can have spaces and brackets.
     let (_, fields) = stat.rsplit_once(')').ok_or(GapReason::InvalidMetadata)?;
     let mut fields = fields.split_ascii_whitespace();
+    let (first, threads) = (fields.next(), fields.nth(16));
     // It has ended, and only its number is left until its parent takes note.
-    if matches!(fields.next(), Some("Z" | "X")) {
+    if matches!(first, Some("Z" | "X")) && matches!(threads, Some("0" | "1")) {
         return Err(GapReason::ProcessExited);
     }
-    let start = fields.nth(18).and_then(|start| start.parse().ok());
+    let start = fields.nth(1).and_then(|start| start.parse().ok());
     start.ok_or(GapReason::InvalidMetadata)
 }
 
@@ -139,16 +141,18 @@ mod tests {
 
     #[test]
     fn the_start_is_read_behind_any_name_and_only_while_the_program_runs() {
-        let stat = |name: &str, state: &str| {
+        let stat = |name: &str, state: &str, threads: u32| {
             let text = format!(
-                "77 ({name}) {state} 1 77 77 34816 77 4194304 1040 0 5 0 2 1 0 0 20 0 7 0 \
+                "77 ({name}) {state} 1 77 77 34816 77 4194304 1040 0 5 0 2 1 0 0 20 0 {threads} 0 \
                  918273 2703360 501 18446744073709551615"
             );
             start_time(text.as_bytes())
         };
         for name in ["claude", "a b", "x) S 1 (y", ") R", ""] {
-            assert_eq!(stat(name, "S"), Ok(918273), "{name}");
-            assert_eq!(stat(name, "Z"), Err(GapReason::ProcessExited), "{name}");
+            assert_eq!(stat(name, "S", 1), Ok(918273), "{name}");
+            assert_eq!(stat(name, "Z", 1), Err(GapReason::ProcessExited), "{name}");
+            // Only its first thread has ended.
+            assert_eq!(stat(name, "Z", 2), Ok(918273), "{name}");
         }
         for broken in ["", "77 (claude", "77 (claude) S 1 77", "77 (claude) S"] {
             let start = start_time(broken.as_bytes());
@@ -224,8 +228,12 @@ mod tests {
     fn every_known_name_is_found_through_a_link_and_by_its_file() {
         use std::io::{BufRead, BufReader};
         use std::process::{Command, Stdio};
-        let folder = std::env::temp_dir().join(format!("guard-names-{}", std::process::id()));
-        fs::create_dir(&folder).unwrap();
+        // In a container, a scan finds nothing. CI is the whole computer.
+        if sees_all().is_err() && std::env::var_os("CI").is_none() {
+            return;
+        }
+        let folder = crate::test_folder::Folder::new("names");
+        let folder = &folder.0;
         // Like Claude Code, whose command is a link to a file that is named after its version.
         let file = folder.join("2.1.34");
         fs::copy(std::env::current_exe().unwrap(), &file).unwrap();
@@ -269,6 +277,5 @@ mod tests {
             drop(child.stdin.take());
             child.wait().unwrap();
         }
-        fs::remove_dir_all(folder).unwrap();
     }
 }
