@@ -67,8 +67,8 @@ Accepted by the maintainer on 2027-01-01.
   since August 2026. Every name needs a source, as on Windows.
 - **Containers and WSL.** The kernel sends its messages only to programs of the real system.
   Elsewhere the program has to say that it cannot monitor, and never that all is well.
-- **Very short programs.** One that ends at once can be gone before its name is read. M8.2
-  measures how short that is.
+- **Very short programs.** One that ends at once can be gone before its name is read.
+  [M8.2](#m82-live-events) says what happens then.
 
 ## Design
 
@@ -148,12 +148,21 @@ flowchart TD
   so no answer means `Unsupported`. WSL is refused by the name of its kernel, because it
   cannot see the programs of Windows. Only then comes the first full look, so that nothing
   can start in between unseen.
-- **Loss.** `ENOBUFS` means that messages are gone. `transport_loss` reports it, and
-  `runtime/session.rs` recovers as it does on Windows.
+- **Loss.** `ENOBUFS` means that messages are gone. `poll` then answers with
+  `QueueOverflow`, so that `runtime/session.rs` looks at everything again at once, as on
+  Windows. `transport_loss` keeps the loss for the report.
+- **Too short to read.** The message has no name in it. If the program is gone when its name
+  is read, that start is only counted, and the report says how many there were. It is no
+  gap, because ordinary commands do this all the time, and nobody can use an AI tool that
+  quickly.
 - **Which source.** `join` and `monitor` name `EtwSource` today. They get one name for "the
   live source of this system".
-- **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and one stand-in for
-  a known tool between them. It has to be found every time.
+- **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and, between them, two
+  stand-ins for known tools. One stays for a second. It has to be found every time. The
+  other ends at once, and it starts 200 times. At least 95% of these names have to be read,
+  which is the [target for finding a tool](architecture-v1.md#18-quality-and-validation-gates).
+  With less, the source becomes `fanotify`: its message comes with the program's open file,
+  so the name is there even if the program is gone.
 
 ### M8.3: the participant's program
 

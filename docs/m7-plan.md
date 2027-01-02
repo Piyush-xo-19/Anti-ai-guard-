@@ -68,7 +68,7 @@ anti-ai-guard enroll --database event.db [--new] --address IP:PORT --seats 1-40 
 | `lib.rs` | `--seats N` or `--seats N-M`, from 1 to 999. `--out` then names a folder. Without `--seats`, one participant without a seat is enrolled, as today |
 | `connection.rs` | `enroll` makes `seat-001.json`, `seat-002.json` and so on. Always three digits, so that the files are in order |
 | `organizer.rs` | A column `seat INTEGER` in the table `session`, and `seat` in `SessionView`. A seat can be there twice: someone who is enrolled again keeps the number, and the older entry keeps its alerts. The event's file gets version 5. An event that began with version 4 is finished with the program that began it |
-| `screen.rs` | "Seat 12" is the heading, with the ID beside it, also on the page that asks once more. Seats are in order |
+| `screen.rs` | "Seat 12" is the heading, with the ID beside it, also on the page that asks once more. Seats are in order, after those that need someone |
 
 All or nothing: the empty join files come first, so that a taken name stops everything
 early. Then comes the database, then all laptops in one transaction, then the contents of
