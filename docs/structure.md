@@ -93,7 +93,8 @@ another name is given.
 | `lab.rs`, `test_folder.rs` | Helpers for tests. Not part of the finished program |
 
 `tests/end_to_end.rs`, `tests/privacy.rs` and `tests/measurements.rs` run the finished
-program.
+program. `scripts/package.ps1` makes the package for the system that it runs on. GitHub does
+all of this for every pull request, with the workflows in `.github/workflows/`.
 
 ## The status of a participant
 

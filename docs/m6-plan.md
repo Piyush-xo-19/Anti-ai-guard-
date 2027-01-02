@@ -37,7 +37,7 @@ within five seconds.
 
 | Piece | Behavior |
 | --- | --- |
-| [`scripts/package.ps1`](../scripts/package.ps1) | Builds the optimized program and the zip. It stops if the program needs a library that does not belong to Windows, or if a library in the program has no license file. Then it starts the program from an unpacked copy |
+| [`scripts/package.ps1`](../scripts/package.ps1) | Builds the optimized program and the zip, and since 2027-01-02 [the package for Linux](m8-plan.md#m85-package-guide-measurements) too. It stops if the program needs a library that does not belong to Windows, or if a library in the program has no license file. Then it starts the program from an unpacked copy |
 | The zip | The program, both guides as text files, this project's license, and the licenses of the libraries and of the Rust library |
 | CI | Runs the program from start to end with the optimized build, then makes the zip with Visual C++ and keeps it with the run, under "Artifacts". GitHub shows its SHA-256 there, and downloading it needs a GitHub account. Nothing is released |
 | The guides | A test checks that the program accepts their commands. The end-to-end test settles a case as the guide for organizers says |
@@ -127,8 +127,8 @@ published, with the exact tested setups and the known limits.
 
 ## Still open
 
-- **Linux.** The participant's program works there, but has no package yet, and no run on a
-  real laptop. Both are in the [M8 plan](m8-plan.md), and the first version waits for it.
+- **Linux.** The participant's program has a package, but no run on a real laptop. That is
+  the last step of the [M8 plan](m8-plan.md), and the first version waits for it.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)

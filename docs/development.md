@@ -86,15 +86,19 @@ All workflows name the exact commit of each action that they use, because someon
 
 ## Build the package
 
-`./scripts/package.ps1` builds `target/package/anti-ai-guard-VERSION-windows.zip` with the
-program, both guides and all licenses, and starts the program from an unpacked copy. CI does
-the same with Visual C++ and keeps the zip with the run. Hand out the zip of a run of `main`
-only: a run for a pull request builds code that nobody has approved yet.
+`./scripts/package.ps1` builds the package for the system that it runs on, in
+`target/package`: `anti-ai-guard-VERSION-windows.zip` or `anti-ai-guard-VERSION-linux.tar.gz`.
+It has the program, both guides and all licenses, and the program is started from an unpacked
+copy. On Linux, this needs
+[PowerShell](https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu).
+CI does the same with Visual C++, and on the oldest supported Ubuntu, and keeps both packages
+with the run. Hand out the packages of a run of `main` only: a run for a pull request builds
+code that nobody has approved yet.
 
 ## Release a version
 
 Only the draft is private until the last step. Everyone can see the tag of step 3 and, with a
-GitHub account, download the zip that the run of step 4 keeps, as for every run.
+GitHub account, download the packages that the run of step 4 keeps, as for every run.
 
 1. Look at the tools again, because they change every week: the
    [known names](process-snapshots.md#known-program-names) and the
@@ -103,15 +107,15 @@ GitHub account, download the zip that the run of step 4 keeps, as for every run.
    [the text of the release](release-notes.md) with what was tested and what was not.
 3. Once it is on `main`, and the library audit passes there, tag that commit, for example
    `git tag v0.1.0`, and push the tag.
-4. The workflow "Release draft" runs all checks for the tag. Then it puts the zip that they
-   made and tested, its SHA-256 and the text in a draft, which only maintainers see. If the
-   tag is not the version that the program says, it stops.
-5. Open the draft under "Releases", and read it as an organizer would. Download the zip,
-   compare its fingerprint, and start the program from it.
+4. The workflow "Release draft" runs all checks for the tag. Then it puts the two packages
+   that they made and tested, their SHA-256 and the text in a draft, which only maintainers
+   see. If the tag is not the version that the program says, it stops.
+5. Open the draft under "Releases", and read it as an organizer would. Download both packages,
+   compare their fingerprints, and start the program from each.
 6. Press "Publish release".
 
-If something is wrong before the last step, delete the draft, the tag and the zip of the run,
-and begin again. After it, never change a version: make the next one.
+If something is wrong before the last step, delete the draft, the tag and the packages of the
+run, and begin again. After it, never change a version: make the next one.
 
 ## Local tooling and the rustup crash observed during setup
 

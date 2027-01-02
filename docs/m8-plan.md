@@ -1,7 +1,7 @@
 # M8 plan: participants with Linux
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M8.1 to M8.4 are implemented. Linux does not count as supported before the run on a real laptop (M8.6).
+State: accepted 2027-01-01. M8.1 to M8.5 are implemented. Linux does not count as supported before the run on a real laptop (M8.6).
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
 
@@ -25,7 +25,7 @@ systems may work, but nobody checks them.
 | [M8.2](#m82-live-events) Live events | **Implemented** ([cases](test-cases/m8.md#m82-live-events)). `monitor` hears of every start. The chunk began with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool that ran for a second or longer is missing. One that ends sooner may be missed, and is counted. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
 | [M8.3](#m83-the-participants-program) The participant's program | **Implemented** ([cases](test-cases/m8.md#m83-the-participants-program)). `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
 | [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | **Implemented** ([cases](test-cases/m8.md#m84-installed-tools-and-exact-versions)). The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
-| [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
+| [M8.5](#m85-package-guide-measurements) Package, guide, measurements | **Implemented** ([cases](test-cases/m8.md#m85-package-guide-and-measurements)). A `.tar.gz` with the program, the licenses and both guides, which have a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
 | M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
 
 M8.1 to M8.5 need no Linux laptop: on GitHub's computers a test
@@ -207,11 +207,32 @@ sudo env "PATH=$PATH" ./anti-ai-guard
 
 ### M8.5: package, guide, measurements
 
-`scripts/package.sh` does for Linux what `scripts/package.ps1` does for Windows: build, stop
-if a library is needed that Ubuntu does not have, add the licenses and guides, and start the
-program from an unpacked copy. It runs on the oldest supported Ubuntu, because a program
-that is built on a newer one may not start there. The release of
-[M7.6](m7-plan.md#m76-ready-to-publish) then has both packages.
+`scripts/package.ps1` makes both packages, each on its own system, so that they cannot drift
+apart. It builds the program, stops if a library is needed that a fresh Ubuntu does not
+have, adds the licenses and guides, and starts the program from an unpacked copy. CI runs it
+on the oldest supported Ubuntu, because a program that is built on a newer one may not start
+there. The release of [M7.6](m7-plan.md#m76-ready-to-publish) has both packages.
+
+The package is a `.tar.gz` and not a zip, because a zip can lose the right to start the
+program. For the same reason, organizers pass it on as it is.
+
+`tests/measurements.rs` runs on Ubuntu too, with the limits of Windows. These numbers come from
+[four runs](https://github.com/Piyush-xo-19/Anti-ai-guard-/actions/runs/53325762242) of
+the optimized program on 2027-01-02, as administrator, on GitHub's computers: two with Ubuntu
+24.04 and two with 26.04. CI measures again each time, as on Windows.
+
+| What | Limit | Measured |
+| --- | --- | --- |
+| Missed programs: each run starts 60 stand-ins, ten at once, under the names for Linux | At least 95% noticed | 240 started, none missed |
+| From start to alert | 5 seconds | Usually 0.05 s, slowest 0.1 s. Linux tells of each start at once. Windows passes its messages on once a second |
+| From start to the organizers' page, for all ten of a round | 5 seconds | Slowest 0.3 s. A browser loads the page every 5 seconds, which can come on top |
+| False alerts: each run starts at least 149 ordinary programs, here 156 | Less than 2% | 624 started, none caused an alert |
+| Processor time | 2% of one processor | Participant at most 0.21%, organizer at most 0.16% |
+| Memory | 50 MB | Participant 6 MB, organizer 7 MB |
+| The check at the start | None | At most 0.01 s |
+
+What these numbers [do not show](m6-plan.md#m63-measurements) is the same as on Windows: that a
+real AI tool has one of these names, and how it is on a slow laptop or in a real network.
 
 ## Left out
 

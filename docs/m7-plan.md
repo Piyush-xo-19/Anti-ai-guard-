@@ -184,7 +184,7 @@ anti-ai-guard summary --database event.db --out event.html
 
 | Where | Change |
 | --- | --- |
-| `.github/workflows/release.yml` | For a tag such as `v0.1.0`: runs all checks, takes the zip that they made and tested, looks whether the tag is the version of the program, and makes a release with the zip and its SHA-256 as a **draft** |
+| `.github/workflows/release.yml` | For a tag such as `v0.1.0`: runs all checks, takes the packages that they made and tested, looks whether the tag is the version of the program, and makes a release with the packages and their SHA-256 as a **draft** |
 | [The text of the release](release-notes.md) | The tested setups, the known limits, and that the program is not signed |
 | [How to release a version](development.md#release-a-version) | Each step. The known names and the exact versions are looked at again just before, because these tools change every week |
 | `Cargo.lock` | **Open:** newer versions of three libraries whose versions were withdrawn ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)). The weekly check then also fails for withdrawn versions |

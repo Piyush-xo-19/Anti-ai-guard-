@@ -28,8 +28,8 @@ Keep the names synchronized with the workflow and app configuration.
 yet: a pull request without that job could never be merged. Once the job is on main, the
 maintainer opens the rule, finds "Require status checks to pass" and adds it there.
 
-`Oldest supported Ubuntu (24.04)` can join the list in the same way. It is there since
-2027-01-02.
+`Oldest supported Ubuntu (24.04)` and `Package (Linux)` can join the list in the same way.
+They are there since 2027-01-02.
 
 The library audit is not on the list. It runs only when `Cargo.lock` changes, and a
 required check that does not run blocks the merge.

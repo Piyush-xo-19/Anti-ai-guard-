@@ -17,7 +17,7 @@ Updated: 2027-01-02 (Asia/Calcutta)
 - M2.5: explicitly scoped combined scans, one bounded minimized text/JSON projection, cooperative cancellation and synthetic public examples. Eligibility is always NotIssued.
 - M2.6 tooling: fixture checks on two hosted Windows Servers, and a template containing both desktop OS configurations and all 33 NOT RUN scenarios. Their first run passed 64 tests on each; see [permanent sanitized evidence](docs/validation/fixtures-2026-10-30.json).
 
-Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite diagnostic monitor connects live events, runtime health, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4), which the monitor uses too, and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip. Installed inventory never proves execution, and eligibility stays NotIssued.
+Four reviewed native artifact pins and a guarded device-local boot adapter exist. Other variants remain candidates. A finite diagnostic monitor connects live events, runtime health, rescans, recovery and reports. The organizers' store and screen (M5.1, M5.3), the encrypted connection (M5.2), an event tracing source that counts lost events (M5.4), which the monitor uses too, and the participant's command (M5.5) exist; no run with two computers has happened. There is no installer: the [package](docs/m6-plan.md#m62-package-and-guides) is a zip, and a `.tar.gz` for Linux. Installed inventory never proves execution, and eligibility stays NotIssued.
 
 ## Milestones
 
@@ -31,9 +31,9 @@ Four reviewed native artifact pins and a guarded device-local boot adapter exist
 | M5: organizer workflow | Started 2026-12-24: [M5.1 store and rules, M5.2 connection and enrollment, M5.3 screen, M5.4 live events and M5.5 participant command](docs/m5-plan.md), implemented with tests | A two-computer run |
 | M6: controlled validation | Started 2026-12-25: [M6.1 privacy checks, M6.2 package and guides, M6.3 measurements, M6.5 every Windows account, M6.6 libraries and M6.7 audit fixes](docs/m6-plan.md) implemented | The runs on real computers |
 | M7: easier event day | [Started](docs/m7-plan.md) 2027-01-01: M7.1 seats, M7.2 alerts that nobody misses, M7.3 a page for a full room, M7.4 a start with a double-click, M7.5 a page about the whole event, implemented with tests, and the release step of M7.6 | Three withdrawn libraries of M7.6 ([issue 113](https://github.com/Piyush-xo-19/Anti-ai-guard-/issues/113)) |
-| M8: Linux laptops | [Started](docs/m8-plan.md) 2027-01-02: M8.1, the scan for running programs, M8.2, live events, M8.3, the participant's program, and M8.4, installed tools and exact versions, implemented with tests on GitHub's Ubuntu | A package with guides, and a run on a real Ubuntu laptop. After that and the runs of M6 on Windows, version 0.1 can be published for both systems |
+| M8: Linux laptops | [Started](docs/m8-plan.md) 2027-01-02: M8.1, the scan for running programs, M8.2, live events, M8.3, the participant's program, M8.4, installed tools and exact versions, and M8.5, the package with its guide and measurements, implemented with tests on GitHub's Ubuntu | A run on a real Ubuntu laptop (M8.6). After that and the runs of M6 on Windows, version 0.1 can be published for both systems |
 
-Linux has no package yet and no run on a real laptop, so it does not count as supported. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
+Linux had no run on a real laptop yet, so it does not count as supported. Windows 11 is the required desktop target and Windows 10 is best-effort (2026-12-19); hosted Windows Server jobs do not establish desktop support.
 
 ## Available evidence
 
