@@ -1,12 +1,45 @@
 //! Holds the program to docs/privacy.md. What it keeps, sends and shows is checked at the
 //! end of a real run, in `tests/end_to_end.rs`.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+/// A program names the functions of the system that it uses, and the files. What is not named
+/// cannot be used.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_program_cannot_watch_a_person() {
+    let program = fs::read(env!("CARGO_BIN_EXE_anti-ai-guard")).unwrap();
+    let program = String::from_utf8_lossy(&program).to_lowercase();
+    assert!(program.contains("/proc/"), "no names to look at");
+    let names = [
+        // Keys, the mouse, the clipboard, windows and their titles, and the screen.
+        "/dev/input",
+        "/dev/uinput",
+        "/dev/fb",
+        "libx11",
+        "libxcb",
+        "wayland",
+        "libdbus",
+        // The memory of other programs, and their command lines. Between zeros, as the name
+        // of a function is written in a program.
+        "\0ptrace\0",
+        "\0process_vm_readv\0",
+        "\0process_vm_writev\0",
+        "/cmdline",
+        "/environ",
+    ];
+    let found: Vec<_> = names
+        .iter()
+        .filter(|name| program.contains(**name))
+        .collect();
+    assert!(found.is_empty(), "{found:?}");
+}
+
 /// A program names the Windows functions it uses. What is not named cannot be called.
+#[cfg(windows)]
 #[test]
 fn the_program_cannot_watch_a_person() {
     let program = fs::read(env!("CARGO_BIN_EXE_anti-ai-guard")).unwrap();
@@ -37,9 +70,14 @@ fn the_program_cannot_watch_a_person() {
     }
 }
 
-/// The names of the Windows functions that a source file declares or looks up, and in C
-/// those that it calls.
+/// The names of the Windows functions that a source file declares or looks up, in C those that
+/// it calls, and the functions of Linux.
 fn add_functions(source: &str, c: bool, functions: &mut BTreeSet<String>) {
+    for call in source.split("libc::").skip(1) {
+        let end = call.find(|letter: char| !letter.is_alphanumeric() && letter != '_');
+        let (name, rest) = call.split_at(end.unwrap_or(call.len()));
+        functions.extend(rest.starts_with('(').then(|| name.to_owned()));
+    }
     // A looked up name can be on a later line than the call.
     for call in source.split("GetProcAddress(").skip(1) {
         let call = call.split(';').next().unwrap_or_default();
@@ -87,20 +125,21 @@ fn a_function_is_found_however_it_is_written() {
             c"Broken",
             "some.dll",
         );
+        let on_linux: libc::timespec = libc::on_linux(libc::CONSTANT);
     "#;
     let mut functions = BTreeSet::new();
     add_functions(source, false, &mut functions);
     let found: Vec<_> = functions.iter().map(String::as_str).collect();
     assert_eq!(
         found,
-        ["Broken", "Careful", "LookedUp", "Plain", "Shared", "Shorter"]
+        ["Broken", "Careful", "LookedUp", "Plain", "Shared", "Shorter", "on_linux"]
     );
 }
 
 /// The list in the document was reviewed. A new function is added there after a look at
 /// what it reads.
 #[test]
-fn every_windows_function_is_in_the_document() {
+fn every_function_of_the_system_is_in_the_document() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let document = fs::read_to_string(root.join("docs/privacy.md")).unwrap();
     let mut functions = BTreeSet::new();
@@ -129,7 +168,9 @@ fn every_windows_function_is_in_the_document() {
             add_functions(source, c, &mut functions);
         }
     }
-    assert!(functions.contains("OpenProcess") && functions.contains("TdhGetProperty"));
+    for name in ["OpenProcess", "TdhGetProperty", "socket"] {
+        assert!(functions.contains(name), "{name} not found");
+    }
     functions.retain(|name| !document.contains(&format!("`{name}`")));
     assert!(
         functions.is_empty(),

@@ -13,7 +13,7 @@ first scan is still reading.
 | Needs | An administrator terminal | `sudo`. In a container and in WSL it says `Unsupported` |
 | Shown in CI | On Windows Server 2022 and 2025, the start and the stop of a harmless program with a known name arrive | On Ubuntu 24.04 and 26.04 too, also from other accounts, from a container and in a flood of programs |
 | Not shown yet | Windows 11 with administrator rights. A standard account is denied, and the report says so | A laptop with Ubuntu |
-| Beside `join` | No: both use the same trace, and the later one takes it over. The other one then reports a gap, and a gap ends a participant's verification | Any number can watch at the same time. `join` does not work on Linux yet |
+| Beside `join` | No: both use the same trace, and the later one takes it over. The other one then reports a gap, and a gap ends a participant's verification | Yes. Any number can watch at the same time |
 
 ## Commands and consent
 

@@ -46,6 +46,9 @@ pub fn participant_text(change: &Transition) -> String {
 /// once, and typing on does not close the message. An alert comes once for each tool, so
 /// these messages do not pile up. If Windows refuses, the text in the program's own window
 /// remains.
+///
+/// shortcut: on Linux the terminal only rings, because `sudo` has no access to the desktop of
+/// the person. If people miss that, start a helper in their account.
 pub fn show_in_front(text: &str) {
     #[cfg(windows)]
     {
@@ -93,5 +96,10 @@ pub fn show_in_front(text: &str) {
         }
     }
     #[cfg(not(windows))]
-    let _ = text;
+    {
+        use std::io::Write;
+        let _ = text;
+        let mut terminal = std::io::stdout();
+        let _ = terminal.write_all(b"\x07").and_then(|()| terminal.flush());
+    }
 }

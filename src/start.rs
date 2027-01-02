@@ -1,5 +1,5 @@
-//! For someone who opens the program with a double-click: which join file is theirs, whether
-//! they agree, and a new start with the rights that live monitoring needs.
+//! For someone who opens the program with a double-click, or on Linux without options: which
+//! join file is theirs, whether they agree, and the rights that live monitoring needs.
 
 use std::ffi::OsString;
 use std::io::{self, BufRead};

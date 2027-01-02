@@ -6,17 +6,17 @@
 //!
 //! Live process events need administrator rights, and a grant needs a computer on which
 //! no AI tool runs. CI has both. Elsewhere the test stops once the check has arrived.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 #[path = "support/program.rs"]
 mod program;
 mod support;
 
+use anti_ai_guard::platform::with_sudo;
 use program::{free, Event, Running, JOIN_FILE, PROGRAM};
-use std::ffi::{c_void, OsStr};
-use std::os::windows::process::CommandExt;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use support::new_log;
 
 /// In the folders of the tools that are found, and in the options of the running one.
@@ -33,9 +33,11 @@ fn assert_nothing_private(name: &str, text: &[u8]) {
     let narrow = String::from_utf8_lossy(text).into_owned();
     let odd = text.get(1..).unwrap_or_default();
     let readings = [narrow, wide(text), wide(odd)].map(|text| text.to_lowercase());
-    let person = ["USERNAME", "COMPUTERNAME"].map(|name| std::env::var(name).ok());
-    for private in person.into_iter().flatten().chain([PRIVATE.into()]) {
-        let private = private.to_lowercase();
+    let person = ["USERNAME", "COMPUTERNAME", "SUDO_USER"].map(|name| std::env::var(name).ok());
+    let computer = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
+    let names = person.into_iter().chain([computer, Some(PRIVATE.into())]);
+    for private in names.flatten() {
+        let private = private.trim().to_lowercase();
         let found = readings.iter().any(|text| text.contains(&private));
         assert!(!found, "{private} is in {name}");
     }
@@ -50,16 +52,60 @@ fn a_mark_is_found_in_wide_letters_at_an_odd_place() {
     assert_nothing_private("the text", &text);
 }
 
-/// `logman` fails when any trace ends while it lists them, so this asks again.
-fn traces() -> String {
+/// Whether a monitor of this product runs. `logman` fails when any trace ends while it lists
+/// them, so this asks again.
+#[cfg(windows)]
+fn monitored() -> bool {
     let list = || Command::new("logman").args(["query", "-ets"]).output();
     let mut lists = std::iter::repeat_with(|| list().unwrap()).take(20);
     let list = lists.find(|list| list.status.success());
-    String::from_utf8_lossy(&list.expect("logman fails").stdout).into_owned()
+    String::from_utf8_lossy(&list.expect("logman fails").stdout).contains("Anti-AI Guard")
+}
+
+/// Whether anyone hears the kernel's messages about programs.
+#[cfg(unix)]
+fn monitored() -> bool {
+    let sockets = std::fs::read_to_string("/proc/net/netlink").unwrap();
+    sockets.lines().any(|line| {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        (fields[1], fields[3]) == ("11", "00000001")
+    })
+}
+
+/// A joined session in a window, as people start it, in which an alert comes. Nobody answers
+/// it, and the run goes on to its end.
+///
+/// On Windows a message is then in front of the other windows. The second `cmd` shares the
+/// window, which therefore closes without someone who presses Enter.
+#[cfg(windows)]
+fn alert_in_a_window(join: &str) {
+    use std::{os::windows::process::CommandExt, time::Instant};
+    assert!(!message_in_front());
+    let line = format!("/c start /wait \"\" cmd /c \"\"{PROGRAM}\" {join}\"");
+    let mut window = Command::new("cmd").raw_arg(line).spawn().unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    while !message_in_front() {
+        assert!(Instant::now() < end, "no message in front");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    window.wait().unwrap();
+}
+
+/// On Linux the terminal rings.
+#[cfg(unix)]
+fn alert_in_a_window(join: &str) {
+    let line = format!("\"{PROGRAM}\" {join}");
+    let mut terminal = Command::new("script");
+    let terminal = Running::spawn(terminal.args(["-qc", &line, "/dev/null"]), 0);
+    terminal.read_to_end();
+    let lines = terminal.seen.take().join("\n");
+    assert!(lines.contains('\x07'), "{lines}");
 }
 
 /// Whether the message for an alert is there, in front of the other windows.
+#[cfg(windows)]
 fn message_in_front() -> bool {
+    use std::ffi::c_void;
     #[link(name = "user32")]
     extern "system" {
         fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
@@ -75,8 +121,27 @@ fn message_in_front() -> bool {
     }
 }
 
+/// CI's Windows gives every test administrator rights. On CI's Linux, this starts a test once
+/// more with `sudo`, and says that it did.
+fn done_with_sudo(test: &str) -> bool {
+    if cfg!(windows) || std::env::var_os("CI").is_none() || with_sudo() {
+        return false;
+    }
+    let mut again = Command::new("sudo");
+    let again = again
+        .args(["env", "CI=1"])
+        .arg(std::env::current_exe().unwrap());
+    let output = again.args(["--exact", test]).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("1 passed"), "{said}");
+    true
+}
+
 #[test]
 fn a_participant_is_checked_verified_flagged_and_let_back_in() {
+    if done_with_sudo("a_participant_is_checked_verified_flagged_and_let_back_in") {
+        return;
+    }
     let mut event = Event::new();
     // A tool that is installed but does not run, and an entry that cannot be searched.
     let tools = event.file(&format!("{PRIVATE}-tools"));
@@ -109,17 +174,23 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     search(&arrived, &participant);
     participant.wait_for("The check passed.");
     assert!(arrived.contains("Preflight passed"));
-    assert!(arrived.contains("Installed: claude-code"));
+    // The installed tools on Linux follow: docs/m8-plan.md#m84-installed-tools-and-exact-versions.
+    let installed = if cfg!(windows) {
+        "Installed: claude-code"
+    } else {
+        "Preflight passed"
+    };
+    assert!(arrived.contains(installed));
     event.decide("GrantVerification");
     participant.wait_for("An organizer verified your session.");
-    assert!(traces().contains("Anti-AI Guard"));
+    assert!(monitored());
 
     // A harmless program under the name of a local AI runtime: a second copy of this
     // product, serving an empty event of its own.
     let private = event.file(PRIVATE);
     let private = Path::new(&private);
     std::fs::create_dir(private).unwrap();
-    let fixture = private.join("ollama.exe");
+    let fixture = private.join(format!("ollama{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(PROGRAM, &fixture).unwrap();
     let start_ollama = || {
         let (port, database) = (free().port().to_string(), free().port().to_string());
@@ -156,7 +227,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     search(&flagged, &participant);
     // It left the program alone, and nothing of its own behind.
     assert!(ollama.child.try_wait().unwrap().is_none());
-    assert!(!traces().contains("Anti-AI Guard"));
+    assert!(!monitored());
     drop(ollama);
 
     let again = event.join();
@@ -171,29 +242,21 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     assert!(line.ends_with("): Participant stopped\x07"), "{line:?}");
     again.read_to_end();
     search(&stopped, &again);
-    assert!(!traces().contains("Anti-AI Guard"));
+    assert!(!monitored());
 
-    // Only in a window, as people start it, does it show an alert in front of the other
-    // windows. Nobody closes that message here, and the run goes on to its end. The second
-    // `cmd` shares the window, which therefore closes without someone who presses Enter.
-    assert!(!message_in_front());
     let _ollama = start_ollama();
     let [file, log] = [JOIN_FILE, "laptop.db"].map(|name| event.file(name));
-    let (file, log) = (file.to_str().unwrap(), log.to_str().unwrap());
-    let join = format!("join --consent --duration-secs 5 --file \"{file}\" --log \"{log}\"");
-    let mut window = Command::new("cmd")
-        .raw_arg(format!(
-            "/c start /wait \"\" cmd /c \"\"{PROGRAM}\" {join}\""
-        ))
-        .spawn()
-        .unwrap();
-    let end = Instant::now() + Duration::from_secs(60);
-    while !message_in_front() {
-        assert!(Instant::now() < end, "no message in front");
-        std::thread::sleep(Duration::from_millis(100));
+    // With `sudo`, the log still belongs to the person who typed it.
+    #[cfg(unix)]
+    {
+        let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&log).unwrap());
+        assert_eq!(std::env::var("SUDO_UID"), Ok(owner.to_string()));
     }
+    let (file, log) = (file.to_str().unwrap(), log.to_str().unwrap());
+    alert_in_a_window(&format!(
+        "join --consent --duration-secs 5 --file \"{file}\" --log \"{log}\""
+    ));
     event.page(&["Monitoring ended"]);
-    window.wait().unwrap();
 
     // Afterwards, the page about the whole event.
     event.organizer.stop();
@@ -207,7 +270,7 @@ fn a_participant_is_checked_verified_flagged_and_let_back_in() {
     assert_nothing_private("the summary", page.as_bytes());
     for expected in [
         "With an alert: Seat 12 <small>laptop-",
-        "Installed: claude-code",
+        installed,
         "Ambiguous execution",
         "ollama",
         "Open review",

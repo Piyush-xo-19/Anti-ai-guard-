@@ -47,7 +47,8 @@ Options:
   -V, --version    Show the program version
 
 Without an option, the program looks for a join file such as seat-012.json in its own folder.
-If there is one, it asks for consent and then joins, with administrator rights from Windows.
+If there is one, it asks for consent and then joins. Windows then asks for administrator
+rights. On Linux, start it so: sudo env \"PATH=$PATH\" ./anti-ai-guard
 
 Inventory requires at least one of --bin-root, --npm-prefix or --include-path.
 Scan requires at least one of those scope options or --processes.

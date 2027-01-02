@@ -17,7 +17,7 @@ fn action(signal: libc::c_int) -> libc::sighandler_t {
 
 #[test]
 fn unix_signals_cancel_cooperatively_and_restore_previous_actions() {
-    for signal in [libc::SIGINT, libc::SIGTERM] {
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         let before = action(signal);
         let first = Session::start();
         assert!(!first.flag().load(Ordering::Relaxed));

@@ -127,8 +127,8 @@ published, with the exact tested setups and the known limits.
 
 ## Still open
 
-- **Linux.** Nobody can take part with Linux yet. The [M8 plan](m8-plan.md) adds it, and the
-  first version waits for it.
+- **Linux.** The participant's program works there, but has no package yet, and no run on a
+  real laptop. Both are in the [M8 plan](m8-plan.md), and the first version waits for it.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)

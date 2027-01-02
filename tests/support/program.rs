@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -16,6 +15,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// The join file of the participant, beside the event's file.
 pub const JOIN_FILE: &str = "seats/seat-012.json";
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
@@ -33,14 +33,15 @@ impl Running {
         Self::spawn(Command::new(program).args(args), 0)
     }
 
+    /// `window` is for Windows only.
     pub fn spawn(command: &mut Command, window: u32) -> Self {
-        let mut child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // A group of its own, so that `stop` reaches nothing else.
-            .creation_flags(0x200 | window)
-            .spawn()
-            .unwrap();
+        // A group of its own, so that `stop` reaches nothing else.
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(command, 0x200 | window);
+        #[cfg(not(windows))]
+        let _ = window;
+        let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
         let (send, lines) = mpsc::channel();
         let outputs: [Box<dyn Read + Send>; 2] = [
             Box::new(child.stdout.take().unwrap()),
@@ -65,11 +66,11 @@ impl Running {
         Some((at, line))
     }
 
-    /// The first line from now on that starts so.
+    /// The first line from now on that starts so. A terminal can ring just before it.
     pub fn wait_for(&self, start: &str) -> String {
         let end = Instant::now() + PATIENCE;
         while let Some((_, line)) = self.next_line(end.saturating_duration_since(Instant::now())) {
-            if line.starts_with(start) {
+            if line.trim_start_matches('\x07').starts_with(start) {
                 return line;
             }
         }
@@ -88,11 +89,18 @@ impl Running {
         }
     }
 
-    /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a
-    /// single group.
+    /// Ctrl+C. On Windows it is Ctrl+Break, which the program treats the same: only this one
+    /// can be sent to a single group.
     pub fn stop(&self) {
         // SAFETY: plain numbers. The group is the program that was started here.
+        #[cfg(windows)]
         assert_ne!(unsafe { GenerateConsoleCtrlEvent(1, self.child.id()) }, 0);
+        // SAFETY: plain numbers. Nobody has waited for the program yet, so it still has this one.
+        #[cfg(unix)]
+        assert_eq!(
+            unsafe { libc::kill(self.child.id() as i32, libc::SIGINT) },
+            0
+        );
     }
 }
 

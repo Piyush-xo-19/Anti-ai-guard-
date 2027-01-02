@@ -2,14 +2,21 @@
 //! The real program on a real Linux. Copies of this test program stand in for the tools.
 //! Other accounts and containers need administrator rights, so this runs only on the
 //! computers of CI.
+#[allow(dead_code)] // the full run in `end_to_end.rs` uses the rest
+#[path = "support/program.rs"]
+mod program;
+mod support;
 
+use anti_ai_guard::connection::Join;
 use anti_ai_guard::model::{ObservationKind, ProcessInstance};
 use anti_ai_guard::runtime::{source::EventSource, LiveSource, ProcessEventKind};
 use anti_ai_guard::session::Signal;
+use program::{Event, Running, JOIN_FILE};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{atomic::AtomicBool, Mutex, MutexGuard, PoisonError};
@@ -357,6 +364,84 @@ fn held_up_it_notices_what_it_missed_and_looks_at_everything_again() {
     }
 }
 
+/// The command that the program itself names, in a terminal, as a participant types it.
+#[test]
+fn one_command_in_a_terminal_asks_and_then_monitors_until_the_terminal_closes() {
+    let Some(tools) = Folder::new(&["ollama"]) else {
+        return;
+    };
+    let event = Event::new();
+    let file = PathBuf::from(event.file(JOIN_FILE));
+    let folder = file.parent().unwrap();
+    fs::copy(program::PROGRAM, folder.join("anti-ai-guard")).unwrap();
+    let id = Join::read(&file).unwrap().session_id;
+    let log = folder.join(format!("{id}.db"));
+    let said = |line: &str| {
+        let output = shell(folder, line).output().unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        String::from_utf8(text).unwrap()
+    };
+    // Without the rights, it says how to start it.
+    let error = said("./anti-ai-guard");
+    let command = error.split("Start it so: ").nth(1).expect(&error).trim();
+    assert!(command.starts_with("sudo "), "{error}");
+    // Without a yes, it does nothing. Without one file from the organizers, it does not ask.
+    let no = said(&format!("echo no | {command}"));
+    assert!(
+        no.contains("nothing was read or sent") && !log.exists(),
+        "{no}"
+    );
+    let [other, away] = ["seat-013.json", "12.json"].map(|name| folder.join(name));
+    fs::write(&other, "").unwrap();
+    assert!(said(command).contains("several files"));
+    fs::remove_file(&other).unwrap();
+    fs::rename(&file, &away).unwrap();
+    assert!(said(command).contains("is not here"));
+    fs::rename(&away, &file).unwrap();
+
+    // `script` is a terminal for the command.
+    let open = || {
+        let mut terminal = Command::new("script");
+        let terminal = terminal.args(["-qfc", command, "/dev/null"]);
+        let terminal = terminal.current_dir(folder).stdin(Stdio::piped());
+        let mut terminal = Running::spawn(terminal, 0);
+        let mut keys = terminal.child.stdin.take().unwrap();
+        terminal.wait_for("Type yes and press Enter");
+        keys.write_all(b"yes\n").unwrap();
+        terminal.wait_for(&format!("Session {id}."));
+        terminal.wait_for("The check passed.");
+        (terminal, keys)
+    };
+    let (terminal, _keys) = open();
+    event.page(&["Seat 12 ", "Preflight passed"]);
+    // Someone closes the terminal. The program still tells the organizers, and ends by itself.
+    drop(terminal);
+    event.page(&["Participant stopped"]);
+    let ended = "timeout 10 sh -c 'while pgrep --full --exact ./anti-ai-guard; do sleep 0.1; done'";
+    assert!(shell(folder, ended).status().unwrap().success());
+    let owner = |path: &Path| {
+        let file = fs::metadata(path).unwrap();
+        (file.uid(), file.gid())
+    };
+    assert_eq!(owner(&log), owner(&file));
+
+    // The same command goes on with the same log. An alert rings, and Ctrl+C ends it.
+    let (terminal, mut keys) = open();
+    let _running = tools.start("./ollama");
+    terminal.wait_for("A program that looks like ollama is running.");
+    event.page(&["ollama"]);
+    keys.write_all(b"\x03").unwrap();
+    // The terminal shows the keys too.
+    terminal.wait_for("^CMonitoring has ended.");
+    terminal.read_to_end();
+    let lines = terminal.seen.take().join("\n");
+    assert_eq!(lines.matches('\x07').count(), 1, "{lines}");
+    let files = fs::read_dir(folder).unwrap();
+    let files: BTreeSet<_> = files.map(|file| file.unwrap().path()).collect();
+    let expected = ["anti-ai-guard", "seat-012.json"].map(|name| folder.join(name));
+    assert_eq!(files, expected.into_iter().chain([log]).collect());
+}
+
 #[test]
 fn it_opens_exactly_the_files_that_the_privacy_page_names() {
     let Some(folder) = Folder::new(&["claude"]) else {
@@ -368,6 +453,20 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
     let words = listed.split('`').map(String::from);
     let listed: BTreeSet<String> = words.filter(|word| word.starts_with('/')).collect();
     let watched = "sudo strace --follow-forks --trace=%file --output=opened";
+    // Apart from itself, and from the libraries that every program needs.
+    let opened = || -> BTreeSet<String> {
+        let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
+        let paths = opened.lines().filter_map(|line| line.split('"').nth(1));
+        let paths = paths.filter(|path| path.starts_with('/') && !path.contains(".so"));
+        let general = |path: &str| {
+            let number = |part| match str::parse::<u32>(part) {
+                Ok(_) => "N",
+                Err(_) => part,
+            };
+            path.split('/').map(number).collect::<Vec<_>>().join("/")
+        };
+        paths.map(general).collect()
+    };
     for (command, scan) in [
         ("processes", ""),
         ("monitor --processes --duration-secs 1", "/latest_snapshot"),
@@ -375,20 +474,42 @@ fn it_opens_exactly_the_files_that_the_privacy_page_names() {
         let report = folder.report(watched, command);
         let found = tools(report.pointer(scan).unwrap());
         assert_eq!(found, ["claude-code"].into(), "{report}");
-        let opened = fs::read_to_string(folder.path.join("opened")).unwrap();
-        let opened: BTreeSet<String> = opened
-            .lines()
-            .filter_map(|line| line.split('"').nth(1))
-            // Itself, a file that is open already, and the libraries that every program needs.
-            .filter(|path| path.starts_with('/') && !path.contains(".so"))
-            .map(|path| {
-                let number = |part| match str::parse::<u32>(part) {
-                    Ok(_) => "N",
-                    Err(_) => part,
-                };
-                path.split('/').map(number).collect::<Vec<_>>().join("/")
-            })
-            .collect();
-        assert_eq!(opened, listed, "{command}");
+        let opened = opened();
+        assert!(opened.is_subset(&listed), "{command}: {opened:?}");
     }
+    // Before the yes, a participant's program looks only at the names beside it.
+    let event = Event::new();
+    let [file, log] = [JOIN_FILE, "laptop.db"].map(|name| PathBuf::from(event.file(name)));
+    let beside = file.parent().unwrap();
+    fs::copy(program::PROGRAM, beside.join("anti-ai-guard")).unwrap();
+    let started = format!("echo no | {watched} '{}/anti-ai-guard'", beside.display());
+    let output = folder.shell(&started).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("nothing was read or sent"), "{output:?}");
+    let mut before = opened();
+    assert!(before.remove(beside.to_str().unwrap()), "{before:?}");
+    before.remove(beside.join("anti-ai-guard").to_str().unwrap());
+    let own = ["/proc/self/exe", "/proc/self/maps"].map(String::from);
+    assert_eq!(before, own.into());
+
+    // The session has both of them in it, and its own two files.
+    let join = format!(
+        "{watched} ./guard join --consent --duration-secs 2 --file '{}' --log '{}'",
+        file.display(),
+        log.display()
+    );
+    let output = folder.shell(&join).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("looks like claude-code"), "{output:?}");
+    event.page(&["claude-code", "Monitoring ended"]);
+    let mut opened = opened();
+    opened.retain(|path| !log.starts_with(path) && !path.starts_with(log.to_str().unwrap()));
+    assert!(opened.remove(file.to_str().unwrap()), "{opened:?}");
+    opened.append(&mut before);
+    assert_eq!(opened, listed);
+
+    // Without the rights, the same command goes on with the same log, and says what to do.
+    let output = folder.shell(&join.replace(watched, "")).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("Start this with sudo."), "{output:?}");
 }

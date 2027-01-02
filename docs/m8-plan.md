@@ -1,7 +1,7 @@
 # M8 plan: participants with Linux
 
 Updated: 2027-01-02 (Asia/Calcutta)
-State: accepted 2027-01-01. M8.1 is implemented. The participant's program does not work on Linux yet.
+State: accepted 2027-01-01. M8.1 to M8.3 are implemented. Linux does not count as supported before the run on a real laptop (M8.6).
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
 
@@ -23,7 +23,7 @@ systems may work, but nobody checks them.
 | --- | --- | --- |
 | [M8.1](#m81-running-programs) Running programs | **Implemented** ([cases](test-cases/m8.md)). `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
 | [M8.2](#m82-live-events) Live events | **Implemented** ([cases](test-cases/m8.md#m82-live-events)). `monitor` hears of every start. The chunk began with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool that ran for a second or longer is missing. One that ends sooner may be missed, and is counted. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
-| [M8.3](#m83-the-participants-program) The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
+| [M8.3](#m83-the-participants-program) The participant's program | **Implemented** ([cases](test-cases/m8.md#m83-the-participants-program)). `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
 | [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
 | [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
 | M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
@@ -176,13 +176,6 @@ flowchart TD
 
 ### M8.3: the participant's program
 
-| Where | Change |
-| --- | --- |
-| `cancellation.rs` | Closing the terminal ends the program like Ctrl+C |
-| `audit.rs` | With `sudo`, the log goes to the person who typed it |
-| `main.rs` | Texts that name Windows. An alert is text and the terminal's bell. A message in front of other windows needs the desktop of another account, so it stays out at first |
-| `tests/end_to_end.rs`, `tests/privacy.rs` | Run on Linux too, as administrator |
-
 Not every Linux desktop opens a terminal after a
 [double-click](m7-plan.md#m74-start-with-a-double-click). One command takes its place, and
 the program then finds the join file and asks the same question:
@@ -190,6 +183,14 @@ the program then finds the join file and asks the same question:
 ```text
 sudo env "PATH=$PATH" ./anti-ai-guard
 ```
+
+| Where | Change |
+| --- | --- |
+| `main.rs` | Without options, this command does what a double-click does on Windows. Without `sudo`, the program names the command and does nothing else. Texts that speak of Windows |
+| `cancellation.rs` | Closing the terminal ends the program like Ctrl+C |
+| `audit.rs` | With `sudo`, the log goes to the person who typed it |
+| `alert.rs` | An alert is text and the terminal's bell. A message in front of other windows needs the desktop of another account, so it stays out at first |
+| `tests/end_to_end.rs`, `tests/privacy.rs` | Run on Linux too, as administrator |
 
 ### M8.4: installed tools and exact versions
 

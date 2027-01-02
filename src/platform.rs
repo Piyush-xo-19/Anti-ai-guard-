@@ -45,11 +45,20 @@ fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
     (OperatingSystem::Unknown, None, InspectionMode::Unknown)
 }
 
+/// Whether it has the rights of the administrator on Linux. It reads no file for that, so it
+/// can ask before the participant agreed.
+pub fn with_sudo() -> bool {
+    #[cfg(unix)]
+    // SAFETY: it only returns a number of this process.
+    return unsafe { libc::geteuid() } == 0;
+    #[cfg(not(unix))]
+    false
+}
+
 #[cfg(target_os = "linux")]
 fn native() -> (OperatingSystem, Option<String>, InspectionMode) {
     let about = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    // SAFETY: it only returns a number of this process.
-    let mode = if unsafe { libc::geteuid() } == 0 {
+    let mode = if with_sudo() {
         InspectionMode::ElevatedDiagnostic
     } else {
         InspectionMode::StandardUser

@@ -20,10 +20,11 @@ mod unix {
     use super::*;
     use std::sync::Mutex;
 
-    const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
+    /// Ctrl+C, a request to end, and a terminal that was closed.
+    const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
     static ACTIVE: Mutex<Handlers> = Mutex::new(Handlers {
         users: 0,
-        saved: [None, None],
+        saved: [None; SIGNALS.len()],
     });
 
     extern "C" fn cancel(_: libc::c_int) {
@@ -32,7 +33,7 @@ mod unix {
 
     struct Handlers {
         users: usize,
-        saved: [Option<libc::sigaction>; 2],
+        saved: [Option<libc::sigaction>; SIGNALS.len()],
     }
     pub(super) struct Signals;
 

@@ -16,10 +16,12 @@ commands.
   browser, or what a program was started with.
 - It closes, blocks and changes nothing.
 - You can stop it at any time with Ctrl+C or by closing its window. That ends your
-  verification and nothing else. Ctrl+C is safer: after the window is closed, Windows
-  allows only a few seconds to send the rest.
+  verification and nothing else. Ctrl+C is safer: after the window is closed, the program
+  has only a few seconds to send the rest.
 
 ## What it reads on the laptop
+
+This is for Windows. [Linux](#what-it-reads-on-linux) has a list of its own.
 
 | What | Why |
 | --- | --- |
@@ -33,14 +35,14 @@ commands.
 
 | Where | What |
 | --- | --- |
-| The session log on the laptop, beside the join file or at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
+| The session log on the laptop, beside the join file or at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of the system, and after a passed check the installed AI tools |
 | The messages to the organizers, encrypted | The random ID of the session, the version of the tool list, and for each change: the time, the status, the cause, the AI tool, the rule and the installed AI tools of a passed check |
 | The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, the numbers of the seats, and the secrets that let the laptops connect |
 | The page that `summary` writes after the event | For each participant: the number of the seat, the random ID, every change with its time, the status, the cause and the AI tool, for how long a verified laptop was silent, what is missing in its record, and the organizers' decisions. No secret, network address or certificate |
 | The join file | The random ID, a secret, the organizer's address and the event's certificate. The number of the seat is only in its name, and the laptop does not send it |
 
 None of these holds a name of a person or computer, a file path, a command line, or the
-Windows account in which a tool ran. The organizers need their own list of who sits at
+account in which a tool ran. The organizers need their own list of who sits at
 which seat, and that list is not part of the program. While a laptop is connected, the
 organizer's computer sees its network address. The program uses it only to limit the
 connections of one address, and does not save it.
@@ -52,17 +54,21 @@ unless they told the participants otherwise.
 
 ## How this is checked
 
+All of this happens on Windows and on Linux.
+
 - `tests/privacy.rs` searches the finished program. Every way to read keys, the
   clipboard, other windows, the screen, or another program's memory or command line
-  needs a Windows function or field that would be in it by name. None is.
-- The same test compares the source with the list below, so that a new Windows function
-  is noticed and reviewed. It also fails if a file of the source other than `start.rs`
-  can start a program. What that one starts is described below.
-- `tests/end_to_end.rs` runs the whole product, finds an installed tool and a running
-  program in folders with a marked name, the program also with a marked option, and then
-  searches everything that was stored and shown for the marks, the user name and the
-  computer name. It also checks that the program that was found still runs, and that the
-  trace is gone.
+  needs a function, field or file of the system that would be in it by name. None is.
+- The same test compares the source with the lists below, so that a new function of the
+  system is noticed and reviewed. It also fails if a file of the source other than
+  `start.rs` can start a program. What that one starts is described below.
+- `tests/end_to_end.rs` runs the whole product, finds an installed tool (on Windows) and a
+  running program in folders with a marked name, the program also with a marked option, and
+  then searches everything that was stored and shown for the marks, the user name and the
+  computer name. It also checks that the program that was found still runs, and that
+  nothing goes on listening.
+- On Linux, `tests/linux.rs` watches the program with `strace`, and compares the files that
+  it opens with the list below.
 
 These tests look for what we thought of. They do not replace reading a change to the
 source.
@@ -92,13 +98,15 @@ because Windows gives administrator rights only to a new start.
 
 ## What it reads on Linux
 
-The participant's command does not work on Linux yet ([M8 plan](m8-plan.md)). Only the
-[scan for running programs](process-snapshots.md#on-linux) and the
-[monitor](runtime-monitor.md) do. `tests/linux.rs` watches both with `strace` and compares
-the files that they open with this list. N is the number of a running program.
+Before the yes, it reads only the names of the files in its own folder. After it, it opens
+the join file there, writes the session log beside it, and opens the files of this list. N
+is the number of a running program. Installed AI tools and the files of programs
+[follow](m8-plan.md#m84-installed-tools-and-exact-versions).
 
 | File | Why |
 | --- | --- |
+| `/proc/self/exe` | Where its own folder is |
+| `/dev/urandom` | The library for the log asks for a random number |
 | `/proc` | Which programs run |
 | `/proc/N/comm`, `/proc/N/exe` | Of each program: the name it was started with, and where its file is. The file itself is not opened. Everything about other programs is dropped at once |
 | `/proc/N/stat` | Of a program with the name of a known AI tool: when it started. Of the first program of the computer: whether Linux hides the programs of other accounts |
@@ -107,6 +115,18 @@ the files that they open with this list. N is the number of a running program.
 | `/etc/os-release` | The version of Ubuntu |
 | `/proc/self/maps` | The C library looks where the program's own memory is |
 
-The monitor also listens to the messages that the kernel sends about all programs. It uses
-the number of a program, the time, whether it started or ended, and a new name that it gave
+It also listens to the messages that the kernel sends about all programs. It uses the
+number of a program, the time, whether it started or ended, and a new name that it gave
 itself. Everything else in the messages is dropped at once.
+
+With `sudo`, the log would belong to the administrator. So the program gives it to the
+person who typed `sudo`. It learns their number from `SUDO_UID` and `SUDO_GID`.
+
+For an alert, it only rings the bell of its terminal. It has no access to the desktop, and
+it starts no program.
+
+| For | Functions |
+| --- | --- |
+| The messages of the kernel, and when they came | `socket`, `setsockopt`, `bind`, `clock_gettime` |
+| Whether it has administrator rights | `geteuid` |
+| Ctrl+C, a request to end, and a terminal that was closed | `sigaction`, `sigemptyset` |

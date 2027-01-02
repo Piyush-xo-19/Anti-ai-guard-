@@ -135,13 +135,10 @@ fn keep_window(code: ExitCode) -> ExitCode {
     code
 }
 
-/// What a double-click on the program does. Before the yes, it looks only at the names of the
-/// files beside it. None if there is nothing to start, and someone typed the program's name.
+/// What a double-click on the program does, and on Linux its name after `sudo`. Before the yes,
+/// it looks only at the names of the files beside it. None if there is nothing to start, and
+/// someone only typed the program's name.
 fn start() -> Option<ExitCode> {
-    // Linux follows: docs/m8-plan.md#m83-the-participants-program.
-    if !cfg!(windows) {
-        return None;
-    }
     let done = |message: &str| Some(keep_window(fail(message)));
     let Ok(program) = std::env::current_exe() else {
         return done("could not find the folder of this program");
@@ -152,10 +149,14 @@ fn start() -> Option<ExitCode> {
     };
     let file = match &files[..] {
         [file] => file,
-        [] if !start::own_window() => return None,
+        [] if !start::own_window() && !platform::with_sudo() => return None,
         [] => return done(NO_FILE),
         _ => return done(SEVERAL_FILES),
     };
+    // Windows asks for the rights after the yes.
+    if !cfg!(windows) && !platform::with_sudo() {
+        return done(NO_RIGHTS);
+    }
     say(CONSENT);
     if !start::agrees(io::stdin().lock()) {
         say("You did not agree, so nothing was read or sent.");
@@ -186,13 +187,16 @@ const NO_FILE: &str = "your file from the organizers, such as seat-012.json, is 
     in a zip file, choose \"Extract all\" first";
 const SEVERAL_FILES: &str = "there are several files from the organizers beside this program. \
     Leave only yours there, and open the program again";
+/// Without the PATH, `sudo` would look only into the administrator's folders for tools.
+const NO_RIGHTS: &str = "without administrator rights, this program cannot see every program \
+    that starts, so it did nothing. Start it so: sudo env \"PATH=$PATH\" ./anti-ai-guard";
 /// docs/privacy.md in short.
 const CONSENT: &str = "\
 AI help is not allowed in this competition. If you agree, this program tells the organizers
 when an AI tool runs on this laptop.
 
-It reads    which programs run, in every Windows account, and whether Codex, Claude Code or
-            OpenCode is installed. Everything about other programs is dropped at once.
+It reads    which programs run, in every account of this laptop, and whether Codex, Claude
+            Code or OpenCode is installed. Everything about other programs is dropped at once.
 It keeps    a record beside this program: which AI tool it found and when, and whether
             monitoring worked.
 It sends    that record to the organizers, encrypted. For them you are the seat in the name
@@ -270,7 +274,14 @@ fn join(options: JoinOptions) -> ExitCode {
     let flag = cancellation.flag();
     let summary = participant::run(&mut session, check, &mut source, config, link, flag);
     if summary.last_error == Some(SourceError::AccessDenied) {
-        say("Live monitoring needs administrator rights. Start this from an administrator terminal.");
+        let how = if cfg!(windows) {
+            "from an administrator terminal"
+        } else {
+            "with sudo"
+        };
+        say(&format!(
+            "Live monitoring needs administrator rights. Start this {how}."
+        ));
     }
     say("Monitoring has ended.");
     // As for `monitor`, a watch with a gap is not a complete one. Ctrl+C is no gap.
@@ -363,7 +374,7 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
         return fail("could not listen there; give this computer's address on the network");
     };
     let Ok(key) = screen::new_key() else {
-        return fail("Windows gave no random numbers");
+        return fail("this computer gave no random numbers");
     };
     let mut made = Made::default();
     let Some(database) = database(&options.database, options.new, &mut made) else {
@@ -388,10 +399,12 @@ fn organizer(options: OrganizerOptions) -> ExitCode {
                 let _ = writeln!(io::stderr(), "error: no laptop can connect");
             }
         });
-        let _ = writeln!(
-            io::stdout(),
-            "Laptops connect to {address}. If Windows asks, allow it on private networks only."
-        );
+        let asks = if cfg!(windows) {
+            " If Windows asks, allow it on private networks only."
+        } else {
+            ""
+        };
+        say(&format!("Laptops connect to {address}.{asks}"));
     }
     let shared = database.clone();
     std::thread::spawn(move || ring(&shared));

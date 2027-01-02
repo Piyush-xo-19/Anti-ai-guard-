@@ -74,7 +74,7 @@ another name is given.
 | Part | Job |
 | --- | --- |
 | `main.rs`, `lib.rs` | The commands and their options. Tests: `arguments`, `cli` |
-| `start.rs` | After a double-click: which join file it is, the yes, and the new start as administrator, which runs `join` |
+| `start.rs` | After a double-click, or one command on Linux: which join file it is, the yes, and on Windows the new start as administrator, which runs `join`. Tests: `start`, `linux` |
 | `processes/` | Which known AI tools run now. `mod.rs` has the names and the rules, `windows.rs` asks Windows, `linux.rs` asks Linux. Tests: `processes`, `linux` |
 | `inventory/` | Which known tools are installed, only as information. `windows.rs` walks through folders without following links |
 | `runtime.rs`, `runtime/` | Live events. `source.rs` says what a source must offer, `etw.rs` and `etw.c` are the one for Windows, `proc_events.rs` is the one for Linux, and `inbox.rs` is what both share. `session.rs` decides when to look at everything again, `report.rs` is the report of `monitor`. Tests: `runtime`, `monitor`, `linux` |
@@ -84,7 +84,7 @@ another name is given.
 | `watch.rs` | Turns findings into signals |
 | `session.rs` | The status and its rules. No files, no clock, no network |
 | `audit.rs` | The laptop's log. A change takes effect only once it is saved |
-| `alert.rs` | What the participant reads, and the message in front of the other windows |
+| `alert.rs` | What the participant reads, and the message in front of the other windows. On Linux the terminal rings instead |
 | `participant.rs` | A whole run on the laptop. One thread watches, one talks to the organizers, one writes to the window, and one shows alerts in front, so that none has to wait for another |
 | `sync.rs` | The text of messages and replies |
 | `connection.rs` | Join files, and both ends of the encrypted connection |
@@ -159,7 +159,7 @@ is finished with the version of the program that started it.
 | Add an exact version | `catalog/` | The steps in [Artifact identity](artifact-identity.md). Whether it may suspend someone is the maintainer's decision |
 | Add a kind of signal | `Signal` in `session.rs` | Its name in `audit.rs`, its text in `alert.rs`, `CAUSES` in `organizer.rs`. The organizers' side refuses a name that it does not know |
 | Read another file on Linux | `processes/linux.rs` | The list in [Privacy](privacy.md#what-it-reads-on-linux). A test compares it with what the program opens |
-| Use another Windows function | The file that asks Windows | The list in [Privacy](privacy.md#the-windows-functions-it-uses). A test compares it with the code |
+| Use another function of the system | The file that asks the system | The list for [Windows](privacy.md#the-windows-functions-it-uses) or [Linux](privacy.md#what-it-reads-on-linux). A test compares both with the code |
 | Support another system | [What a system has to offer](m8-plan.md#what-a-system-has-to-offer) | The M8 plan |
 
 ## How to take part
