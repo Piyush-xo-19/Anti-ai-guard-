@@ -73,6 +73,37 @@ fn only_this_computer_with_the_key_gets_in() {
     assert!(key.len() == 32 && key != new_key().unwrap());
 }
 
+/// An alert has to lead to a chair, not to a code.
+#[test]
+fn a_participant_is_found_by_their_seat() {
+    let (_folder, path) = new_log();
+    let mut organizer = Organizer::create(&path).unwrap();
+    for (id, seat) in [("without", None), ("back", Some(101)), (ID, Some(7))] {
+        organizer.enroll(id).unwrap();
+        if let Some(seat) = seat {
+            organizer.seat(id, seat).unwrap();
+        }
+    }
+    // Enrolled again, on the same chair. The older entry stays.
+    organizer.enroll("again").unwrap();
+    organizer.seat("again", 7).unwrap();
+    let front = "<h2>Seat 7 <small>example &lt;session&gt;</small></h2>";
+    let page = get(&mut organizer, &format!("/?key={KEY}"));
+    let headings = [
+        front,
+        "<h2>Seat 7 <small>again</small></h2>",
+        "<h2>Seat 101 <small>back</small></h2>",
+        "<h2>without</h2>",
+    ];
+    let places = headings.map(|heading| page.find(heading).expect(heading));
+    assert!(places.is_sorted(), "{places:?}");
+    // The question before a decision names the seat too.
+    let grant = |session| format!("key={KEY}&seen=0&decision=GrantVerification&session={session}");
+    let question = press(&mut organizer, &grant("example+%3Csession%3E"));
+    assert!(question.contains(front), "{question}");
+    assert!(press(&mut organizer, &grant("nobody")).starts_with("HTTP/1.1 400"));
+}
+
 #[test]
 fn a_decision_made_on_the_screen_reaches_the_laptop() {
     let (_folder, path) = new_log();

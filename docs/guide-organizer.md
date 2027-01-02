@@ -31,18 +31,18 @@ So you still need people in the room.
 
 1. Open a terminal in the folder with `anti-ai-guard.exe`. `ipconfig` shows the
    computer's address as "IPv4 Address". The commands here use 192.168.1.5.
-2. Enroll the first participant. `--new` starts the event's file, `event.db`.
+2. Number the seats, and write down who sits where: the program knows no names. With
+   several rooms, begin each with its own hundred, such as 101 and 201. Put a card with the
+   number on each table. Someone who has to change the table takes the card along.
+3. Make a join file for each seat, and for a few more than you need. `--new` starts the
+   event's file, `event.db`.
 
-       .\anti-ai-guard.exe enroll --new --database event.db --address 192.168.1.5:8471 --out laptop-01.json
+       .\anti-ai-guard.exe enroll --new --database event.db --address 192.168.1.5:8471 --seats 1-45 --out seats
 
-3. Enroll everyone else without `--new`, each with a file name of their own.
-
-       .\anti-ai-guard.exe enroll --database event.db --address 192.168.1.5:8471 --out laptop-02.json
-
-4. Each time it prints an ID. Write down who gets which file and ID: the program knows no
-   names.
-5. Give each participant the program, the guide for participants, and only their own join
-   file. Never pass on `event.db`: it holds everyone's secrets.
+   The folder `seats` then holds `seat-001.json` to `seat-045.json`.
+4. For another room, type the command again, with its numbers and without `--new`.
+5. Give each participant the program, the guide for participants, and only the join file of
+   their own seat. Never pass on `event.db`: it holds everyone's secrets.
 6. Ask them to try the program at home, as their guide says. It is not signed, and on some
    laptops Windows blocks such programs. Plan another way to check those laptops.
 7. Tell them how long you will keep the data.
@@ -58,7 +58,9 @@ So you still need people in the room.
    anyone: whoever has it can decide here.
 3. A participant who is ready appears as "Not verified" with "Preflight passed". Look at
    their table: a red line is an earlier alert. If all is well, press "Grant
-   verification". Each button asks once more: compare the ID, then press again.
+   verification". Each button asks once more: compare the seat, then press again. The page
+   shows the seat of the join file that a laptop uses. To see whether it is really there,
+   compare the ID beside the seat with the first line of the participant's window.
 4. Keep the page in view. Those who need someone are at the top, with a red border.
    Laptops that were silent for a while come next.
 
@@ -112,10 +114,14 @@ within seconds. After that, the page shows the next step:
 - "Not verified" without a button: the participant presses Ctrl+C and types the same command
   again. Then press "Grant verification".
 
-To add a participant during the event, stop the organizer with Ctrl+C, enroll them, and
-start it again. The laptops connect again by themselves. The page has a new address.
-Someone whom you enroll again uses the new join file, and another name after `--log`, such as
-`laptop-2.db`, which keeps the old log. The old entry stays in the list.
+To add a participant during the event, give them a join file that is left. If there is
+none, stop the organizer with Ctrl+C, enroll another seat, and start it again. The laptops
+connect again by themselves. The page has a new address.
+
+To enroll someone again, do the same with their own number and a new folder, such as
+`--seats 12 --out again`. They use the new join file, and another name after `--log`, such as
+`laptop-2.db`, which keeps the old log. The page then shows the seat twice, because the old
+entry stays in the list.
 
 Always go on with the same `event.db`. An older copy misses later reports and decisions.
 

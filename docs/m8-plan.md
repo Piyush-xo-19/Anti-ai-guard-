@@ -1,0 +1,210 @@
+# M8 plan: participants with Linux
+
+Updated: 2027-01-01 (Asia/Calcutta)
+State: accepted 2027-01-01. Nothing here is built yet. It follows [M7](m7-plan.md).
+
+[Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
+
+## Outcome and boundary
+
+A participant with a Linux laptop takes part in the same event as everyone else: the same
+check before the start, the same alerts, the same page for the organizers.
+
+The organizers' program, the connection, the record and the rules stay as they are. The
+parts that look at the computer are missing. On Windows they are about one sixth of the
+code.
+
+Supported at first: Ubuntu 24.04 LTS or newer on an Intel or AMD processor. Other Linux
+systems may work, but nobody checks them.
+
+## Chunks
+
+| Chunk | Deliverable | Acceptance |
+| --- | --- | --- |
+| [M8.1](#m81-running-programs) Running programs | `scan` names the known AI tools that run on Linux, in every account | Harmless stand-ins under every known name are found: started through a link, in a second account and in a container. A test watches what the program opens of other programs. Their command line and environment are never among it |
+| [M8.2](#m82-live-events) Live events | `monitor` hears of every start. The chunk begins with a trial on GitHub's Ubuntu | An alert within five seconds. After a flood of starts, no known tool is missing. Without the rights for it, in a container or in WSL, it says that it cannot monitor |
+| [M8.3](#m83-the-participants-program) The participant's program | `join` works from start to end | The laptop sends the same messages as one with Windows, so that an event can have both. The end-to-end and privacy tests run on Linux too. Closing the window ends the program cleanly. The log belongs to the participant, not to the administrator |
+| [M8.4](#m84-installed-tools-and-exact-versions) Installed tools and exact versions | The list of installed tools, for information, and the fingerprints of exact versions for Linux | The folders of the person who typed `sudo` count, not those of the administrator. No fingerprint suspends anyone before the maintainer has decided so (V1-D09) |
+| [M8.5](#m85-package-guide-measurements) Package, guide, measurements | A `.tar.gz` with the program, the licenses and both guides, which get a part for Linux | It starts on a fresh Ubuntu 24.04. The [measurements](m6-plan.md#m63-measurements) pass with the same limits |
+| M8.6 A real laptop | A run on an Ubuntu laptop with real AI tools, in one event with a Windows laptop | The same as in the [runs on Windows](m6-plan.md#m64-what-is-left-to-run). Until then, Linux does not count as supported |
+
+M8.1 to M8.5 need no Linux laptop: on GitHub's computers a test
+[can be administrator](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+M8.6 needs one. Then version 0.2 can be published.
+
+## Decisions in this plan
+
+Accepted by the maintainer on 2027-01-01.
+
+| Question | Decision |
+| --- | --- |
+| Which Linux? (V1-D01) | Ubuntu 24.04 LTS or newer on Intel or AMD |
+| With administrator rights? (V1-D02) | Yes, with `sudo`, as on Windows. Without them, the program could not tell which files the programs of other accounts are |
+| Which source of live events? | The kernel's process messages. If the trial of M8.2 fails: [`fanotify`](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html), which reports every program file that is started |
+| New libraries? | None. `libc`, which the project has already, is enough |
+
+## How Linux differs
+
+| Question | Windows today | Linux |
+| --- | --- | --- |
+| Which programs run? | A list from Windows | The folder `/proc`, in which every running program has a folder |
+| Which one starts now? | Live events, only for administrators | [Messages from the kernel](https://github.com/torvalds/linux/blob/v6.6/drivers/connector/cn_proc.c). Older kernels send them only to administrators, 6.6 to everyone |
+| Did a message get lost? | Windows counts them | The kernel [reports a full queue](https://man7.org/linux/man-pages/man7/netlink.7.html). Then the program looks at everything again, as today |
+| What is a program called? | The name of its file | The name of its file, and [the name it was started with](https://man7.org/linux/man-pages/man5/proc_pid_comm.5.html), cut to 15 characters |
+| And in another account? | The name, and more as administrator | The name, and [the file only as administrator](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html) |
+
+- **Both names count.** Claude Code is a link called `claude` to a file in
+  [a folder with versions](https://code.claude.com/docs/en/setup). By its file alone, as on
+  Windows, the program could miss it.
+- **Names change.** A tool that runs in Node starts as `node` and can name itself later. The
+  kernel sends a message for that too.
+- **Ollama starts with the computer.** Its installer
+  [creates a service](https://github.com/ollama/ollama/blob/968b8f9f975b499a9dc03ead0d45443593c5eff0/scripts/install.sh)
+  with an account of its own. The guide has to say how to stop it before the check.
+- **Chat apps exist there too.** ChatGPT has
+  [an app for Linux](https://www.omgubuntu.co.uk/2026/08/chatgpt-desktop-app-linux-preview)
+  since August 2026. Every name needs a source, as on Windows.
+- **Containers and WSL.** The kernel sends its messages only to programs of the real system.
+  Elsewhere the program has to say that it cannot monitor, and never that all is well.
+- **Very short programs.** One that ends at once can be gone before its name is read.
+  [M8.2](#m82-live-events) says what happens then.
+
+## Design
+
+### What a system has to offer
+
+[How the program is built](structure.md) explains the parts. Everything that asks the
+system goes through these places. The first three are traits already, so Linux is one more
+implementation of each.
+
+| Place | What it gives | Windows | Linux, new |
+| --- | --- | --- | --- |
+| `Provider` in `processes/mod.rs` | The running programs, one after the other, and details of a known one | `processes/windows.rs` | `processes/linux.rs` |
+| `EventSource` in `runtime/source.rs` | Live events, lost ones, and a full look in between | `runtime/etw.rs`, `etw.c` | `runtime/proc_events.rs` |
+| `InventoryFs`, `RootReader` in `inventory/mod.rs` | Folders and files, without following links | `inventory/windows.rs` | `inventory/linux.rs` |
+| `artifact::inspect` | Whether a running program is an exact known version | `artifact.rs` | The same file |
+| `platform::current` | The system, its version, and whether the program is administrator | `platform.rs` | The same file |
+| `ProcessInstance` in `model.rs` | Boot ID, process number and start time, so that two programs are never mixed up | `boot.rs`, `processes/windows.rs` | `/proc/sys/kernel/random/boot_id`, `/proc/PID/stat` |
+
+```mermaid
+flowchart TD
+    subgraph shared["The same for every system"]
+        names["Known names and rules<br/>processes/mod.rs"]
+        monitor["When to look again<br/>runtime/session.rs"]
+        rest["watch, session, audit, sync, connection"]
+    end
+    subgraph windows["Windows"]
+        w1["processes/windows.rs"]
+        w2["runtime/etw.rs"]
+        w3["inventory/windows.rs"]
+    end
+    subgraph linux["Linux"]
+        l1["processes/linux.rs<br/>M8.1"]
+        l2["runtime/proc_events.rs<br/>M8.2"]
+        l3["inventory/linux.rs<br/>M8.4"]
+    end
+    w1 & l1 --> names
+    w2 & l2 --> monitor
+    w3 & l3 --> rest
+    names --> rest
+    monitor --> rest
+```
+
+### M8.1: running programs
+
+| Where | Change |
+| --- | --- |
+| `processes/mod.rs` | `KNOWN_TOOLS` gets the names for Linux beside those for Windows. Every build has both, because the two sides of an event compare the version of the rules. `Row` gets a second name. A known name with more than 15 characters is also compared in its short form |
+| `processes/linux.rs` | For each number in `/proc`: `comm` for the name it was started with, `exe` for its file, `stat` for its start |
+| `platform.rs` | The system from `/etc/os-release`, and whether the program is administrator |
+| [`privacy.md`](privacy.md), [Known program names](process-snapshots.md#known-program-names) | What is read on Linux, and a source for every name |
+
+- A process number can be used again. The start time in `stat` shows it: only if it is the
+  same before and after, the details belong to the program that was listed.
+- The start time counts from the last start of the computer, not from a time of day. That
+  would move when somebody sets the clock. The field `creation_filetime` of the report
+  stays empty on Linux.
+- `cmdline`, `environ`, `maps` and `mem` are never opened. A test runs the program under
+  `strace` and compares every file that it opens with a list.
+
+### M8.2: live events
+
+```mermaid
+flowchart TD
+    kernel["Kernel: a program started, renamed itself or ended"] --> source["runtime/proc_events.rs"]
+    source -->|"the queue was full"| lost["Loss: look at everything again"]
+    source -->|"started"| read["Read comm and exe"]
+    source -->|"renamed itself"| known{"A known name?"}
+    read --> known
+    known -->|"no"| drop["Dropped at once"]
+    known -->|"yes"| signal["Signal, as on Windows"]
+    source -->|"a known one ended"| ended["Ended"]
+```
+
+- **Start.** Open the socket, ask for the messages, and wait two seconds for the kernel's
+  answer. In a container the kernel
+  [does not answer](https://github.com/torvalds/linux/blob/v6.6/drivers/connector/cn_proc.c),
+  so no answer means `Unsupported`. WSL is refused by the name of its kernel, because it
+  cannot see the programs of Windows. Only then comes the first full look, so that nothing
+  can start in between unseen.
+- **Loss.** `ENOBUFS` means that messages are gone. `poll` then answers with
+  `QueueOverflow`, so that `runtime/session.rs` looks at everything again at once, as on
+  Windows. `transport_loss` keeps the loss for the report.
+- **Too short to read.** The message has no name in it. If the program is gone when its name
+  is read, that start is only counted, and the report says how many there were. It is no
+  gap, because ordinary commands do this all the time, and nobody can use an AI tool that
+  quickly.
+- **Which source.** `join` and `monitor` name `EtwSource` today. They get one name for "the
+  live source of this system".
+- **The trial.** A test on GitHub's Ubuntu starts 2,000 short programs and, between them, two
+  stand-ins for known tools. One stays for a second. It has to be found every time. The
+  other ends at once, and it starts 200 times. At least 95% of these names have to be read,
+  which is the [target for finding a tool](architecture-v1.md#18-quality-and-validation-gates).
+  With less, the source becomes `fanotify`: its message comes with the program's open file,
+  so the name is there even if the program is gone.
+
+### M8.3: the participant's program
+
+| Where | Change |
+| --- | --- |
+| `cancellation.rs` | Closing the terminal ends the program like Ctrl+C |
+| `audit.rs` | With `sudo`, the log goes to the person who typed it |
+| `main.rs` | Texts that name Windows. An alert is text and the terminal's bell. A message in front of other windows needs the desktop of another account, so it stays out at first |
+| `tests/end_to_end.rs`, `tests/privacy.rs` | Run on Linux too, as administrator |
+
+Not every Linux desktop opens a terminal after a
+[double-click](m7-plan.md#m74-start-with-a-double-click). One command takes its place, and
+the program then finds the join file and asks the same question:
+
+```text
+sudo env "PATH=$PATH" ./anti-ai-guard
+```
+
+### M8.4: installed tools and exact versions
+
+- **Folders.** The command above keeps the participant's own `PATH`. Without it, `sudo`
+  would show only the administrator's folders. `inventory/linux.rs` opens each folder on the
+  way without following links. A link with a known name counts as installed, and nothing
+  behind it is opened.
+- **Exact versions.** `/proc/PID/exe` opens the very file that runs, also if it was renamed
+  since. That is simpler than on Windows, where the program has to prove that a path is
+  that file.
+- **One catalog.** `catalog/windows-artifacts.json` becomes `catalog/artifacts.json`, and
+  each entry names its system. With two lists, the two sides of an event would have
+  different versions, and nobody with Linux could be verified.
+
+### M8.5: package, guide, measurements
+
+`scripts/package.sh` does for Linux what `scripts/package.ps1` does for Windows: build, stop
+if a library is needed that Ubuntu does not have, add the licenses and guides, and start the
+program from an unpacked copy. It runs on the oldest supported Ubuntu, because a program
+that is built on a newer one may not start there. The release of
+[M7.6](m7-plan.md#m76-ready-to-publish) then has both packages.
+
+## Left out
+
+- Everything that the [guide for organizers](guide-organizer.md#what-it-does-not-see) lists
+  as not visible stays so on Linux: AI websites, renamed programs, virtual machines.
+- Mac. Live monitoring there needs
+  [a permission that Apple grants](https://developer.apple.com/forums/thread/129007) to a
+  developer. Without it, a program can only look at short intervals.

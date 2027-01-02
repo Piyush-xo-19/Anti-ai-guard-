@@ -13,11 +13,13 @@ The [M4 case index](m4.md) covers the session state, the audit log, the alerts, 
 sync contract, the connection to the monitor, and the detection of chat apps and local AI.
 The [M5 case index](m5.md) covers the organizers' side, the connection, the screen, the participant loop and the live events.
 The [M6 case index](m6.md) covers the privacy checks, the package, the measurements, every Windows account and the libraries.
+The [M7 case index](m7.md) covers the seats.
 
 ## Latest runs
 
 | Date | Run | Outcome |
 | --- | --- | --- |
+| 2027-01-01 | [M7.1 seats](runs/2027-01-01-m7-1-seats.md) | One command enrolls a room and the page shows the seats, PASS locally and in CI, also with 40 made-up laptops on one computer. No second computer and no real room |
 | 2026-12-27 | [M6.7 audit fixes](runs/2026-12-27-m6-7-audit-fixes.md) | 5,000 programs in ten made-up minutes are no loss, and messages without news write nothing, PASS locally and in CI. The real `monitor` command ends with a complete report as administrator in CI. No long event with real programs was run |
 | 2026-12-26 | [M6.6 libraries](runs/2026-12-26-m6-6-libraries.md) | The audit fails with the old serde_json and passes with the new one, PASS in CI. The weekly run starts once it is on main |
 | 2026-12-26 | [M6.5 every Windows account](runs/2026-12-26-m6-5-every-account.md) | A known name in another Windows session is found, live and by a scan, PASS as administrator on Windows Server in CI. No second person signed in, and no Windows 11 as administrator |

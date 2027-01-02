@@ -36,6 +36,7 @@ Usage: anti-ai-guard [OPTION]
        anti-ai-guard scan --consent [--bin-root PATH] [--npm-prefix PATH] [--include-path] [--processes] [--json]
        anti-ai-guard monitor --consent --processes --duration-secs N [--rescan-secs N] [--retries N] [--json]
        anti-ai-guard organizer --database PATH [--new] [--port N] [--listen IP:PORT]
+       anti-ai-guard enroll --database PATH [--new] --address IP:PORT --seats N-M --out FOLDER
        anti-ai-guard enroll --database PATH [--new] --address IP:PORT --out FILE
        anti-ai-guard join --consent --file FILE --log PATH [--duration-secs N] [--bin-root PATH] [--npm-prefix PATH] [--include-path]
 
@@ -57,7 +58,9 @@ takes over.
 Organizer shows one event's participants on a page that only this computer can open.
 --new starts the event's database; without it the database must exist.
 --listen also takes the laptops' encrypted messages on this computer's network address.
-Enroll adds one participant and writes the join file for their laptop.
+Enroll adds a participant for each seat, such as --seats 1-40 or --seats 7, and writes the
+join files seat-001.json, seat-002.json and so on for their laptops. The organizers' page
+then shows the seat. Without --seats it adds one participant and writes one file.
 Join checks this laptop, watches its programs live and reports to the organizer until
 the time is over (8 hours, at most 24) or Ctrl+C. It needs administrator rights, and the
 same --log file continues a session that stopped. Its --include-path skips PATH entries
@@ -89,6 +92,9 @@ pub struct EnrollOptions {
     pub new: bool,
     /// Where the laptop will find the organizer.
     pub address: std::net::SocketAddr,
+    /// One participant for each seat. None adds one without a seat.
+    pub seats: Option<std::ops::RangeInclusive<u16>>,
+    /// The folder for the join files of the seats, or the one file.
     pub out: std::path::PathBuf,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -351,11 +357,23 @@ fn address(value: Option<OsString>) -> Result<std::net::SocketAddr, ArgumentErro
         .ok_or(ArgumentError::Unsupported)
 }
 
+/// One seat (`7`) or several (`1-40`). Only numbers, so that no name gets into the event.
+fn seats(value: Option<OsString>) -> Result<std::ops::RangeInclusive<u16>, ArgumentError> {
+    let value = value.and_then(|value| value.into_string().ok());
+    let value = value.ok_or(ArgumentError::Unsupported)?;
+    let (first, last) = value.split_once('-').unwrap_or((&value, &value));
+    match (first.parse(), last.parse()) {
+        (Ok(first), Ok(last)) if 1 <= first && first <= last && last <= 999 => Ok(first..=last),
+        _ => Err(ArgumentError::Unsupported),
+    }
+}
+
 fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         return Ok(Command::Help);
     }
-    let (mut database, mut new, mut to, mut out) = (None, false, None, None);
+    let (mut database, mut new, mut to) = (None, false, None);
+    let (mut places, mut out) = (None, None);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--database" && database.is_none() {
@@ -364,6 +382,8 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
             new = true;
         } else if arg == "--address" && to.is_none() {
             to = Some(address(args.next())?);
+        } else if arg == "--seats" && places.is_none() {
+            places = Some(seats(args.next())?);
         } else if arg == "--out" && out.is_none() {
             out = Some(path(args.next())?);
         } else {
@@ -377,6 +397,7 @@ fn parse_enroll(args: Vec<OsString>) -> Result<Command, ArgumentError> {
         address: to
             .filter(|address| !address.ip().is_unspecified())
             .ok_or(ArgumentError::Unsupported)?,
+        seats: places,
         out: out.ok_or(ArgumentError::Unsupported)?,
     }))
 }

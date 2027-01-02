@@ -33,18 +33,19 @@ commands.
 | --- | --- |
 | The session log on the laptop, at `--log` | The random ID of the session, and for each change: the time, the status, the cause, the AI tool and the rule that found it, that program's process number and start time, the number for the last start of Windows, and after a passed check the installed AI tools |
 | The messages to the organizers, encrypted | The random ID of the session, the version of the tool list, and for each change: the time, the status, the cause, the AI tool, the rule and the installed AI tools of a passed check |
-| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, and the secrets that let the laptops connect |
-| The join file | The random ID, a secret, the organizer's address and the event's certificate |
+| The event's database on the organizer's computer | The messages, when they arrived, for how long a verified laptop was silent in all, the organizers' decisions, the numbers of the seats, and the secrets that let the laptops connect |
+| The join file | The random ID, a secret, the organizer's address and the event's certificate. The number of the seat is only in its name, and the laptop does not send it |
 
 None of these holds a name of a person or computer, a file path, a command line, or the
-Windows account in which a tool ran. The organizers need their own list of who got which
-join file, and that list is not part of the program. While a laptop is connected, the
+Windows account in which a tool ran. The organizers need their own list of who sits at
+which seat, and that list is not part of the program. While a laptop is connected, the
 organizer's computer sees its network address. The program uses it only to limit the
 connections of one address, and does not save it.
 
 The program deletes nothing. The log and the database stay until someone deletes the
-files. How long the organizers may keep them has
-[no rule yet](decisions.md#open-architecture-decisions).
+files. The rule for the organizers: they delete the database
+[30 days after the event](decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01),
+unless they told the participants otherwise.
 
 ## How this is checked
 
