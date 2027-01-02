@@ -1,6 +1,6 @@
 # M8 plan: participants with Linux
 
-Updated: 2027-01-01 (Asia/Calcutta)
+Updated: 2027-01-02 (Asia/Calcutta)
 State: accepted 2027-01-01. Nothing here is built yet. It follows [M7](m7-plan.md).
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M7 plan](m7-plan.md) | [Privacy](privacy.md) | [Known program names](process-snapshots.md#known-program-names)
@@ -30,7 +30,8 @@ systems may work, but nobody checks them.
 
 M8.1 to M8.5 need no Linux laptop: on GitHub's computers a test
 [can be administrator](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-M8.6 needs one. Then version 0.2 can be published.
+M8.6 needs one. After it and the [runs on Windows](m6-plan.md#m64-what-is-left-to-run), the
+first version, 0.1, can be published for both systems.
 
 ## Decisions in this plan
 

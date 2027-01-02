@@ -122,12 +122,13 @@ minutes and start harmless programs under the names of AI tools. One of them run
 temporary scheduled task, which the test deletes. Windows starts it only on mains power. At
 the end of the full run, a message about "ollama" comes in front: press OK.
 
-After these runs, the exact tested setups and the known limits are published.
+After these runs and the one on a [Linux laptop](m8-plan.md#chunks), the first version is
+published, with the exact tested setups and the known limits.
 
 ## Still open
 
-- **Linux.** No Linux collector exists. The first version is for Windows only, and the
-  [M8 plan](m8-plan.md) follows.
+- **Linux.** No Linux collector exists. The [M8 plan](m8-plan.md) adds it, and the first
+  version waits for it.
 - **Signing.** The program is not signed. Windows can warn when a downloaded copy is
   started. With Smart App Control, Windows
   [blocks](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol)

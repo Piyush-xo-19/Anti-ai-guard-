@@ -425,3 +425,11 @@ are detected [by program name](#chat-apps-and-local-ai-by-program-name-2026-12-2
   program's window as before.
 - **Why this order.** M7 changes what organizers and participants do on the day. If it came
   after the runs on real computers, they would have to be repeated.
+
+## One first version, for Windows and Linux (2027-01-02)
+
+- **Decision** by the maintainer: nothing is published before [M7](m7-plan.md),
+  [M8](m8-plan.md) and the [runs on real computers](m6-plan.md#m64-what-is-left-to-run) are
+  done. The first version, 0.1, is then for both systems.
+- This replaces the two versions in the decision of 2027-01-01. Its order of work stays: M7,
+  then M8. The runs come last, because a change of the program would mean to run them again.

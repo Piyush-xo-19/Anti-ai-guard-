@@ -1,6 +1,6 @@
 # M7 plan: an easier event day
 
-Updated: 2027-01-01 (Asia/Calcutta)
+Updated: 2027-01-02 (Asia/Calcutta)
 State: accepted 2027-01-01. M7.1 and M7.2 are implemented. The other chunks are not built yet.
 
 [Status](../PROJECT_STATUS.md) | [How the program is built](structure.md) | [M6 plan](m6-plan.md) | [M8 plan: Linux](m8-plan.md) | [Guide for organizers](guide-organizer.md)
@@ -8,7 +8,7 @@ State: accepted 2027-01-01. M7.1 and M7.2 are implemented. The other chunks are 
 ## Outcome and boundary
 
 The organizers enroll a whole room at once and know at which seat an alert is. A
-participant starts with a double-click. Then the first version can be published.
+participant starts with a double-click.
 
 M7 adds no new way of detecting anything, and the program still decides nothing.
 
@@ -26,7 +26,8 @@ program changed after them, they would have to be run again.
 | [M7.5](#m75-after-the-event) After the event | The record is a database. Only the program can show it | `summary` writes one page with every alert and decision by seat | It holds what the organizers' page showed, and nothing else |
 | [M7.6](#m76-ready-to-publish) Ready to publish | A zip exists only as part of a test run on GitHub | A step on GitHub prepares the release of a version as a draft | Nothing is public before the maintainer publishes the draft |
 
-After M7.6 come the runs on real computers, and then version 0.1.
+After M7.6 comes [M8](m8-plan.md), and then the runs on real computers. The first version,
+0.1, is for Windows and Ubuntu.
 
 ## Decisions in this plan
 
