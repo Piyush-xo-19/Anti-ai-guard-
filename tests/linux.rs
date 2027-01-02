@@ -155,21 +155,30 @@ fn a_tool_runs_until_its_last_thread_ends() {
     let Some(folder) = Folder::new(&[]) else {
         return;
     };
-    let tool = "import ctypes, threading, time\n\
-        threading.Thread(target=time.sleep, args=[60]).start()\n\
-        open('/proc/self/comm', 'w').write('codex')\n\
-        ctypes.CDLL(None).pthread_exit(None)";
-    let mut tool = Command::new("python3").args(["-c", tool]).spawn().unwrap();
-    let stat = format!("/proc/{}/stat", tool.id());
-    assert!((0..500).any(|_| {
-        std::thread::sleep(Duration::from_millis(10));
-        fs::read_to_string(&stat).unwrap().contains("(codex) Z ")
-    }));
-    let report = folder.report("sudo", "processes");
-    tool.kill().unwrap();
-    tool.wait().unwrap();
-    assert_eq!(tools(&report), ["codex-cli"].into(), "{report}");
-    assert_eq!(report["findings"][0]["action"], "RequestReview", "{report}");
+    let python = Path::new("/usr/bin/python3");
+    let copy = folder.path.join("codex");
+    fs::copy(python, &copy).unwrap();
+    // Known by the name that it gives itself, and by its file alone.
+    for (file, name) in [(python, "codex"), (copy.as_path(), "other")] {
+        let tool = format!(
+            "import ctypes, threading, time\n\
+            threading.Thread(target=time.sleep, args=[60]).start()\n\
+            open('/proc/self/comm', 'w').write('{name}')\n\
+            ctypes.CDLL(None).pthread_exit(None)"
+        );
+        let mut tool = Command::new(file).args(["-c", &tool]).spawn().unwrap();
+        let stat = format!("/proc/{}/stat", tool.id());
+        assert!((0..500).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            let stat = fs::read_to_string(&stat).unwrap();
+            stat.contains(&format!("({name}) Z "))
+        }));
+        let report = folder.report("sudo", "processes");
+        tool.kill().unwrap();
+        tool.wait().unwrap();
+        assert_eq!(tools(&report), ["codex-cli"].into(), "{report}");
+        assert_eq!(report["findings"][0]["action"], "RequestReview", "{report}");
+    }
 }
 
 #[test]

@@ -131,6 +131,8 @@ impl Reader {
             libc::PROC_EVENT_COMM => {
                 let name = String::from_utf8_lossy(&message.name);
                 if let Some((tool, _)) = known_tool(name.trim_end_matches('\0').as_ref()) {
+                    // Now it is known, even if nobody could read its first names.
+                    self.unread.remove(&pid);
                     self.started(pid, tool, false);
                 }
             }
@@ -447,22 +449,27 @@ mod tests {
 
     #[test]
     fn a_program_that_nobody_could_read_was_too_short_or_is_a_loss() {
-        use libc::{PROC_EVENT_EXEC as START, PROC_EVENT_EXIT as END};
-        for (last, lived, too_short, loss) in [
-            (END, SECOND - 1, 1, None),
-            (END, SECOND, 0, Some(&Loss::SourceReported)),
+        use libc::{PROC_EVENT_COMM, PROC_EVENT_EXEC as START, PROC_EVENT_EXIT as END};
+        for (name, last, lived, too_short, loss) in [
+            ("", END, SECOND - 1, 1, None),
+            ("", END, SECOND, 0, Some(&Loss::SourceReported)),
             // Another program takes its place, and is not read either.
-            (START, SECOND - 1, 1, None),
-            (START, SECOND, 0, Some(&Loss::SourceReported)),
+            ("", START, SECOND - 1, 1, None),
+            ("", START, SECOND, 0, Some(&Loss::SourceReported)),
+            // It gave itself a new name. Only a known one says what it was.
+            ("editor", END, SECOND, 0, Some(&Loss::SourceReported)),
+            ("ollama", END, SECOND - 1, 0, None),
+            ("ollama", END, SECOND, 0, None),
         ] {
             let (mut reader, _events) = reader();
             tell(&mut reader, START, NOBODY, NOBODY, 50, "");
+            tell(&mut reader, PROC_EVENT_COMM, NOBODY, NOBODY, 55, name);
             // The end of one of its threads is not its own end.
             tell(&mut reader, END, 1, NOBODY, 60, "");
             assert_eq!(reader.too_short.load(Ordering::Relaxed), 0);
             tell(&mut reader, last, NOBODY, NOBODY, 50 + lived, "");
             assert_eq!(reader.too_short.load(Ordering::Relaxed), too_short);
-            assert_eq!(reader.loss.get(), loss);
+            assert_eq!(reader.loss.get(), loss, "{name}");
             assert_eq!(reader.unread.len(), usize::from(last == START));
         }
     }
@@ -489,11 +496,11 @@ mod tests {
         for (lived, too_short, loss) in [(0, 1, None), (SECOND, 0, Some(&Loss::SourceReported))] {
             let (reader, events) = reader();
             let (counted, lost) = (reader.too_short.clone(), reader.loss.clone());
-            let nobody = (NOBODY, NOBODY);
+            let [nobody, other] = [NOBODY, NOBODY - 1].map(|number| (number, number));
             let started = now() - lived;
             for bytes in [
                 message((0, 1), libc::PROC_EVENT_EXEC, nobody, started, ""),
-                message((0, 2), libc::PROC_EVENT_COMM, nobody, started, "ollama"),
+                message((0, 2), libc::PROC_EVENT_COMM, other, started, "ollama"),
             ] {
                 kernel.send(&bytes).unwrap();
             }
