@@ -14,11 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  # The zip of the release is the one that these checks made and tested.
+  # The packages of the release are those that these checks made and tested.
   checks:
     uses: ./.github/workflows/rust.yml
   draft:
-    name: Draft with the tested package
+    name: Draft with the tested packages
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -34,7 +34,9 @@ jobs:
           skip-decompress: true
       - name: Write down the fingerprints
         working-directory: package
-        run: sha256sum -- *.zip | tee SHA256SUMS.txt
+        # This shell also stops if one of the packages is missing.
+        shell: bash
+        run: sha256sum -- *.zip *.tar.gz | tee SHA256SUMS.txt
       - name: Make the draft
         if: github.ref_type == 'tag'
         working-directory: package
@@ -42,7 +44,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          # The zip is named after the version that the program itself says.
+          # The packages are named after the version that the program itself says.
           test -f "anti-ai-guard-${TAG#v}-windows.zip"
+          test -f "anti-ai-guard-${TAG#v}-linux.tar.gz"
           gh release create "$TAG" --draft --verify-tag --title "Anti-AI Guard ${TAG#v}" \
             --notes-file ../docs/release-notes.md -- *

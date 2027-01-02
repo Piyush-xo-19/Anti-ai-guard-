@@ -13,6 +13,7 @@ No competition has used it yet. Try all of this with two computers before the da
 - AI tools that are not on its list:
   <https://github.com/Piyush-xo-19/Anti-ai-guard-/blob/main/docs/process-snapshots.md>
 - A tool under another name, and a participant who hides one with administrator rights.
+- On Ubuntu, a tool that ends within a second.
 - Phones, other computers, virtual machines and WSL.
 
 So you still need people in the room.
@@ -26,6 +27,8 @@ So you still need people in the room.
 - The folder with `anti-ai-guard.exe`, from the zip of a test run of the `main` branch on
   GitHub. Other builds hold changes that nobody has approved yet, and participants run the
   program as administrator.
+- For participants with Ubuntu 24.04 or newer, the `.tar.gz` of the same run. No real laptop
+  has used it yet, so try one before you rely on it.
 
 ## Before the day
 
@@ -41,8 +44,10 @@ So you still need people in the room.
 
    The folder `seats` then holds `seat-001.json` to `seat-045.json`.
 4. For another room, type the command again, with its numbers and without `--new`.
-5. Give each participant the program, the guide for participants, and only the join file of
-   their own seat. Never pass on `event.db`: it holds everyone's secrets.
+5. Give each participant the package for their system, and only the join file of their own
+   seat. The guide for participants is in both packages. Pass on the one for Ubuntu as it is:
+   unpacked on Windows, its program may not start any more. Never pass on `event.db`: it
+   holds everyone's secrets.
 6. Ask them to try the program at home, as their guide says. It is not signed, and on some
    laptops Windows blocks such programs. Plan another way to check those laptops.
 7. Tell them how long you will keep the data.
@@ -86,11 +91,12 @@ So you still need people in the room.
 - "Action required" or "Suspended": go and look. The top line of the table says why:
   - "Prohibited execution": the program is exactly one of the versions of Codex, Claude Code
     or OpenCode that this product knows byte for byte. A verified session becomes
-    "Suspended" by itself. Still go and look.
+    "Suspended" by itself. Still go and look. On Ubuntu, such a version is only an "Ambiguous
+    execution".
   - "Ambiguous execution": a program with the name of an AI tool ran. A name alone proves
     nothing. For both, "(10 processes)" is usually one app that was
-    started once. If you do not see the tool, it may run in another Windows account that is
-    signed in on the laptop, or without a window.
+    started once. If you do not see the tool, it may run in another account that is signed in
+    on the laptop, or without a window.
   - "Monitoring unavailable": the program could not watch. Often it was not started as
     administrator.
 - "Not verified" with "Participant stopped": they stopped the program.

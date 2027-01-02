@@ -11,8 +11,7 @@
 mod program;
 mod support;
 
-use anti_ai_guard::platform::with_sudo;
-use program::{Event, Running, JOIN_FILE, PROGRAM};
+use program::{done_with_sudo, Event, Running, JOIN_FILE, PROGRAM};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
@@ -119,22 +118,6 @@ fn message_in_front() -> bool {
         let window = FindWindowW(std::ptr::null(), title.as_ptr());
         !window.is_null() && GetWindowLongW(window, STYLE) & IN_FRONT != 0
     }
-}
-
-/// CI's Windows gives every test administrator rights. On CI's Linux, this starts a test once
-/// more with `sudo`, and says that it did.
-fn done_with_sudo(test: &str) -> bool {
-    if cfg!(windows) || std::env::var_os("CI").is_none() || with_sudo() {
-        return false;
-    }
-    let mut again = Command::new("sudo");
-    let again = again
-        .args(["env", "CI=1"])
-        .arg(std::env::current_exe().unwrap());
-    let output = again.args(["--exact", test]).output().unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(said.contains("1 passed"), "{said}");
-    true
 }
 
 #[test]

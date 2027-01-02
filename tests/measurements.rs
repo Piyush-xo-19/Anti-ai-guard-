@@ -3,7 +3,7 @@
 //! The AI programs are stand-ins: harmless copies of this file under the names that the
 //! program knows. They show that a known name is noticed, and how fast. They do not show
 //! that a real tool has that name.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 #[path = "support/program.rs"]
 mod program;
 mod support;
@@ -14,7 +14,7 @@ use anti_ai_guard::organizer::Organizer;
 use anti_ai_guard::screen::{respond, summary};
 use anti_ai_guard::session::Signal;
 use anti_ai_guard::sync::{message, receive};
-use program::{Event, Running, PROGRAM};
+use program::{done_with_sudo, Event, Running, PROGRAM};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -23,7 +23,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Every name in docs/process-snapshots.md#known-program-names, by tool.
+/// Every name in docs/process-snapshots.md#known-program-names for this system, by tool.
+#[cfg(windows)]
 const AI: [(&str, &[&str]); 12] = [
     (
         "codex-cli",
@@ -56,8 +57,40 @@ const AI: [(&str, &[&str]); 12] = [
         ],
     ),
 ];
-/// 60 starts, twelve in each: enough that one miss in twenty would rarely stay unseen.
-const ROUNDS: usize = 5;
+#[cfg(target_os = "linux")]
+const AI: [(&str, &[&str]); 10] = [
+    (
+        "codex-cli",
+        &[
+            "codex",
+            "codex-x86_64-unknown-linux-musl",
+            "codex-aarch64-unknown-linux-musl",
+        ],
+    ),
+    ("claude-code", &["claude", "claude-desktop"]),
+    (
+        "opencode-unknown-generation",
+        &["opencode", ".opencode", "opencode2-node", ".opencode-node"],
+    ),
+    ("chatgpt", &["ChatGPT"]),
+    ("copilot", &["copilot"]),
+    ("ollama", &["ollama"]),
+    ("lm-studio", &["lm-studio", "llmster"]),
+    ("llama-cpp", &["llama-server", "llama-cli", "llama"]),
+    ("jan", &["Jan-Desktop", "jan", "jan-cli"]),
+    (
+        "koboldcpp",
+        &[
+            "koboldcpp.sh",
+            "koboldcpp-linux-x64",
+            "koboldcpp-linux-x64-nocuda",
+            "koboldcpp-linux-x64-oldpc",
+            "koboldcpp-linux-x64-rocm",
+        ],
+    ),
+];
+/// 60 starts: enough that one miss in twenty would rarely stay unseen.
+const ROUNDS: usize = 60 / AI.len();
 /// What people start while they program. One line names AI tools without starting one.
 const ORDINARY: [&str; 27] = [
     "git --version",
@@ -129,6 +162,11 @@ impl Drop for StandIn {
 /// Starts ordinary programs, eight at a time, until enough ran. Returns how many did. A
 /// computer needs only some of them.
 fn ordinary_work() -> usize {
+    let [shell, option] = if cfg!(windows) {
+        ["cmd", "/c"]
+    } else {
+        ["sh", "-c"]
+    };
     let (next, ran) = (AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|scope| {
         for _ in 0..8 {
@@ -138,8 +176,8 @@ fn ordinary_work() -> usize {
                 if enough || line >= 50 * ORDINARY.len() {
                     return;
                 }
-                let mut command = Command::new("cmd");
-                command.args(["/c", ORDINARY[line % ORDINARY.len()]]);
+                let mut command = Command::new(shell);
+                command.args([option, ORDINARY[line % ORDINARY.len()]]);
                 command.stdin(Stdio::null());
                 if command.output().unwrap().status.success() {
                     ran.fetch_add(1, Ordering::Relaxed);
@@ -151,6 +189,7 @@ fn ordinary_work() -> usize {
 }
 
 /// Milliseconds of processor time so far, and the most memory in KB.
+#[cfg(windows)]
 fn cost(program: &Running) -> [u64; 2] {
     let script = format!(
         "$p = Get-Process -Id {}; [long]$p.TotalProcessorTime.TotalMilliseconds; \
@@ -166,6 +205,22 @@ fn cost(program: &Running) -> [u64; 2] {
     [numbers.next().unwrap(), numbers.next().unwrap()]
 }
 
+/// The same from `/proc`: https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html
+#[cfg(target_os = "linux")]
+fn cost(program: &Running) -> [u64; 2] {
+    let id = program.child.id();
+    let [stat, status] = ["stat", "status"]
+        .map(|name| std::fs::read_to_string(format!("/proc/{id}/{name}")).unwrap());
+    // Behind the name in brackets comes the third field. The 14th and 15th are the time in
+    // the program and in the kernel, in hundredths of a second.
+    let (_, fields) = stat.rsplit_once(") ").unwrap();
+    let times = fields.split(' ').skip(11).take(2);
+    let hundredths: u64 = times.map(|time| time.parse::<u64>().unwrap()).sum();
+    let most = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+    let most = most.unwrap().trim().trim_end_matches(" kB");
+    [10 * hundredths, most.parse().unwrap()]
+}
+
 #[test]
 fn the_participant_program_is_quick_exact_and_small() {
     // Live process events need administrator rights and a grant needs a computer without
@@ -174,6 +229,9 @@ fn the_participant_program_is_quick_exact_and_small() {
         return;
     }
     let _alone = ONE_AT_A_TIME.lock();
+    if done_with_sudo("the_participant_program_is_quick_exact_and_small") {
+        return;
+    }
     let event = Event::new();
     let sizes =
         || ["laptop.db", "event.db"].map(|name| std::fs::metadata(event.file(name)).unwrap().len());

@@ -1,6 +1,7 @@
 //! The real program on one computer: an event with its organizer and one participant.
 
 use super::support::{free, new_log, Folder};
+use anti_ai_guard::platform::with_sudo;
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -19,6 +20,24 @@ pub const JOIN_FILE: &str = "seats/seat-012.json";
 #[link(name = "kernel32")]
 extern "system" {
     fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
+}
+
+/// CI's Windows gives every test administrator rights. On CI's Linux, this starts a test once
+/// more with `sudo`, and says that it did.
+pub fn done_with_sudo(test: &str) -> bool {
+    if cfg!(windows) || std::env::var_os("CI").is_none() || with_sudo() {
+        return false;
+    }
+    let mut again = Command::new("sudo");
+    let again = again
+        .args(["env", "CI=1"])
+        .arg(std::env::current_exe().unwrap());
+    let output = again.args(["--exact", test, "--show-output"]).output();
+    let output = output.unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    println!("{said}");
+    assert!(said.contains("1 passed"), "{test} failed with sudo");
+    true
 }
 
 /// A started program and the lines that it prints. Stopped when the test ends.

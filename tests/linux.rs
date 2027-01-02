@@ -448,7 +448,8 @@ fn one_command_in_a_terminal_asks_and_then_monitors_until_the_terminal_closes() 
     // Without the rights, it says how to start it.
     let error = said("./anti-ai-guard");
     let command = error.split("Start it so: ").nth(1).expect(&error).trim();
-    assert!(command.starts_with("sudo "), "{error}");
+    let guide = include_str!("../docs/guide-participant.md");
+    assert!(guide.lines().any(|line| line.trim() == command), "{error}");
     // Without a yes, it does nothing. Without one file from the organizers, it does not ask.
     let no = said(&format!("echo no | {command}"));
     assert!(
