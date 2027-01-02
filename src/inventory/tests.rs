@@ -2,6 +2,13 @@ use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Two of the commands that are looked for.
+const COMMANDS: [&str; 2] = if cfg!(windows) {
+    ["codex.exe", "opencode.exe"]
+} else {
+    ["codex", "opencode"]
+};
+
 fn root() -> InventoryRoot {
     InventoryRoot {
         path: if cfg!(windows) {
@@ -9,7 +16,7 @@ fn root() -> InventoryRoot {
         } else {
             PathBuf::from("/fixture-root")
         },
-        kind: RootKind::WindowsNpmPrefix,
+        kind: RootKind::NpmPrefix,
     }
 }
 fn request(limits: Limits) -> InventoryRequest {
@@ -57,7 +64,7 @@ impl RootReader for FakeRoot {
             }
             *bytes_read += bytes.len();
             Ok(Probe::Manifest(bytes))
-        } else if selector.relative == "codex.exe" || selector.relative == "opencode.exe" {
+        } else if COMMANDS.contains(&selector.relative) {
             Ok(Probe::Indicator)
         } else {
             Ok(Probe::Absent)
@@ -129,7 +136,7 @@ fn percent_signs_in_separate_path_components_are_literal() {
 #[cfg(windows)]
 #[test]
 fn explicit_cli_roots_reject_unexpanded_expressions_before_path_processing() {
-    for kind in [RootKind::BinDirectory, RootKind::WindowsNpmPrefix] {
+    for kind in [RootKind::BinDirectory, RootKind::NpmPrefix] {
         for path in [r"C:\%UNEXPANDED%\bin", r"C:\dir%NAME%tail", r"C:\%%NAME%"] {
             let options = crate::InventoryOptions {
                 roots: vec![InventoryRoot {
@@ -199,7 +206,7 @@ fn exact_package_selectors_keep_both_opencode_generations_separate() {
     assert!(ids.contains(&"opencode-v2"));
     assert!(ids.contains(&"opencode-unknown-generation"));
     assert_eq!(result.coverage[0].state, CoverageState::Inspected);
-    assert_eq!(result.probes, 15);
+    assert_eq!(result.probes, BIN_SELECTORS.len() + PACKAGE_SELECTORS.len());
 }
 
 #[test]
@@ -209,7 +216,7 @@ fn bin_scope_does_not_read_package_manifests() {
     let request = InventoryRequest::new(true, vec![directory], Limits::default()).unwrap();
     let mut fs = fake();
     let result = collect_with(&request, &AtomicBool::new(false), &mut fs);
-    assert_eq!(result.probes, 11);
+    assert_eq!(result.probes, BIN_SELECTORS.len());
     assert_eq!(result.bytes_read, 0);
     assert!(fs
         .calls
@@ -291,7 +298,7 @@ fn cancellation_during_the_last_failed_root_open_is_preserved() {
 fn invalid_scope_ids_cannot_link_to_the_first_root() {
     let request = request(Limits::default());
     let mut result = collect_with(&request, &AtomicBool::new(false), &mut fake());
-    let path = root().path.join("codex.exe");
+    let path = root().path.join(COMMANDS[0]);
     assert_eq!(request.finding_at_path(&result, &path), Some(0));
     result.findings[0].observation.scope = ScopeId(0);
     assert_eq!(request.finding_at_path(&result, &path), None);
@@ -466,7 +473,7 @@ fn partial_read_errors_still_consume_the_total_byte_budget() {
         &mut ReadFailure,
     );
     assert_eq!(result.bytes_read, 8);
-    assert_eq!(result.probes, 13);
+    assert_eq!(result.probes, BIN_SELECTORS.len() + 2);
     assert!(result.coverage[0]
         .gaps
         .contains(&GapReason::CollectorFailed));
@@ -535,7 +542,7 @@ fn empty_path_segments_never_add_current_directory_to_inventory_roots() {
         } else {
             "/fixture".into()
         },
-        kind: RootKind::WindowsNpmPrefix,
+        kind: PATH_KIND,
     };
     let path = format!(
         "{separator}{}{separator}{separator}{}{separator}",

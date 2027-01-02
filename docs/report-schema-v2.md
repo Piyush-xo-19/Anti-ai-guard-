@@ -100,7 +100,7 @@ empty or truncated findings array.
   Intentional edits require a compatibility review, not automatic regeneration to
   make a failed test pass. The fake-secret test also protects output minimization.
 
-Linux CI validates shared code and this contract, not Linux collector support.
+Linux CI validates shared code, this contract and the [process scan](process-snapshots.md#on-linux).
 Windows desktop support still requires the separate acceptance matrix.
 
 ## Migration from v1
@@ -152,3 +152,18 @@ The table above no longer lists the evidence classes `InventoryIndicator` and
 `NotACodingAssistant`, and the concern reason `CollectorOutsideMilestone`. No collector could
 cause them, so reports stay as they were, and so do the schema version and the policy
 version. These names must not come back with another meaning.
+
+## Linux (2027-01-02)
+
+The [process scan](process-snapshots.md#on-linux) works on Linux. In its reports, `os` is
+`Linux`, and `build` is the version of Ubuntu, such as `24.04`, or null for every other
+Linux. `creation_filetime` is null, because Linux counts the start of a program from the
+start of the computer and not as a time of day. It is not missing, so no gap says so.
+The [list of installed tools](installation-inventory.md#on-linux) and the
+[exact versions](artifact-identity.md#on-linux) work there too. One list of versions serves
+both systems: `artifact_catalog_version` is `artifact-pins-2027-01-02-v4`.
+
+Reports now carry `process-basename-indicators-v4` and `name-and-package-indicators-v4`, on
+Windows too, because one list has the names for both systems. The schema version stays 2,
+because no field, action or eligibility value changed. The synthetic examples differ only in
+these two texts.

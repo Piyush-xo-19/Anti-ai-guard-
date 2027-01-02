@@ -98,6 +98,8 @@ impl AuditedSession {
         setup.execute_batch(SCHEMA)?;
         setup.execute("INSERT INTO session VALUES (?1, 0)", [id])?;
         setup.commit()?;
+        #[cfg(unix)]
+        give_to_participant(path);
         Ok(Self {
             db,
             id: id.into(),
@@ -246,6 +248,14 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, AuditError> {
         return Err(AuditError::Corrupt);
     }
     Ok(db)
+}
+
+/// With `sudo`, the log would belong to the administrator instead of the person whose record
+/// it is. SQLite gives its own files beside it to the same account.
+#[cfg(unix)]
+fn give_to_participant(path: &Path) {
+    let number = |name| std::env::var(name).ok()?.parse().ok();
+    let _ = std::os::unix::fs::lchown(path, number("SUDO_UID"), number("SUDO_GID"));
 }
 
 /// Rebuilds the session by applying every saved change in order. If the result does

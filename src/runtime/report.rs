@@ -21,6 +21,8 @@ pub struct PublicRuntimeReport {
     pub generations: u32,
     pub rescans: u32,
     pub received_events: String,
+    /// Programs that ended within a second, before their names could be read.
+    pub too_short_to_read: String,
     pub elapsed_ms: String,
     pub complete: bool,
     latest_snapshot: Option<serde_json::Value>,
@@ -53,10 +55,14 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
     };
     PublicRuntimeReport {
         report_kind: "runtime-diagnostic",
-        schema_version: 2,
-        source: "event-tracing",
+        schema_version: 3,
+        source: if cfg!(target_os = "linux") {
+            "process-connector"
+        } else {
+            "event-tracing"
+        },
         eligibility: "NotIssued",
-        scope: "known native name selectors in every Windows session",
+        scope: "known native name selectors in every account",
         stopped: true,
         stop_reason: if summary.cancelled {
             "Cancelled"
@@ -79,6 +85,7 @@ pub fn project(summary: &ResultSummary) -> PublicRuntimeReport {
         generations: summary.generations,
         rescans: summary.rescans,
         received_events: summary.received.to_string(),
+        too_short_to_read: summary.too_short.to_string(),
         elapsed_ms: summary.elapsed.as_millis().to_string(),
         complete: summary.health_at_stop == Health::Healthy
             && !summary.historical_gap

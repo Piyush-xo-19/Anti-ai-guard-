@@ -1,6 +1,13 @@
 //! Best-effort CLI cancellation. Signal handlers perform no I/O.
 use std::sync::atomic::{AtomicBool, Ordering};
 static CANCELLED: AtomicBool = AtomicBool::new(false);
+static WINDOW_CLOSES: AtomicBool = AtomicBool::new(false);
+
+/// Whether the program ends because its window is closed or Windows shuts down.
+pub fn window_closes() -> bool {
+    WINDOW_CLOSES.load(Ordering::Relaxed)
+}
+
 pub struct Session {
     #[cfg(windows)]
     installed: bool,
@@ -13,10 +20,11 @@ mod unix {
     use super::*;
     use std::sync::Mutex;
 
-    const SIGNALS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
+    /// Ctrl+C, a request to end, and a terminal that was closed.
+    const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
     static ACTIVE: Mutex<Handlers> = Mutex::new(Handlers {
         users: 0,
-        saved: [None, None],
+        saved: [None; SIGNALS.len()],
     });
 
     extern "C" fn cancel(_: libc::c_int) {
@@ -25,7 +33,7 @@ mod unix {
 
     struct Handlers {
         users: usize,
-        saved: [Option<libc::sigaction>; 2],
+        saved: [Option<libc::sigaction>; SIGNALS.len()],
     }
     pub(super) struct Signals;
 
@@ -91,9 +99,11 @@ extern "system" {
 }
 #[cfg(windows)]
 unsafe extern "system" fn handler(signal: u32) -> i32 {
+    // Above 1 the window closes or Windows shuts down.
+    WINDOW_CLOSES.fetch_or(signal > 1, Ordering::Relaxed);
     CANCELLED.store(true, Ordering::Relaxed);
-    // Above 1 the window closes or Windows shuts down. Returning would end the program at
-    // once. Until then it has a few seconds to clean up and end by itself.
+    // Returning would end the program at once. Until then it has a few seconds to clean up
+    // and end by itself.
     if signal > 1 {
         loop {
             std::thread::park();
@@ -148,12 +158,13 @@ mod tests {
     #[test]
     fn closing_the_window_asks_the_program_to_end_and_waits_for_that() {
         let session = Session::start();
-        // SAFETY: the callback only sets a flag and waits.
+        assert!(!window_closes());
+        // SAFETY: the callback only sets two flags and waits.
         let handler = std::thread::spawn(|| unsafe { handler(2) });
         while !session.flag().load(Ordering::Relaxed) {
             std::thread::yield_now();
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
-        assert!(!handler.is_finished());
+        assert!(!handler.is_finished() && window_closes());
     }
 }

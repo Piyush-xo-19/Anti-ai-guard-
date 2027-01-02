@@ -20,7 +20,7 @@ M2 is an on-demand, read-only preflight snapshot and report. It does not impleme
 | OS-W11 | Native Windows 11 | Proposed baseline: 24H2 x64; test other available releases, including 25H2 and 26H2, as separate configurations | Required desktop platform; not validated |
 | OS-ARM | Windows on ARM64 / emulated processes | Separate compatibility investigation | Deferred from initial prototype |
 | OS-X86 | 32-bit Windows/agent | Separate compatibility investigation | Deferred from initial prototype |
-| OS-LNX | Linux distributions | Choose configurations after Windows prototype | Later v1 work |
+| OS-LNX | Linux distributions | Ubuntu 24.04 LTS or newer on x64, [accepted 2027-01-01](decisions.md#first-windows-then-linux-and-what-an-event-keeps-2027-01-01) | Started with the [M8 plan](m8-plan.md); not validated |
 | OS-ISO | WSL, VM guests and containers | Host findings do not establish guest coverage | Outside initial coverage |
 
 The x64 baseline and initial lab releases are engineering proposals, not additional maintainer-approved limits. Selecting Windows 11 does not establish support for every historical build, edition, architecture or tool release. Promote a configuration to validated only after its required acceptance rows pass. No operating-system lifecycle or security-maintenance guarantee is made by this project.

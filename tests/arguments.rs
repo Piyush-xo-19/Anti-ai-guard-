@@ -57,7 +57,39 @@ fn every_command_in_the_guides_is_accepted() {
         assert!(!matches!(parsed, Err(_) | Ok(Command::Help)), "{command}");
         commands += 1;
     }
-    assert_eq!(commands, 10);
+    assert_eq!(commands, 9);
+}
+
+/// The guide's command and the double-click do the same.
+#[test]
+fn a_double_click_joins_with_the_file_beside_the_program() {
+    let typed = "join --consent --include-path --file seat-012.json";
+    let mut guide = include_str!("../docs/guide-participant.md").lines();
+    assert!(guide.any(|line| line.trim() == format!(r".\anti-ai-guard.exe {typed}")));
+    let opened = anti_ai_guard::start::options("seat-012.json".as_ref());
+    assert!(opened.iter().eq(typed.split(' ')));
+    assert!(matches!(parse_args(opened), Ok(Command::Join(_))));
+    assert_eq!(parse_args([]), Ok(Command::Start));
+}
+
+#[test]
+fn a_seat_is_a_number_and_never_a_name() {
+    let enroll = |seats: &str| {
+        let event = ["enroll", "--database", "event.db", "--address"];
+        let room = ["192.168.1.5:8471", "--out", "seats", "--seats", seats];
+        parse_args(event.into_iter().chain(room).map(OsString::from))
+    };
+    for (typed, expected) in [("7", 7..=7), ("1-40", 1..=40), ("101-999", 101..=999)] {
+        let Ok(Command::Enroll(options)) = enroll(typed) else {
+            panic!("{typed} is refused")
+        };
+        assert_eq!(options.seats, Some(expected));
+    }
+    for typed in [
+        "", "0", "0-5", "40-1", "1-1000", "-5", "5-", "1-2-3", "1,2", "A12", "Asha",
+    ] {
+        assert!(enroll(typed).is_err(), "{typed}");
+    }
 }
 
 #[test]
@@ -80,12 +112,18 @@ fn cli_duplicates_are_deduplicated_before_unique_scope_limit() {
 /// Installed tools are only information for the organizers, so no PATH keeps anyone out.
 #[test]
 fn joining_searches_the_folders_of_path_that_it_can() {
-    use anti_ai_guard::inventory::{InventoryRoot, RootKind::WindowsNpmPrefix};
+    use anti_ai_guard::inventory::{InventoryRoot, RootKind};
+    // What a folder of PATH is, and the flag for it.
+    let (flag, kind) = if cfg!(windows) {
+        ("--npm-prefix", RootKind::NpmPrefix)
+    } else {
+        ("--bin-root", RootKind::BinDirectory)
+    };
     let odd = [root(40), root(0), "not-absolute".into(), String::new()];
     let folders = (1..=40).map(root).chain(odd);
     let path = std::env::join_paths(folders).unwrap();
     // A flag given again and again takes the room of one folder.
-    let given = || options((0..32).map(|_| (root(0), "--npm-prefix")));
+    let given = || options((0..32).map(|_| (root(0), flag)));
     let mut joining = given();
     joining.include_path = true;
     let usable = joining.with_usable_path(Some(&path));
@@ -93,7 +131,7 @@ fn joining_searches_the_folders_of_path_that_it_can() {
     let expected = [0].into_iter().chain((10..=40).rev());
     let expected = expected.map(|index| InventoryRoot {
         path: root(index).into(),
-        kind: WindowsNpmPrefix,
+        kind,
     });
     assert_eq!(usable.roots, expected.collect::<Vec<_>>());
     assert!(request(usable).is_ok());

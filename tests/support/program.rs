@@ -1,11 +1,10 @@
 //! The real program on one computer: an event with its organizer and one participant.
 
-use super::support::{new_log, Folder};
+use super::support::{free, new_log, Folder};
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::os::windows::process::CommandExt;
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -13,7 +12,10 @@ use std::time::{Duration, Instant};
 
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_anti-ai-guard");
 const PATIENCE: Duration = Duration::from_secs(60);
+/// The join file of the participant, beside the event's file.
+pub const JOIN_FILE: &str = "seats/seat-012.json";
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
@@ -28,17 +30,18 @@ pub struct Running {
 
 impl Running {
     pub fn start(program: impl AsRef<OsStr>, args: &[impl AsRef<OsStr>]) -> Self {
-        Self::spawn(Command::new(program).args(args))
+        Self::spawn(Command::new(program).args(args), 0)
     }
 
-    fn spawn(command: &mut Command) -> Self {
-        let mut child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // A group of its own, so that `stop` reaches nothing else.
-            .creation_flags(0x200)
-            .spawn()
-            .unwrap();
+    /// `window` is for Windows only.
+    pub fn spawn(command: &mut Command, window: u32) -> Self {
+        // A group of its own, so that `stop` reaches nothing else.
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(command, 0x200 | window);
+        #[cfg(not(windows))]
+        let _ = window;
+        let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
         let (send, lines) = mpsc::channel();
         let outputs: [Box<dyn Read + Send>; 2] = [
             Box::new(child.stdout.take().unwrap()),
@@ -63,11 +66,11 @@ impl Running {
         Some((at, line))
     }
 
-    /// The first line from now on that starts so.
+    /// The first line from now on that starts so. A terminal can ring just before it.
     pub fn wait_for(&self, start: &str) -> String {
         let end = Instant::now() + PATIENCE;
         while let Some((_, line)) = self.next_line(end.saturating_duration_since(Instant::now())) {
-            if line.starts_with(start) {
+            if line.trim_start_matches('\x07').starts_with(start) {
                 return line;
             }
         }
@@ -86,11 +89,18 @@ impl Running {
         }
     }
 
-    /// Ctrl+Break, which the program treats like Ctrl+C. Only this one can be sent to a
-    /// single group.
+    /// Ctrl+C. On Windows it is Ctrl+Break, which the program treats the same: only this one
+    /// can be sent to a single group.
     pub fn stop(&self) {
         // SAFETY: plain numbers. The group is the program that was started here.
+        #[cfg(windows)]
         assert_ne!(unsafe { GenerateConsoleCtrlEvent(1, self.child.id()) }, 0);
+        // SAFETY: plain numbers. Nobody has waited for the program yet, so it still has this one.
+        #[cfg(unix)]
+        assert_eq!(
+            unsafe { libc::kill(self.child.id() as i32, libc::SIGINT) },
+            0
+        );
     }
 }
 
@@ -99,12 +109,6 @@ impl Drop for Running {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
-}
-
-/// A free port on this computer only, so that Windows has nothing to ask about.
-pub fn free() -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap()
 }
 
 /// An event with one enrolled laptop and a running organizer.
@@ -127,8 +131,8 @@ impl Event {
         let enrolled = Command::new(PROGRAM)
             .args(["enroll", "--new", "--address", &laptops, "--database"])
             .arg(&database)
-            .arg("--out")
-            .arg(log.with_file_name("join.json"))
+            .args(["--seats", "12", "--out"])
+            .arg(log.with_file_name("seats"))
             .output()
             .unwrap();
         assert!(enrolled.status.success(), "{enrolled:?}");
@@ -162,16 +166,17 @@ impl Event {
         self.log.with_file_name(name).into()
     }
 
-    /// Starts the participant's program as the guide does. The same call again continues the
-    /// session.
+    /// Starts the participant's program with the guide's command, and with a log of a known
+    /// name. The same call again continues the session.
     pub fn join(&self) -> Running {
         Running::spawn(
             Command::new(PROGRAM)
                 .args(["join", "--consent", "--include-path", "--file"])
-                .arg(self.file("join.json"))
+                .arg(self.file(JOIN_FILE))
                 .arg("--log")
                 .arg(self.file("laptop.db"))
                 .env("PATH", &self.path),
+            0,
         )
     }
 

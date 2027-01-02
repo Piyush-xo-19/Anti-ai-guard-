@@ -1,6 +1,6 @@
-# M2.3: bounded Windows installation inventory
+# M2.3: bounded installation inventory
 
-Updated: 2026-10-29 | Installation candidates, not process detection
+Updated: 2027-01-02, with [Linux](#on-linux) | Installation candidates, not process detection
 
 [Development](development.md) | [M2 plan](m2-plan.md) | [Coverage contract](coverage-matrix.md)
 
@@ -49,6 +49,35 @@ Selected manifests are parsed with `serde_json`. Only recognized `name` and boun
 
 All inventory findings are M2.2 `Installation` observations with `Candidate` identity and no approved rule match. Policy A treats them as `InventoryOnly`. Inventory performs no executable hash/publisher check or package entry-point execution. The separate process matcher applies the [reviewed native artifact pins](artifact-identity.md).
 
+## On Linux
+
+Since 2027-01-02, as a part of the [M8 plan](m8-plan.md#m84-installed-tools-and-exact-versions).
+The options, the limits and the reports are the same, and the rest of this page is about
+Windows. What differs:
+
+| Root kind | Fixed selectors | Candidate identity |
+| --- | --- | --- |
+| Both | `codex`, `codex-x86_64-unknown-linux-musl`, `codex-aarch64-unknown-linux-musl` | Codex CLI |
+| Both | `claude` | Claude Code |
+| Both | `opencode` | OpenCode, unknown generation |
+| npm prefix | `package.json` of the same four packages, in `lib/node_modules` | The same as above |
+
+- **npm.** It puts [packages](https://docs.npmjs.com/cli/configuring-npm/folders) into
+  `{prefix}/lib/node_modules` and their commands into `{prefix}/bin`. So `--npm-prefix`
+  finds the packages, and `--bin-root` or `--include-path` the commands.
+- **Links.** A command is often a link, and one with a known name counts as installed. What
+  is behind it is not opened. No other link is followed, not even one on the way to a
+  folder. The kernel itself refuses them
+  ([`openat2`](https://man7.org/linux/man-pages/man2/openat2.2.html)), and the report says
+  `ScopeBoundary`.
+- **PATH.** On Ubuntu, `/bin` and `/sbin` are links, so `--include-path` reports a gap for
+  each of them. They lead to `/usr/bin` and `/usr/sbin`, which are in the PATH too. The check
+  before an event goes on in any case, because this list is information.
+- **With `sudo`**, the PATH is that of the administrator. `sudo env "PATH=$PATH" ...` keeps
+  your own.
+- **Names.** Folders that differ only in upper and lower case are two folders. Network drives
+  are looked at like other folders.
+
 ## Filesystem boundary
 
 Only ordinary absolute local fixed-drive roots are supported. The adapter opens every ancestor and target with `FILE_FLAG_OPEN_REPARSE_POINT`, checks attributes on the resulting handle and retains directory handles without write/delete sharing through the read. Reparse points, including junctions, symlinks and cloud placeholders, are refused at roots, intermediate components and selected files. There is no fallback traversal.
@@ -71,7 +100,7 @@ Time/cancellation checks occur between bounded operations. A synchronous OS call
 
 `InventoryResult` retains minimized scope labels, per-root coverage/gaps, findings, execution status and probe/byte counts. The CLI now uses the [M2.5 shared text/JSON projection](diagnostic-reports.md). Internal bounded package versions are omitted from public reports. Missing roots, access denied, sharing conflicts, reparse boundaries, invalid metadata, unsupported platforms/drives and exhausted budgets remain visible even if no tools are found.
 
-An inspected root means only its fixed selectors were checked. Renamed executables, nested/version directories, package-manager databases, pnpm/Yarn stores, ephemeral runner caches, WSL/containers and other undeclared layouts are not validated. Linux returns unsupported coverage. [M2.4 snapshots](process-snapshots.md) provide native-name candidates; continuous observation remains M3.
+An inspected root means only its fixed selectors were checked. Renamed executables, nested/version directories, package-manager databases, pnpm/Yarn stores, ephemeral runner caches, WSL/containers and other undeclared layouts are not validated. [M2.4 snapshots](process-snapshots.md) provide native-name candidates; continuous observation remains M3.
 
 ## Verification
 

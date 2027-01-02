@@ -7,7 +7,7 @@ if (process.arch !== "x64") throw new Error("this frozen launcher lab is x64 onl
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), cp = require("node:child_process");
 const repo = path.resolve(__dirname, "..");
 const rows = JSON.parse(fs.readFileSync(path.join(repo, "catalog/windows-launcher-lab.json")));
-const pins = JSON.parse(fs.readFileSync(path.join(repo, "catalog/windows-artifacts.json"))).artifacts;
+const pins = JSON.parse(fs.readFileSync(path.join(repo, "catalog/artifacts.json"))).artifacts;
 const profile = path.join(repo, ".tools/lab/launcher-profile");
 function ordinary(p) {
   let current = path.parse(p).root;
