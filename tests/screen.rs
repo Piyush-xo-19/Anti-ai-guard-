@@ -203,13 +203,17 @@ fn a_laptop_cannot_steer_the_terminal() {
     // The change behind the status is still on its way.
     assert_eq!(new(json!([]), 0), [format!("{ID}: Action required")]);
     let tool = "\u{1b}]0;title\u{7}\nSeat 1\u{9b}2J\u{202e}".to_owned() + &"x".repeat(100);
-    let change = json!([{"revision": 1, "at_ms": 1, "status": "ActionRequired",
-        "cause": "AmbiguousExecution", "alert": true, "tool_id": tool,
-        "rule_id": "example.rule", "installed": null}]);
+    let claim = |revision| {
+        json!([{"revision": revision, "at_ms": 1, "status": "ActionRequired",
+            "cause": "AmbiguousExecution", "alert": true, "tool_id": tool,
+            "rule_id": "example.rule", "installed": null}])
+    };
     let shown = format!("]0;titleSeat12J{}", "x".repeat(45));
     assert_eq!(shown.len(), 60);
     let line = format!("{ID}: Ambiguous execution, {shown}");
-    assert_eq!(new(change, 1), [line]);
+    assert_eq!(new(claim(1), 1), [line]);
+    // Nor does it ring again with the same claim.
+    assert!(new(claim(2), 2).is_empty());
 }
 
 /// An alert has to lead to a chair, not to a code.
@@ -461,19 +465,20 @@ fn the_page_keeps_the_warning_after_the_laptop_starts_again() {
     let (_folder, path) = new_log();
     let mut organizer = Organizer::create(&path.with_file_name("event.db")).unwrap();
     organizer.enroll(ID).unwrap();
-    for (revision, failed) in [(0, true), (1, false)] {
+    let mut told = vec![];
+    for (revision, failed, new) in [
+        (0, true, "The laptop could not save a change"),
+        (1, false, "Some changes never arrived"),
+    ] {
         let message = json!({"version": 1, "session_id": ID, "catalog_version": null,
             "revision": revision, "log_failed": failed, "status": "NotVerified", "changes": []});
         organizer.receive(ID, &message.to_string(), NOW).unwrap();
+        let lines = news(&organizer, NOW, &mut told).unwrap();
+        assert_eq!(lines, [format!("{ID}: {new}")]);
     }
+    assert_eq!(told.len(), 2);
     let page = get(&mut organizer, &format!("/?key={KEY}"));
     assert!(page.contains("could not save a change"), "{page}");
-    let lines = [
-        "The laptop could not save a change",
-        "Some changes never arrived",
-    ];
-    let lines = lines.map(|line| format!("{ID}: {line}"));
-    assert_eq!(news(&organizer, NOW, &mut vec![]).unwrap(), lines);
 }
 
 #[test]
