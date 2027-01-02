@@ -9,50 +9,39 @@ use super::ProcessEventKind;
 #[cfg(any(windows, test))]
 use std::collections::HashSet;
 
-/// Known programs that are running, by PID and creation time. A stop names no program, so
-/// it counts only for one of these.
+/// What an event says about a known program, with its tool ID for a start. None for
+/// everything else. A stop names no program, so it counts only for one that is running.
 #[cfg(any(windows, test))]
-#[derive(Default)]
-struct Watched {
-    running: HashSet<(u32, u64)>,
-}
-
-#[cfg(any(windows, test))]
-impl Watched {
-    /// What an event says about a known program, with its tool ID for a start. None for
-    /// everything else.
-    fn read(
-        &mut self,
-        start: bool,
-        pid: u32,
-        created: u64,
-        image: &[u16],
-    ) -> Option<(ProcessEventKind, Option<&'static str>)> {
-        if !start {
-            let known = self.running.remove(&(pid, created));
-            return known.then_some((ProcessEventKind::Stopped, None));
-        }
-        let path = String::from_utf16_lossy(image);
-        let name = path.rsplit('\\').next().unwrap_or_default();
-        let (tool, _) = crate::processes::known_tool(name.as_ref())?;
-        self.running.insert((pid, created));
-        Some((ProcessEventKind::Started, Some(tool)))
+fn read(
+    running: &mut HashSet<(u32, u64)>,
+    start: bool,
+    pid: u32,
+    created: u64,
+    image: &[u16],
+) -> Option<(ProcessEventKind, Option<&'static str>)> {
+    if !start {
+        let known = running.remove(&(pid, created));
+        return known.then_some((ProcessEventKind::Stopped, None));
     }
+    let path = String::from_utf16_lossy(image);
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    let (tool, _) = crate::processes::known_tool(name.as_ref())?;
+    running.insert((pid, created));
+    Some((ProcessEventKind::Started, Some(tool)))
 }
 
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use crate::model::ProcessInstance;
-    use crate::processes::NAME_RULE_ID;
-    use crate::runtime::source::{self, EventSource};
+    use crate::runtime::inbox::{Inbox, Raw, Running};
+    use crate::runtime::source::EventSource;
     use crate::runtime::{Loss, ProcessEvent, SourceError};
     use crate::scan::ScanResult;
     use crate::session::Signal;
     use std::ffi::c_void;
     use std::sync::atomic::AtomicBool;
-    use std::sync::mpsc::{self, Receiver, SyncSender};
-    use std::sync::{Arc, Mutex, OnceLock};
+    use std::sync::mpsc::SyncSender;
+    use std::sync::{Arc, OnceLock};
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
@@ -81,19 +70,12 @@ mod windows {
         fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
     }
 
-    struct Raw {
-        kind: ProcessEventKind,
-        tool: Option<&'static str>,
-        pid: u32,
-        created: u64,
-    }
-
     /// What the callback works with, on the consumer thread.
     struct Context {
         send: SyncSender<Raw>,
         /// The Windows session of this program itself.
         session: u32,
-        watched: Arc<Mutex<Watched>>,
+        running: Running,
         loss: Arc<OnceLock<Loss>>,
     }
 
@@ -114,7 +96,7 @@ mod windows {
                 std::slice::from_raw_parts(image, units as usize),
             )
         };
-        let Ok(mut watched) = context.watched.lock() else {
+        let Ok(mut running) = context.running.lock() else {
             let _ = context.loss.set(Loss::TransportFailed);
             return;
         };
@@ -129,14 +111,14 @@ mod windows {
             return;
         }
         let image = listed.as_deref().unwrap_or(image);
-        let Some((kind, tool)) = watched.read(kind == 1, pid, created, image) else {
+        let Some((kind, tool)) = read(&mut running, kind == 1, pid, created, image) else {
             return;
         };
         let raw = Raw {
             kind,
             tool,
             pid,
-            created,
+            created: Some(created),
         };
         if context.send.try_send(raw).is_err() {
             let _ = context.loss.set(Loss::QueueOverflow);
@@ -154,12 +136,7 @@ mod windows {
 
     pub struct EtwSource {
         trace: Option<Trace>,
-        events: Option<Receiver<Raw>>,
-        watched: Arc<Mutex<Watched>>,
-        loss: Arc<OnceLock<Loss>>,
-        boot_id: Option<String>,
-        signals: Vec<Signal>,
-        latest_scan: Option<ScanResult>,
+        inbox: Inbox,
     }
 
     impl EtwSource {
@@ -169,30 +146,8 @@ mod windows {
             }
             Ok(Self {
                 trace: None,
-                events: None,
-                watched: Arc::default(),
-                loss: Arc::default(),
-                boot_id: None,
-                signals: Vec::new(),
-                latest_scan: None,
+                inbox: Inbox::default(),
             })
-        }
-
-        /// The process of an event. What a start shows waits for `take_signals`.
-        fn read(&mut self, raw: &Raw) -> ProcessInstance {
-            let instance = ProcessInstance {
-                boot_id: self.boot_id.clone(),
-                pid: raw.pid,
-                start_time: Some(raw.created),
-            };
-            if let Some(tool) = raw.tool {
-                self.signals.push(Signal::AmbiguousExecution {
-                    tool_id: tool.into(),
-                    rule_id: NAME_RULE_ID.into(),
-                    instance: instance.clone(),
-                });
-            }
-            instance
         }
     }
 
@@ -204,16 +159,11 @@ mod windows {
             if unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0 {
                 return Err(SourceError::Failed);
             }
-            self.boot_id = crate::boot::current().ok();
-            self.signals.clear();
-            self.loss = Arc::default();
-            self.watched = Arc::default();
-            let (send, events) = mpsc::sync_channel(1024);
             let context = Arc::new(Context {
-                send,
+                send: self.inbox.open(),
                 session,
-                watched: self.watched.clone(),
-                loss: self.loss.clone(),
+                running: self.inbox.running.clone(),
+                loss: self.inbox.loss.clone(),
             });
             let name: Vec<u16> = SESSION.encode_utf16().chain([0]).collect();
             let mut handle = std::ptr::null_mut();
@@ -251,7 +201,6 @@ mod windows {
                 return Err(SourceError::Failed);
             };
             self.trace = Some(Trace { handle, consumer });
-            self.events = Some(events);
             Ok(())
         }
 
@@ -267,45 +216,21 @@ mod windows {
                 return Err(SourceError::Disconnected);
             }
             if events > 0 || buffers > 0 {
-                let _ = self.loss.set(Loss::SourceReported);
+                let _ = self.inbox.loss.set(Loss::SourceReported);
             }
-            match self.loss.get() {
-                Some(Loss::QueueOverflow) => return Err(SourceError::QueueOverflow),
-                Some(_) => return Err(SourceError::Failed),
-                None => {}
-            }
-            let receiver = self.events.as_ref().ok_or(SourceError::Disconnected)?;
-            let raw = match receiver.recv_timeout(wait) {
-                Ok(raw) => raw,
-                Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(SourceError::Disconnected),
-            };
-            let instance = self.read(&raw);
-            Ok(Some(ProcessEvent {
-                kind: raw.kind,
-                instance,
-            }))
+            self.inbox.poll(wait)
         }
 
         fn take_signals(&mut self) -> Vec<Signal> {
-            std::mem::take(&mut self.signals)
+            self.inbox.take_signals()
         }
 
         fn snapshot(&mut self, cancelled: &AtomicBool) -> Result<(), SourceError> {
-            let scan = source::scan(cancelled)?;
-            if let Ok(mut watched) = self.watched.lock() {
-                let running = source::processes(&scan).into_iter();
-                watched.running.extend(
-                    running.filter_map(|instance| Some((instance.pid, instance.start_time?))),
-                );
-            }
-            let finished = source::finished(&scan);
-            self.latest_scan = Some(scan);
-            finished
+            self.inbox.snapshot(cancelled)
         }
 
         fn take_scan(&mut self) -> Option<ScanResult> {
-            self.latest_scan.take()
+            self.inbox.take_scan()
         }
 
         fn stop(&mut self) -> Result<(), SourceError> {
@@ -322,11 +247,11 @@ mod windows {
                 status = unsafe { guard_etw_stop(trace.handle, &mut events, &mut buffers) };
             }
             if events > 0 || buffers > 0 {
-                let _ = self.loss.set(Loss::SourceReported);
+                let _ = self.inbox.loss.set(Loss::SourceReported);
             }
             // Someone else ended it, perhaps after the last poll.
             if status == GONE {
-                let _ = self.loss.set(Loss::TransportFailed);
+                let _ = self.inbox.loss.set(Loss::TransportFailed);
             }
             // Windows reports a start with a delay. What it still had comes now, and then the
             // consumer ends by itself. Closing the trace before that would cut it off.
@@ -334,7 +259,7 @@ mod windows {
             let patience = Instant::now() + Duration::from_secs(2);
             while ended && !trace.consumer.is_finished() {
                 if Instant::now() > patience {
-                    let _ = self.loss.set(Loss::TransportFailed);
+                    let _ = self.inbox.loss.set(Loss::TransportFailed);
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -344,9 +269,7 @@ mod windows {
             let joined = trace.consumer.join().is_ok();
             // SAFETY: the consumer thread has ended, so nothing uses the handle.
             unsafe { guard_etw_free(trace.handle) };
-            for raw in self.events.take().iter().flat_map(Receiver::try_iter) {
-                self.read(&raw);
-            }
+            self.inbox.close();
             if joined && ended {
                 Ok(())
             } else {
@@ -355,7 +278,7 @@ mod windows {
         }
 
         fn transport_loss(&self) -> Option<Loss> {
-            self.loss.get().copied()
+            self.inbox.loss.get().copied()
         }
     }
 
@@ -409,10 +332,10 @@ mod tests {
 
     #[test]
     fn only_known_programs_are_followed() {
-        let mut watched = Watched::default();
+        let mut running = HashSet::new();
         let mut read = |start, pid, created, path: &str| {
             let image: Vec<u16> = path.encode_utf16().collect();
-            watched.read(start, pid, created, &image)
+            super::read(&mut running, start, pid, created, &image)
         };
         assert_eq!(read(true, 11, 100, r"\Device\Volume\notepad.exe"), None);
         assert_eq!(

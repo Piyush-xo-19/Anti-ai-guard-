@@ -1,10 +1,21 @@
 //! Pure runtime observation and health contracts. The caller supplies minimized
 //! events and elapsed times from a single monotonic clock for the run.
 
+#[cfg(not(target_os = "linux"))]
 pub mod etw;
+#[cfg(any(windows, target_os = "linux"))]
+mod inbox;
+#[cfg(target_os = "linux")]
+pub mod proc_events;
 pub mod report;
 pub mod session;
 pub mod source;
+
+/// The live source of this system.
+#[cfg(not(target_os = "linux"))]
+pub use etw::EtwSource as LiveSource;
+#[cfg(target_os = "linux")]
+pub use proc_events::ProcEvents as LiveSource;
 
 use crate::model::ProcessInstance;
 use std::time::Duration;

@@ -1,5 +1,5 @@
-//! What the participant is told about a saved change. The organizers get the change
-//! itself through the outbox. Nothing here shows or sends anything.
+//! What the participant is told about a saved change, and the message that Windows shows
+//! for an alert. The organizers get the change itself through the outbox.
 
 use crate::session::{Cause, OrganizerDecision, SessionStatus, Signal, Transition};
 
@@ -40,4 +40,66 @@ pub fn participant_text(change: &Transition) -> String {
         SessionStatus::UnderReview => "Wait for the organizer.",
     };
     format!("{what} {next}")
+}
+
+/// Shows an alert in front of the other windows, until the person presses OK. It returns at
+/// once, and typing on does not close the message. An alert comes once for each tool, so
+/// these messages do not pile up. If Windows refuses, the text in the program's own window
+/// remains.
+///
+/// shortcut: on Linux the terminal only rings, because `sudo` has no access to the desktop of
+/// the person. If people miss that, start a helper in their account.
+pub fn show_in_front(text: &str) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        type Handle = *mut c_void;
+        type SendMessage = unsafe extern "system" fn(
+            server: Handle,
+            session: u32,
+            title: *mut u16,
+            title_bytes: u32,
+            text: *mut u16,
+            text_bytes: u32,
+            style: u32,
+            seconds: u32,
+            answer: *mut u32,
+            wait: i32,
+        ) -> i32;
+        const THIS_SESSION: u32 = u32::MAX;
+        const OK_BUTTON_AND_WARNING_SIGN: u32 = 0x30;
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let bytes = |text: &[u16]| (text.len() - 1) as u32 * 2;
+        let null = std::ptr::null_mut();
+        let Some(address) = crate::platform::look_up(c"WTSSendMessageW", "wtsapi32.dll") else {
+            return;
+        };
+        // SAFETY: the documented form of this function.
+        let send: SendMessage = unsafe { std::mem::transmute(address) };
+        let (mut title, mut text, mut answer) = (wide("Anti-AI Guard"), wide(text), 0);
+        let (title_bytes, text_bytes) = (bytes(&title), bytes(&text));
+        // SAFETY: the texts and `answer` live longer than the call. Without waiting, nothing is
+        // written later.
+        unsafe {
+            send(
+                null,
+                THIS_SESSION,
+                title.as_mut_ptr(),
+                title_bytes,
+                text.as_mut_ptr(),
+                text_bytes,
+                OK_BUTTON_AND_WARNING_SIGN,
+                0,
+                &mut answer,
+                0,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::Write;
+        let _ = text;
+        let mut terminal = std::io::stdout();
+        let _ = terminal.write_all(b"\x07").and_then(|()| terminal.flush());
+    }
 }

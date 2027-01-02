@@ -169,9 +169,7 @@ fn help_explains_required_scope_options() {
 #[test]
 fn the_organizer_command_ends_if_nobody_can_read_its_address() {
     let (_folder, path) = support::new_log();
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = free.local_addr().unwrap().port().to_string();
-    drop(free);
+    let port = support::free().port().to_string();
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let mut organizer = Command::new(env!("CARGO_BIN_EXE_anti-ai-guard"))
@@ -187,6 +185,7 @@ fn the_organizer_command_ends_if_nobody_can_read_its_address() {
     });
     let _ = organizer.kill();
     assert_eq!(ended.and_then(|status| status.code()), Some(2));
+    assert!(!path.exists(), "the next --new would find it in the way");
 }
 
 #[test]
@@ -212,6 +211,52 @@ fn the_organizer_screen_needs_a_database_and_never_starts_one_unasked() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     assert!(!std::path::Path::new(missing).exists());
+}
+
+#[test]
+fn a_summary_needs_an_event_and_never_replaces_a_file() {
+    let (_folder, log) = support::new_log();
+    let [database, seats, page] = ["event.db", "seats", "event.html"].map(|name| {
+        let path = log.with_file_name(name);
+        path.to_str().unwrap().to_owned()
+    });
+    let summary = ["summary", "--database", &database, "--out", &page];
+    // Each of these is refused for its options, and not because there is no event.
+    let refused = run(&["no-such-command"]).stderr;
+    for wrong in [&summary[..1], &summary[..3], &["summary", "--out", &page]] {
+        assert_eq!(run(wrong).stderr, refused, "{wrong:?}");
+    }
+    for more in ["--new", "--database", "--out"] {
+        let twice = [&summary[..], &[more, "other"]].concat();
+        assert_eq!(run(&twice).stderr, refused, "{more}");
+    }
+    let missing = run(&summary);
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(!std::path::Path::new(&database).exists() && !std::path::Path::new(&page).exists());
+    let enroll = ["enroll", "--new", "--database", &database, "--seats", "7"];
+    let address = ["--address", "127.0.0.1:8471", "--out", &seats];
+    assert!(run(&[&enroll[..], &address].concat()).status.success());
+    assert!(run(&summary).status.success());
+    let written = std::fs::read_to_string(&page).unwrap();
+    assert!(written.contains("Never reported: Seat 7 ") && written.ends_with("</html>"));
+    // Whoever gets the page must not be able to report as someone, or to find the computer.
+    let join = std::fs::read(std::path::Path::new(&seats).join("seat-007.json")).unwrap();
+    let join: serde_json::Value = serde_json::from_slice(&join).unwrap();
+    for (name, shown) in [
+        ("session_id", true),
+        ("token", false),
+        ("address", false),
+        ("certificate", false),
+    ] {
+        assert_eq!(
+            written.contains(join[name].as_str().unwrap()),
+            shown,
+            "{name}"
+        );
+    }
+    std::fs::write(&page, "other notes").unwrap();
+    assert_eq!(run(&summary).status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&page).unwrap(), "other notes");
 }
 
 #[test]

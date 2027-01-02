@@ -80,6 +80,7 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
     let findings = source.findings.clone();
     let cancelled = AtomicBool::new(false);
     let (mut granted, mut started) = (false, false);
+    let alerted = AtomicBool::new(false);
     let mut exchange = |message: &str| {
         let mut reply = organizer.receive(ID, message, NOW).unwrap();
         let status = organizer.sessions(NOW).unwrap()[0].status;
@@ -91,25 +92,30 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
         } else if status == Some(SessionStatus::Verified) && !started {
             findings.lock().unwrap().push(found());
             started = true;
-        } else if status == Some(SessionStatus::Suspended) {
+        } else if status == Some(SessionStatus::Suspended) && alerted.load(Ordering::Relaxed) {
             cancelled.store(true, Ordering::Relaxed);
         }
         Some(reply)
     };
-    let mut told = Vec::new();
+    let (mut told, mut alerts) = (Vec::new(), Vec::new());
     // Selecting text in a console window can hold up whoever writes to it. Here that lasts
-    // until the organizers know of the tool.
+    // until the organizers know of the tool, and the alert has come in front of the window.
     let mut tell = |line: &str| {
         let limit = Instant::now() + Duration::from_secs(10);
         while !cancelled.load(Ordering::Relaxed) {
-            assert!(Instant::now() < limit, "the window held up the reports");
+            assert!(Instant::now() < limit, "the window held up the rest");
             std::thread::sleep(Duration::from_millis(5));
         }
         told.push(line.to_owned());
     };
+    let mut alert = |line: &str| {
+        alerts.push(line.to_owned());
+        alerted.store(true, Ordering::Relaxed);
+    };
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut alert,
         every: Duration::from_millis(20),
     };
     // The duration only ends the test if something above goes wrong.
@@ -131,10 +137,17 @@ fn a_grant_and_then_a_tool_reach_the_participant_and_the_organizers() {
     let changes = organizer.changes(ID).unwrap();
     let alert = changes.iter().find(|change| change.alert).unwrap();
     assert_eq!(alert.tool_id.as_deref(), Some("claude-code"));
-    assert!(told[0].starts_with("The check passed."), "{told:?}");
-    assert!(told[1].starts_with("An organizer verified"), "{told:?}");
-    assert!(told[2].starts_with("claude-code is running."), "{told:?}");
-    assert_eq!(told.len(), 3, "{told:?}");
+    let expected = [
+        "The check passed.",
+        "An organizer verified",
+        "claude-code is running.",
+    ];
+    assert_eq!(told.len(), expected.len(), "{told:?}");
+    for (line, start) in told.iter().zip(expected) {
+        assert!(line.starts_with(start), "{told:?}");
+    }
+    // Only the tool is an alert.
+    assert_eq!(alerts, told[2..]);
 }
 
 #[test]
@@ -163,6 +176,7 @@ fn a_message_that_hangs_holds_up_no_alert() {
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut |_| {},
         every: Duration::from_millis(20),
     };
     let config = Config::for_event(true, 10).unwrap();
@@ -197,6 +211,7 @@ fn an_unreachable_organizer_is_said_once_and_nothing_is_lost() {
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut |line| panic!("{line}"),
         every: Duration::from_millis(20),
     };
     let config = Config::for_event(true, 20).unwrap();
@@ -251,6 +266,7 @@ fn a_long_record_is_sent_without_a_pause() {
         let link = Link {
             exchange: &mut exchange,
             tell: &mut tell,
+            alert: &mut |_| {},
             every: Duration::from_secs(60),
         };
         let config = Config::for_event(true, 5).unwrap();
@@ -279,6 +295,7 @@ fn a_network_that_comes_back_at_the_end_still_gets_the_record() {
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut |_| {},
         every: Duration::from_millis(200),
     };
     let config = Config::for_event(true, 5).unwrap();
@@ -322,10 +339,11 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
         }
         Some(reply)
     };
-    let mut tell = |_: &str| {};
+    let mut alerts = Vec::new();
     let link = Link {
         exchange: &mut exchange,
-        tell: &mut tell,
+        tell: &mut |_| {},
+        alert: &mut |line| alerts.push(line.to_owned()),
         every: Duration::from_secs(60),
     };
     let config = Config::for_event(true, 20).unwrap();
@@ -340,6 +358,8 @@ fn a_save_that_fails_with_the_last_reply_still_reaches_the_organizers() {
 
     assert!(session.failed() && session.pending().is_empty());
     assert!(organizer.sessions(NOW).unwrap()[0].log_failed);
+    let last = alerts.last().unwrap();
+    assert!(last.starts_with("The session record cannot be saved."));
 }
 
 #[test]
@@ -362,6 +382,7 @@ fn nothing_is_sent_before_the_watch_has_scanned() {
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut |_| {},
         every: Duration::from_millis(20),
     };
     let config = Config::for_event(true, 20).unwrap();
@@ -390,6 +411,7 @@ fn a_watch_that_cannot_start_is_reported() {
     let link = Link {
         exchange: &mut exchange,
         tell: &mut tell,
+        alert: &mut |_| {},
         every: Duration::from_millis(20),
     };
     let config = Config::for_event(true, 20).unwrap();

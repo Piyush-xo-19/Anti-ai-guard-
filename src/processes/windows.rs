@@ -253,7 +253,8 @@ mod native {
                 .unwrap_or(entry.exe.len());
             Ok(Some(Row {
                 pid: entry.pid,
-                basename: OsString::from_wide(&entry.exe[..len]),
+                names: vec![OsString::from_wide(&entry.exe[..len])],
+                gap: None,
             }))
         }
         fn metadata(

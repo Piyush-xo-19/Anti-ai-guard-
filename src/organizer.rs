@@ -58,7 +58,10 @@ const SCHEMA: &str = "
         altered INTEGER NOT NULL DEFAULT 0,
         decision TEXT,
         decision_revision INTEGER,
-        token TEXT NOT NULL
+        token TEXT NOT NULL,
+        -- Where the participant sits. Someone who is enrolled again has the same seat twice,
+        -- so that the older entry keeps its alerts.
+        seat INTEGER
     ) STRICT;
     CREATE TABLE identity (certificate BLOB NOT NULL, key BLOB NOT NULL) STRICT;
     CREATE TABLE change (
@@ -86,7 +89,7 @@ const SCHEMA: &str = "
         taken INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX decision_order ON decision (session_id);
-    PRAGMA user_version = 4;";
+    PRAGMA user_version = 5;";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrganizerError {
@@ -110,6 +113,8 @@ impl From<rusqlite::Error> for OrganizerError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionView {
     pub id: String,
+    /// The number of the seat, if the organizers gave one. The laptop does not know it.
+    pub seat: Option<u16>,
     /// The last reported status, unless `overruled`. None before the first message.
     pub status: Option<SessionStatus>,
     /// The laptop claims to be verified without a grant, or no longer suspended without a
@@ -121,6 +126,9 @@ pub struct SessionView {
     pub revision: u64,
     /// Heard from within `LEASE_MS`. Without this the status is no longer true.
     pub current: bool,
+    /// No message for `LEASE_MS`. After a restart of this program, that counts from its start,
+    /// or every laptop would look silent then.
+    pub silent: bool,
     /// The laptop cannot save changes now, so it would take no decision.
     pub log_failed: bool,
     /// It could not save one earlier, and its program has started again since.
@@ -227,16 +235,23 @@ impl Organizer {
 
     /// Continues an event. A missing file is an error, not a clean new event.
     pub fn open(path: &Path) -> Result<Self, OrganizerError> {
-        let db = connect(path, OpenFlags::empty())?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? != 4 {
-            return Err(OrganizerError::Storage);
-        }
+        let db = of_this_version(connect(path, OpenFlags::empty())?)?;
         // `now_ms` starts again with every program. A log that was behind counts as lost from
         // the first moment until it has caught up.
         db.execute(
             "UPDATE session SET behind_since_ms = min(behind_since_ms, ?1)",
             [-(BEHIND_MS as i64)],
         )?;
+        let seen = HashMap::new();
+        Ok(Self { db, seen })
+    }
+
+    /// Opens the file of an event that is over and changes nothing in it. Refused while an
+    /// organizer's program has it.
+    pub fn read(path: &Path) -> Result<Self, OrganizerError> {
+        // Not read-only for SQLite: after a crash it first has to undo what was half written.
+        let db = of_this_version(connect(path, OpenFlags::empty())?)?;
+        db.pragma_update(None, "query_only", true)?;
         let seen = HashMap::new();
         Ok(Self { db, seen })
     }
@@ -257,11 +272,25 @@ impl Organizer {
             .ok_or(OrganizerError::Rejected)
     }
 
-    /// Takes back an enrollment that no laptop can use.
-    pub(crate) fn withdraw(&mut self, session_id: &str) -> Result<(), OrganizerError> {
-        self.db
-            .execute("DELETE FROM session WHERE id = ?1", [session_id])?;
+    /// Stores where a participant sits.
+    pub fn seat(&mut self, session_id: &str, seat: u16) -> Result<(), OrganizerError> {
+        self.db.execute(
+            "UPDATE session SET seat = ?2 WHERE id = ?1",
+            (session_id, seat),
+        )?;
         Ok(())
+    }
+
+    /// Keeps what `work` stores only if all of it succeeds.
+    pub(crate) fn all_or_nothing<T>(
+        &mut self,
+        work: impl FnOnce(&mut Self) -> Result<T, OrganizerError>,
+    ) -> Result<T, OrganizerError> {
+        self.db.execute_batch("BEGIN")?;
+        let done = work(self);
+        let end = if done.is_ok() { "COMMIT" } else { "ROLLBACK" };
+        self.db.execute_batch(end)?;
+        done
     }
 
     /// Whether `token` is the one in this participant's join file.
@@ -540,8 +569,8 @@ impl Organizer {
                      AND place > coalesce((SELECT max(last_change) FROM decision
                          WHERE session_id = session.id AND action = 'Reinstate'), 0)
                      ORDER BY place DESC LIMIT 1),
-                 unsaved_status
-             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY rowid",
+                 unsaved_status, seat
+             FROM session WHERE ?1 IS NULL OR id = ?1 ORDER BY seat IS NULL, seat, rowid",
         )?;
         let rows = query.query_map([only], |row| {
             let status = |column: usize| -> rusqlite::Result<Option<SessionStatus>> {
@@ -560,6 +589,7 @@ impl Organizer {
             };
             let overruled = status != claimed;
             let id: String = row.get(0)?;
+            let seen = seen.get(&id).copied();
             let behind = row.get::<_, Option<i64>>(6)?;
             let waiting = row.get::<_, Option<String>>(9)?;
             Ok(SessionView {
@@ -571,10 +601,10 @@ impl Organizer {
                     && saved.is_none()
                     && (claimed != Some(Verified) || (granted && !log_failed)),
                 revision: row.get::<_, i64>(2)? as u64,
-                current: seen
-                    .get(&id)
-                    .is_some_and(|seen| now_ms.saturating_sub(*seen) < LEASE_MS),
+                current: seen.is_some_and(|seen| now_ms.saturating_sub(seen) < LEASE_MS),
+                silent: now_ms.saturating_sub(seen.unwrap_or(0)) >= LEASE_MS,
                 id,
+                seat: row.get(15)?,
                 log_failed,
                 failed_before: row.get::<_, i64>(3)? == 2,
                 // Signed, because a start before this program is below zero.
@@ -628,10 +658,39 @@ impl Organizer {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// What was found since the organizers last settled the case: the cause and the tool, each
+    /// pair once, newest first, and the place of its first change. All known tools together
+    /// have fewer than a hundred. A modified program can claim any number, and then a pair that
+    /// fell out of the newest hundred does not come back.
+    pub fn open_alerts(
+        &self,
+        session_id: &str,
+    ) -> Result<Vec<(String, Option<String>, i64)>, OrganizerError> {
+        let mut query = self.db.prepare(
+            "SELECT cause, tool_id, min(place) FROM change WHERE session_id = ?1 AND alert
+                 AND place > coalesce((SELECT max(last_change) FROM decision
+                     WHERE session_id = ?1 AND taken AND action <> 'OpenReview'), 0)
+             GROUP BY cause, tool_id ORDER BY min(place) DESC LIMIT 100",
+        )?;
+        let rows = query.query_map([session_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// The time zone of this computer, in seconds to add to UTC.
     pub fn time_zone(&self) -> Result<i64, OrganizerError> {
         let seconds = "SELECT strftime('%s', 'now', 'localtime') - strftime('%s', 'now')";
         Ok(self.db.query_row(seconds, [], |row| row.get(0))?)
+    }
+
+    /// The date and time of a moment, in the time zone of this computer.
+    pub fn date(&self, at_ms: u64) -> Result<String, OrganizerError> {
+        let seconds = (at_ms / 1000) as i64;
+        let date = "SELECT datetime(?1, 'unixepoch', 'localtime')";
+        let date: Option<String> = self.db.query_row(date, [seconds], |row| row.get(0))?;
+        // A laptop can claim a moment that no calendar has.
+        Ok(date.unwrap_or_else(|| "unknown".into()))
     }
 
     /// Every decision for a participant, oldest first.
@@ -740,6 +799,15 @@ fn connect(path: &Path, create: OpenFlags) -> Result<Connection, OrganizerError>
     db.busy_timeout(std::time::Duration::ZERO)?;
     db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     db.execute_batch("BEGIN EXCLUSIVE; COMMIT")?;
+    Ok(db)
+}
+
+/// Another version of this program would not understand its own file here.
+fn of_this_version(db: Connection) -> Result<Connection, OrganizerError> {
+    let version: u32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version != 5 {
+        return Err(OrganizerError::Storage);
+    }
     Ok(db)
 }
 
