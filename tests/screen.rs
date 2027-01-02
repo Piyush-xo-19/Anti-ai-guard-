@@ -356,6 +356,8 @@ fn whoever_is_fine_takes_one_line_below_those_who_need_someone() {
     let own = follow(&mut organizer, &page, "Seat 3 ");
     assert!(own.contains("<section><h2>Seat 3 ") && own.contains("Decisions ("));
     assert!(own.contains("<title>(1) ") && !own.contains("Seat 4 "));
+    // That is for the page after the event.
+    assert!(!page.contains("never reported") && !own.contains("never reported"));
     assert!(follow(&mut organizer, &own, "All participants").contains("Seat 4 "));
 
     // Once it is decided, the next one is on top. An alert that is settled is still told.

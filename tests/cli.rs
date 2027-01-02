@@ -223,12 +223,14 @@ fn a_summary_needs_an_event_and_never_replaces_a_file() {
         path.to_str().unwrap().to_owned()
     });
     let summary = ["summary", "--database", &database, "--out", &page];
+    // Each of these is refused for its options, and not because there is no event.
+    let refused = run(&["no-such-command"]).stderr;
     for wrong in [&summary[..1], &summary[..3], &["summary", "--out", &page]] {
-        assert_eq!(run(wrong).status.code(), Some(2), "{wrong:?}");
+        assert_eq!(run(wrong).stderr, refused, "{wrong:?}");
     }
     for more in ["--new", "--database", "--out"] {
         let twice = [&summary[..], &[more, "other"]].concat();
-        assert_eq!(run(&twice).status.code(), Some(2), "{more}");
+        assert_eq!(run(&twice).stderr, refused, "{more}");
     }
     let missing = run(&summary);
     assert_eq!(missing.status.code(), Some(2));
